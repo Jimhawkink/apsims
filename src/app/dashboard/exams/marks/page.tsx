@@ -12,7 +12,7 @@ import {
 } from 'react-icons/fi';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
 import { Bar } from 'react-chartjs-2';
-import { generateUltraMarksExcel } from '@/components/exams/UltraMarksExcelExport';
+import { generateUltraMarksExcel, generateBlankRawMarksExcel } from '@/components/exams/UltraMarksExcelExport';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
@@ -930,6 +930,61 @@ export default function UltraMarksEntryPage() {
         }
     };
 
+    // ── Dedicated Blank Raw Marks Sheet Export Handler ─────────────────────────
+    const handleExportBlankSheet = async () => {
+        if (!selSubject || !selForm) {
+            toast.error('Please select Form and Subject before generating blank sheet.');
+            return;
+        }
+
+        const subObj = subjects.find(s => s.id === Number(selSubject));
+        const formObj = forms.find(f => f.id === Number(selForm));
+        const streamObj = streams.find(s => s.id === Number(selStream));
+        const termObj = terms.find(t => t.id === Number(selTerm));
+
+        toast.loading('Generating Blank Raw Marks Entry Template (.xlsx)...', { id: 'blank-export' });
+
+        try {
+            const studentExportRows = classStudents.map((s, idx) => ({
+                rank: idx + 1,
+                admissionNo: s.admission_no || s.admission_number || '',
+                fullName: `${s.first_name} ${s.last_name}`,
+                gender: s.gender || 'Female',
+                score: null,
+            }));
+
+            await generateBlankRawMarksExcel({
+                school: {
+                    name: schoolDetails.school_name || "ST. CATHERINE GIRL'S SCHOOL TEGAT",
+                    motto: schoolDetails.motto || "Excellence in Education",
+                    registrationNumber: schoolDetails.registration_number || '2566',
+                    knecCode: schoolDetails.knec_code || '1462125',
+                    county: schoolDetails.county || 'Bomet',
+                    subCounty: schoolDetails.sub_county || 'Bomet Central',
+                    postalAddress: schoolDetails.postal_address || 'P.O. Box 112 Bomet',
+                    phone: schoolDetails.phone1 || '0720316175',
+                    principalName: schoolDetails.principal_name || 'The Principal',
+                },
+                examInfo: {
+                    formName: formObj?.form_name || 'Class',
+                    streamName: streamObj?.stream_name || '',
+                    subjectName: subObj?.subject_name || 'Subject',
+                    subjectCode: subObj?.subject_code || '',
+                    termName: termObj?.term_name || 'Current Term',
+                    examType: selExamType,
+                    maxScore: maxScore,
+                    teacherName: currentUser?.full_name || 'Subject Teacher',
+                },
+                students: studentExportRows,
+            });
+
+            toast.success('Printable Blank Raw Marks Sheet Downloaded! 📝', { id: 'blank-export' });
+        } catch (err: any) {
+            console.error('Blank sheet export error:', err);
+            toast.error('Export failed: ' + (err.message || 'Unknown error'), { id: 'blank-export' });
+        }
+    };
+
     // ── Export CSV Handler ────────────────────────────────────────────────────
     const exportMarksCSV = () => {
         const subName = subjects.find(s => s.id === Number(selSubject))?.subject_name || 'Subject';
@@ -1250,8 +1305,16 @@ export default function UltraMarksEntryPage() {
                                 <button
                                     onClick={handleExportUltraExcel}
                                     className="px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-all flex items-center gap-1.5 shadow-2xs"
+                                    title="Download 3-Sheet Master Workbook (Register + Blank Entry Sheet + Analytics)"
                                 >
-                                    <FiDownload size={13} /> Export 2-Sheet Excel
+                                    <FiDownload size={13} /> Export 3-Sheet Excel
+                                </button>
+                                <button
+                                    onClick={handleExportBlankSheet}
+                                    className="px-3 py-1.5 rounded-xl text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-all flex items-center gap-1.5 shadow-2xs"
+                                    title="Download Fillable & Printable Blank Raw Marks Entry Template"
+                                >
+                                    <FiDownload size={13} /> Blank Entry Sheet (.xlsx)
                                 </button>
                                 <button
                                     onClick={exportMarksCSV}
