@@ -2,6 +2,8 @@ import { supabase } from '@/lib/supabase';
 import {
   PrincipalReportPayload,
   classifyTableDomain,
+  formatTableTitle,
+  sanitizeRowForDisplay,
 } from './types';
 
 async function safeAnon(table: string, opts?: { order?: string; ascending?: boolean; limit?: number; select?: string }) {
@@ -233,7 +235,7 @@ export async function fetchClientPrincipalFallback(): Promise<PrincipalReportPay
     ['school_cbc_learning_areas', schoolCbcLearningAreas], ['school_cbc_strands', schoolCbcStrands], ['school_cbc_sub_strands', schoolCbcSubStrands],
     ['school_fee_payments', feePayments], ['school_fee_structures', feeStructures], ['school_fee_payment_allocations', feeAllocations],
     ['school_remedial_payments', remedialPayments], ['school_remedial_terms', remedialTerms], ['school_vote_heads', voteHeads],
-    ['school_mpesa_transactions', mpesaAllRows], ['school_income', incomes], ['school_expenses', expenses],
+    ['school_mpesa_transactions', mpesaRecent], ['school_income', incomes], ['school_expenses', expenses],
     ['school_expense_categories', expenseCategories], ['school_budget_votes', budgetVotes], ['school_bank_accounts', bankAccounts],
     ['school_etims_config', etimsConfigs], ['school_payroll', payroll], ['school_assets', assets],
     ['school_library_books', libraryBooks], ['school_store_items', storeItems], ['school_store_purchases', storePurchases],
@@ -258,9 +260,11 @@ export async function fetchClientPrincipalFallback(): Promise<PrincipalReportPay
 
   const tableRegistry = pairs.map(([t, arr]) => ({
     table: t,
+    title: formatTableTitle(t),
     domain: classifyTableDomain(t),
     count: exactOverrides[t] ?? arr.length,
     columns: arr.length > 0 ? Object.keys(arr[0]) : [],
+    previewRows: arr.slice(0, 2).map(sanitizeRowForDisplay),
   }));
 
   const primarySchool =

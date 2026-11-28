@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getSession, auditLog } from '@/lib/auth';
-import { classifyTableDomain } from '@/components/exams/principal-report/types';
+import { classifyTableDomain, formatTableTitle, sanitizeRowForDisplay } from '@/components/exams/principal-report/types';
 
 function getServiceClient() {
   return createClient(
@@ -680,12 +680,87 @@ export async function GET(req: NextRequest) {
     school_users: schoolUsers.length,
   };
 
-  const tableRegistry = openApiCatalog.map((c) => ({
-    table: c.name,
-    domain: classifyTableDomain(c.name),
-    count: knownCounts[c.name] ?? 0,
-    columns: c.columns,
-  }));
+  const datasetByTable: Record<string, any[]> = {
+    school_details: allSchools, school_settings: settings,
+    finance_schools: financeSchools, finance_financial_years: financeYears, finance_budget: financeBudget,
+    finance_income_statement: financeIncomeStatement, finance_balance_sheet: financeBalanceSheet,
+    finance_cash_flow: financeCashFlow, finance_notes: financeNotes,
+    school_terms: terms, school_academic_years: academicYears, school_forms: forms, school_streams: streams,
+    school_classes: classes, school_departments: departments, school_subjects: subjects,
+    student_subjects_844: studentSubjects844, school_subject_teachers: subjectTeachers,
+    school_teachers: teachers, school_support_teachers: supportTeachers, school_subordinate_staff: subordinateStaff,
+    school_students: students, school_exam_types: examTypes, school_exams: exams, school_exam_series: examSeries,
+    school_exam_marks: examMarks, school_marks: schoolMarks, school_grading_system: gradingSystem,
+    school_grading_schemes: gradingSchemes, school_marks_lock: marksLock, school_report_releases: reportReleases,
+    school_class_targets: classTargets, school_student_rankings: studentRankings,
+    school_kcse_history: kcseHistory, school_kcse_subject_history: kcseSubjectHistory,
+    cbc_assessments: cbcAssessments, cbc_competency_summaries: cbcSummaries, cbc_intervention_flags: cbcFlags,
+    cbc_mark_scores: cbcMarkScores, cbc_pathways: cbcPathways, cbc_pathway_subjects: cbcPathwaySubjects,
+    cbc_senior_pathways: cbcSeniorPathways, cbc_student_subjects: cbcStudentSubjects,
+    cbc_teacher_notes: cbcTeacherNotes, cbc_report_card_comments: cbcComments,
+    cbc_rubric_config: cbcRubricConfig, cbc_schemes: cbcSchemes,
+    school_cbc_learning_areas: schoolCbcLearningAreas, school_cbc_strands: schoolCbcStrands,
+    school_cbc_sub_strands: schoolCbcSubStrands, jss_learning_areas: jssLearningAreas,
+    jss_learner_profiles: jssLearnerProfiles, jss_marks: jssMarks, jss_sat_tasks: jssSatTasks,
+    jss_sat_scores: jssSatScores, jss_transition_reports: jssTransitionReports,
+    kpsea_scores: kpseaScores, kicd_lesson_plans: kicdLessonPlans,
+    school_sba_tasks: sbaTasks, school_sba_scores: sbaScores, sba_evidence: sbaEvidence,
+    school_fee_payments: feePayments, school_fee_structures: feeStructures,
+    school_fee_payment_allocations: feeAllocations, school_fee_invoices: feeInvoices,
+    school_fee_waivers: feeWaivers, school_bursary_records: bursaries,
+    school_scholarships: scholarships, school_vote_heads: voteHeads,
+    school_remedial_terms: remedialTerms, school_remedial_programs: remedialPrograms,
+    school_remedial_payments: remedialPayments, school_mpesa_transactions: mpesaRecent,
+    school_kcb_transactions: kcbTransactions, school_income: incomes, school_income_records: incomeRecords,
+    school_expenses: expenses, school_expense_categories: expenseCategories,
+    school_expense_vouchers: expenseVouchers, school_payment_vouchers: paymentVouchers,
+    school_budget_heads: budgetHeads, school_budget_votes: budgetVotes,
+    school_budget_allocations: budgetAllocations, school_capitation: capitation,
+    school_grants: grants, school_bank_accounts: bankAccounts, school_cheques: cheques,
+    school_cashbook: cashbook, school_petty_cash: pettyCash, school_trial_balance: trialBalance,
+    school_pl_statement: plStatement, school_balance_sheet: balanceSheet,
+    school_etims_config: etimsConfigs, school_government_returns: governmentReturns,
+    school_payroll: payroll, school_payroll_schedule: payrollSchedule, school_salary_advances: salaryAdvances,
+    school_staff_loans: staffLoans, school_staff_benefits: staffBenefits,
+    school_staff_appraisals: staffAppraisals, teacher_appraisals: teacherAppraisals,
+    teacher_cpd: teacherCpd, teacher_leaves: teacherLeaves, school_staff_attendance: staffAttendance,
+    school_assets: assets, school_assets_ultra: assetsUltra, school_asset_maintenance: assetMaintenance,
+    school_library_books: libraryBooks, school_library_checkouts: libraryCheckouts,
+    school_library_transactions: libraryTransactions, school_store_items: storeItems,
+    school_store_purchases: storePurchases, school_store_issuances: storeIssuances,
+    school_store_issuance_approvals: storeIssuanceApprovals, school_store_audit_log: storeAuditLog,
+    school_purchase_orders: purchaseOrders, school_po_items: poItems,
+    school_suppliers: suppliers, school_supplier_invoices: supplierInvoices,
+    school_supplier_payments: supplierPayments, school_classrooms: classrooms,
+    school_schemes_of_work: schemesOfWork, school_scheme_weeks: schemeWeeks,
+    school_scheme_lessons: schemeLessons, school_topics: topics, school_lesson_plans: lessonPlans,
+    school_syllabus_coverage: syllabusCoverage, school_timetable_entries: timetableEntries,
+    school_timetable_periods: timetablePeriods, school_timetable_requirements: timetableRequirements,
+    school_attendance: attendance, school_daily_attendance: dailyAttendance,
+    school_discipline_records: disciplineRecords, school_discipline: disciplineLegacy,
+    school_guidance_referrals: guidanceReferrals, school_guidance_sessions: guidanceSessions,
+    school_clinic_visits: clinicVisits, school_health_records: healthRecords,
+    school_leave_outs: leaveOuts, school_biometric_logs: biometricLogs,
+    school_admission_applications: admissions, school_alumni: alumni, school_hostels: hostels,
+    school_transport_routes: transportRoutes, school_transport_vehicles: transportVehicles,
+    school_bog_meetings: bogMeetings, school_bog_members: bogMembers, school_bog_resolutions: bogResolutions,
+    school_academic_events: academicEvents, school_portal_users: portalUsers,
+    school_chat_rooms: chatRooms, school_chat_messages: chatMessages, school_audit_log: auditLogData,
+    school_report_card_layouts: reportCardLayouts, school_document_counters: documentCounters,
+    school_role_definitions: roleDefinitions, school_users: schoolUsers,
+  };
+
+  const tableRegistry = openApiCatalog.map((c) => {
+    const sampleArr = datasetByTable[c.name] || [];
+    return {
+      table: c.name,
+      title: formatTableTitle(c.name),
+      domain: classifyTableDomain(c.name),
+      count: knownCounts[c.name] ?? 0,
+      columns: c.columns,
+      previewRows: sampleArr.slice(0, 2).map(sanitizeRowForDisplay),
+    };
+  });
 
   const primarySchool =
     allSchools.find((s: any) => /secondary/i.test(String(s.section || '')) && s.curriculum) ||

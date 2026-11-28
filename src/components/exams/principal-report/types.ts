@@ -188,9 +188,35 @@ export interface PrincipalReportPayload {
 
 export interface TableRegistryEntry {
   table: string;
+  title?: string;
   domain: string;
   count: number;
   columns: string[];
+  summary?: string;
+  previewRows?: any[];
+}
+
+export function formatTableTitle(name: string): string {
+  return name
+    .replace(/^(school_|finance_)/, '')
+    .replace(/_/g, ' ')
+    .replace(/\b(cbc|jss|kpsea|kicd|sba|kcse|mpesa|kcb|etims|po|bog|pl)\b/gi, (m) => m.toUpperCase())
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function sanitizeRowForDisplay(row: any): Record<string, string> {
+  if (!row || typeof row !== 'object') return {};
+  const skip = new Set(['id', 'password_hash', 'reset_token', 'sms_api_key', 'consumer_secret', 'passkey', 'smtp_pass', 'raw_callback', 'tenant_id', 'created_at', 'updated_at']);
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (skip.has(k) || v === null || v === undefined || v === '') continue;
+    if (typeof v === 'object') continue;
+    const str = String(v).trim();
+    if (!str) continue;
+    out[k] = str.length > 42 ? `${str.slice(0, 39)}...` : str;
+    if (Object.keys(out).length >= 4) break;
+  }
+  return out;
 }
 
 export const DOMAIN_COLORS: Record<string, { badge: string; text: string; bg: string; border: string }> = {

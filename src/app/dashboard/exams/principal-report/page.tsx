@@ -693,7 +693,7 @@ export default function PrincipalReportPage() {
         />
       )}
 
-      {activeLens === 'database' && (
+      {(activeLens === 'master' || activeLens === 'database') && (
         <AllDatabaseTablesExplorer
           registry={payload.tableRegistry}
           mode={payload.meta.mode}

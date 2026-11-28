@@ -3,14 +3,14 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
   FiDatabase, FiSearch, FiX, FiEye, FiChevronLeft, FiChevronRight,
-  FiLock, FiUnlock, FiTarget, FiAlertTriangle, FiMessageSquare, FiCheckCircle, FiUser, FiBookOpen
+  FiLock, FiUnlock, FiTarget, FiAlertTriangle, FiMessageSquare, FiCheckCircle, FiUser, FiBookOpen, FiDownload
 } from 'react-icons/fi';
 import {
-  PrincipalReportPayload, TableRegistryEntry, DOMAIN_COLORS, fmtKES, fmtDate, GRADE_PALETTE
+  PrincipalReportPayload, TableRegistryEntry, DOMAIN_COLORS, fmtKES, fmtDate, GRADE_PALETTE, formatTableTitle
 } from './types';
 
 /* ═════════════════════════════════════════════════════════════════════════════
-   1. ALL-TABLES LIVE DATABASE REGISTRY EXPLORER
+   1. ALL-TABLES LIVE DATABASE CARDS & EXPLORER (VISIBLE ON MASTER & EXPLORER)
 ═════════════════════════════════════════════════════════════════════════════ */
 export function AllDatabaseTablesExplorer({
   registry,
@@ -24,15 +24,17 @@ export function AllDatabaseTablesExplorer({
   const [search, setSearch] = useState('');
   const [domainFilter, setDomainFilter] = useState<string>('ALL');
   const [onlyPopulated, setOnlyPopulated] = useState<boolean>(true);
+  const [showAllCards, setShowAllCards] = useState<boolean>(true);
   const [page, setPage] = useState(0);
 
   const domains = useMemo(() => {
     const counts: Record<string, number> = {};
     registry.forEach((r) => {
+      if (onlyPopulated && r.count <= 0) return;
       counts[r.domain] = (counts[r.domain] || 0) + 1;
     });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [registry]);
+  }, [registry, onlyPopulated]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -41,28 +43,33 @@ export function AllDatabaseTablesExplorer({
         if (onlyPopulated && r.count <= 0) return false;
         if (domainFilter !== 'ALL' && r.domain !== domainFilter) return false;
         if (!q) return true;
-        return r.table.toLowerCase().includes(q) || r.columns.some((c) => c.toLowerCase().includes(q));
+        return (
+          r.table.toLowerCase().includes(q) ||
+          (r.title || '').toLowerCase().includes(q) ||
+          r.columns.some((c) => c.toLowerCase().includes(q)) ||
+          (r.previewRows || []).some((row) => JSON.stringify(row).toLowerCase().includes(q))
+        );
       })
       .sort((a, b) => b.count - a.count || a.table.localeCompare(b.table));
   }, [registry, onlyPopulated, domainFilter, search]);
 
-  const PAGE_SIZE = 24;
+  const PAGE_SIZE = showAllCards ? Math.max(1, filtered.length) : 24;
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paged = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-      <div className="px-4 py-3 bg-gradient-to-r from-slate-50 via-indigo-50/50 to-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 py-3 bg-gradient-to-r from-indigo-50/80 via-blue-50/50 to-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shadow-2xs">
             <FiDatabase size={15} />
           </span>
           <div>
             <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
-              XVII. Complete Institutional Database Inspector (Every Table Connected Live)
+              XXI. Complete Institutional Database Cards — Live Records Across Every Table
             </h3>
             <p className="text-[10px] text-slate-500 font-medium">
-              Connection mode: <strong className="text-indigo-700">{mode === 'service_role' ? 'Full Service-Role API' : 'Direct Client Sync'}</strong> · {registry.filter((r) => r.count > 0).length} populated of {registry.length} schema tables
+              Connection mode: <strong className="text-indigo-700">{mode === 'service_role' ? 'Full Service-Role API' : 'Direct Client Sync'}</strong> · Showing {filtered.length} tables ({registry.filter((r) => r.count > 0).length} populated of {registry.length} total tables)
             </p>
           </div>
         </div>
@@ -73,10 +80,17 @@ export function AllDatabaseTablesExplorer({
             <input
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-              placeholder="Search table or column name..."
+              placeholder="Search table, field or value..."
               className="pl-7 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-600 w-56"
             />
           </div>
+
+          <button
+            onClick={() => { setShowAllCards((v) => !v); setPage(0); }}
+            className="px-3 py-1.5 text-xs font-bold rounded-xl border bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+          >
+            {showAllCards ? 'Paginate (24)' : `Expand All (${filtered.length})`}
+          </button>
 
           <button
             onClick={() => { setOnlyPopulated((v) => !v); setPage(0); }}
@@ -86,7 +100,7 @@ export function AllDatabaseTablesExplorer({
                 : 'bg-white border-slate-200 text-slate-700'
             }`}
           >
-            {onlyPopulated ? 'Populated Tables Only' : `All ${registry.length} Schema Tables`}
+            {onlyPopulated ? `Populated Only (${registry.filter((r) => r.count > 0).length})` : `All Schema (${registry.length})`}
           </button>
         </div>
       </div>
@@ -99,7 +113,7 @@ export function AllDatabaseTablesExplorer({
             domainFilter === 'ALL' ? 'bg-indigo-600 text-white shadow-2xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
           }`}
         >
-          All Domains ({registry.length})
+          All Domains ({onlyPopulated ? registry.filter((r) => r.count > 0).length : registry.length})
         </button>
         {domains.map(([d, cnt]) => {
           const dc = DOMAIN_COLORS[d] || DOMAIN_COLORS['Governance & System'];
@@ -117,41 +131,73 @@ export function AllDatabaseTablesExplorer({
         })}
       </div>
 
-      {/* Compact Multi-Column Table Grid */}
-      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+      {/* Rich Multi-Column Table Cards with LIVE Sample Data Previews */}
+      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
         {paged.map((entry) => {
           const dc = DOMAIN_COLORS[entry.domain] || DOMAIN_COLORS['Governance & System'];
+          const cardTitle = entry.title || formatTableTitle(entry.table);
+          const previews = entry.previewRows || [];
           return (
             <div
               key={entry.table}
               onClick={() => onInspectTable(entry.table)}
-              className="rounded-xl border border-slate-200/90 hover:border-indigo-400 bg-gradient-to-br from-white to-slate-50/70 p-3 cursor-pointer transition-all hover:shadow-sm flex flex-col justify-between"
+              className="rounded-2xl border border-slate-200/90 hover:border-indigo-400 bg-gradient-to-br from-white via-slate-50/50 to-indigo-50/20 p-3.5 cursor-pointer transition-all hover:shadow-md flex flex-col justify-between"
             >
-              <div>
-                <div className="flex items-start justify-between gap-1.5 mb-1.5">
-                  <span className="font-mono text-[11px] font-black text-slate-800 break-all leading-tight">
-                    {entry.table}
-                  </span>
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-slate-900 leading-tight truncate" title={cardTitle}>
+                      {cardTitle}
+                    </div>
+                    <div className="font-mono text-[10px] text-slate-400 truncate mt-0.5" title={entry.table}>
+                      {entry.table}
+                    </div>
+                  </div>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 tabular-nums ${
-                      entry.count > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'
+                      entry.count > 0 ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500'
                     }`}
                   >
                     {entry.count.toLocaleString()} rows
                   </span>
                 </div>
-                <span
-                  style={{ background: dc.bg, color: dc.text, borderColor: dc.border }}
-                  className="inline-block px-2 py-0.5 rounded-md border text-[9px] font-bold mb-1.5"
-                >
-                  {entry.domain}
-                </span>
-                <p className="text-[10px] text-slate-500 line-clamp-2 font-mono">
-                  {entry.columns.length > 0 ? entry.columns.slice(0, 8).join(', ') + (entry.columns.length > 8 ? ` (+${entry.columns.length - 8})` : '') : 'Click to inspect live columns'}
-                </p>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    style={{ background: dc.bg, color: dc.text, borderColor: dc.border }}
+                    className="inline-block px-2 py-0.5 rounded-md border text-[9px] font-bold"
+                  >
+                    {entry.domain}
+                  </span>
+                  <span className="text-[9px] font-semibold text-slate-400">{entry.columns.length} cols</span>
+                </div>
+
+                {/* Live Sample Row Values */}
+                {previews.length > 0 ? (
+                  <div className="space-y-1 pt-0.5">
+                    {previews.slice(0, 2).map((row, rIdx) => {
+                      const kvs = Object.entries(row).slice(0, 3);
+                      return (
+                        <div key={rIdx} className="p-1.5 rounded-lg bg-white border border-slate-200/80 text-[10px] space-y-0.5">
+                          {kvs.map(([k, v]) => (
+                            <div key={k} className="flex items-center justify-between gap-2">
+                              <span className="text-slate-400 font-semibold truncate capitalize">{k.replace(/_/g, ' ')}:</span>
+                              <span className="text-slate-800 font-bold truncate max-w-[140px]">{String(v)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-slate-400 italic py-2">
+                    {entry.count === 0 ? 'Ready for data entry · Click to inspect structure' : 'Click to inspect full live table records'}
+                  </p>
+                )}
               </div>
-              <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between text-[10px] font-bold text-indigo-700">
-                <span>Inspect Live Table</span>
+
+              <div className="pt-2 mt-2 border-t border-slate-200/70 flex items-center justify-between text-[10px] font-bold text-indigo-700">
+                <span>Open Full Datagrid &amp; CSV</span>
                 <FiEye size={11} />
               </div>
             </div>
@@ -220,7 +266,17 @@ export function TableInspectorModal({
         .range(page * 20, page * 20 + 19);
       if (active) {
         if (error) setErrMsg(error.message);
-        setRows(data || []);
+        const sanitized = (data || []).map((row: any) => {
+          const copy = { ...row };
+          delete copy.password_hash;
+          delete copy.reset_token;
+          delete copy.sms_api_key;
+          delete copy.consumer_secret;
+          delete copy.passkey;
+          delete copy.smtp_pass;
+          return copy;
+        });
+        setRows(sanitized);
         setTotal(count ?? (data?.length || 0));
         setLoading(false);
       }
@@ -234,17 +290,48 @@ export function TableInspectorModal({
   const cols = rows.length > 0 ? Object.keys(rows[0]) : [];
   const totalPages = Math.max(1, Math.ceil(total / 20));
 
+  const exportCsv = () => {
+    if (!rows.length) return;
+    const csv = [
+      cols.join(','),
+      ...rows.map((r) =>
+        cols
+          .map((c) => {
+            const v = r[c];
+            const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+            return `"${s.replace(/"/g, '""')}"`;
+          })
+          .join(',')
+      ),
+    ].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = `${tableName}_page_${page + 1}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[88vh] flex flex-col overflow-hidden">
-        <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-50 via-blue-50 to-white border-b border-slate-200 flex items-center justify-between">
+        <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-50 via-blue-50 to-white border-b border-slate-200 flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-black text-slate-900 font-mono">{tableName}</h3>
+            <h3 className="text-sm font-black text-slate-900">{formatTableTitle(tableName)} <span className="font-mono text-xs font-semibold text-slate-400">({tableName})</span></h3>
             <p className="text-[11px] text-slate-500">Live PostgreSQL Table View · {total.toLocaleString()} total rows</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-slate-900">
-            <FiX size={16} />
-          </button>
+          <div className="flex items-center gap-2">
+            {rows.length > 0 && (
+              <button
+                onClick={exportCsv}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs"
+              >
+                <FiDownload size={12} /> Export CSV
+              </button>
+            )}
+            <button onClick={onClose} className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-slate-900">
+              <FiX size={16} />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-auto p-4">
