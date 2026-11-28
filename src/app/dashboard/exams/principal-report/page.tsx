@@ -614,8 +614,8 @@ export default function PrincipalReportPage() {
               bg: 'from-emerald-50/90 via-green-50/40 to-white border-emerald-200/80 text-emerald-900', icon: <FiDollarSign className="text-emerald-600" />,
             },
             {
-              title: 'M-Pesa Gateway', value: `${payload.mpesaSummary.totalCount.toLocaleString()} txns`,
-              sub: `${fmtCompactKES(payload.mpesaSummary.totalAmount)} (${payload.mpesaSummary.completedCount} ok)`,
+              title: 'M-Pesa Confirmed', value: fmtCompactKES(payload.mpesaSummary.completedAmount),
+              sub: `${payload.mpesaSummary.completedCount.toLocaleString()} paid / ${payload.mpesaSummary.totalCount.toLocaleString()} total (${fmtCompactKES(payload.mpesaSummary.totalAmount)})`,
               bg: 'from-green-50/90 via-emerald-50/40 to-white border-green-200/80 text-green-900', icon: <FiSmartphone className="text-green-600" />,
             },
             {
@@ -650,7 +650,7 @@ export default function PrincipalReportPage() {
             },
             {
               title: 'Welfare & Audit', value: `${payload.disciplineRecords.length + payload.guidanceReferrals.length + payload.clinicVisits.length} Alerts`,
-              sub: `${payload.leaveOuts.length} leave-outs · ${payload.auditLog.length} logs`,
+              sub: `${payload.leaveOuts.length} leave-outs · ${payload.auditLogTotal ?? payload.auditLog.length} logs`,
               bg: 'from-rose-50/90 via-pink-50/40 to-white border-rose-200/80 text-rose-900', icon: <FiAlertTriangle className="text-rose-600" />,
             },
           ].map((c) => (
@@ -693,7 +693,7 @@ export default function PrincipalReportPage() {
         />
       )}
 
-      {(activeLens === 'master' || activeLens === 'database') && (
+      {activeLens === 'database' && (
         <AllDatabaseTablesExplorer
           registry={payload.tableRegistry}
           mode={payload.meta.mode}

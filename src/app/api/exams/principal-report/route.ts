@@ -311,8 +311,8 @@ export async function GET(req: NextRequest) {
     auditLogData,
     reportCardLayouts,
     documentCounters,
-    mpesaStatsRows,
     mpesaCountRes,
+    auditCountRes,
     roleDefinitions,
     schoolUsers,
     openApiCatalog,
@@ -481,23 +481,42 @@ export async function GET(req: NextRequest) {
     safeSelect(supabase, 'school_audit_log', { orderCol: 'id', ascending: false, limit: 80 }),
     safeSelect(supabase, 'school_report_card_layouts', { orderCol: 'id', ascending: true }),
     safeSelect(supabase, 'school_document_counters', { orderCol: 'id', ascending: true }),
-    safeSelect(supabase, 'school_mpesa_transactions', { select: 'amount,status,result_code', limit: 1000 }),
     supabase.from('school_mpesa_transactions').select('id', { count: 'exact', head: true }),
+    supabase.from('school_audit_log').select('id', { count: 'exact', head: true }),
     safeSelect(supabase, 'school_role_definitions', { orderCol: 'id', ascending: true }),
     safeSelect(supabase, 'school_users', { select: 'id,username,full_name,email,role,user_type,is_active,last_login,school_section', orderCol: 'id', ascending: true }),
     fetchOpenApiCatalog(),
   ]);
 
-  const mpesaExactTotal = (mpesaCountRes as any)?.count ?? mpesaStatsRows.length;
+  const mpesaExactTotal = (mpesaCountRes as any)?.count ?? 0;
+  const auditExactTotal = (auditCountRes as any)?.count ?? auditLogData.length;
+
+  // Paginate M-Pesa rows in 1000-row batches so totals across 3,278+ rows are 100% accurate
+  const mpesaAllRows: any[] = [];
+  const totalPagesToFetch = Math.max(1, Math.min(10, Math.ceil((mpesaExactTotal || 1000) / 1000)));
+  const pageBatches = await Promise.all(
+    Array.from({ length: totalPagesToFetch }, (_, idx) =>
+      supabase
+        .from('school_mpesa_transactions')
+        .select('amount,status,mpesa_receipt')
+        .range(idx * 1000, idx * 1000 + 999)
+    )
+  );
+  pageBatches.forEach((b: any) => {
+    if (b?.data?.length) mpesaAllRows.push(...b.data);
+  });
+
   const mpesaSummary = {
-    totalCount: mpesaExactTotal,
-    totalAmount: mpesaStatsRows.reduce((s: number, r: any) => s + Number(r.amount || 0), 0),
-    completedCount: mpesaStatsRows.filter((r: any) => /success|completed|paid/i.test(String(r.status || '')) || r.result_code === '0').length,
-    completedAmount: mpesaStatsRows
-      .filter((r: any) => /success|completed|paid/i.test(String(r.status || '')))
+    totalCount: mpesaExactTotal || mpesaAllRows.length,
+    totalAmount: mpesaAllRows.reduce((s: number, r: any) => s + Number(r.amount || 0), 0),
+    completedCount: mpesaAllRows.filter(
+      (r: any) => /success|completed|paid/i.test(String(r.status || '')) || !!r.mpesa_receipt
+    ).length,
+    completedAmount: mpesaAllRows
+      .filter((r: any) => /success|completed|paid/i.test(String(r.status || '')) || !!r.mpesa_receipt)
       .reduce((s: number, r: any) => s + Number(r.amount || 0), 0),
-    processingCount: mpesaStatsRows.filter((r: any) => /processing|pending/i.test(String(r.status || ''))).length,
-    failedCount: mpesaStatsRows.filter((r: any) => /fail|cancel|timeout/i.test(String(r.status || ''))).length,
+    processingCount: mpesaAllRows.filter((r: any) => /processing|pending/i.test(String(r.status || ''))).length,
+    failedCount: mpesaAllRows.filter((r: any) => /fail|cancel|timeout/i.test(String(r.status || ''))).length,
   };
 
   // Build quick registry counts map from already-fetched slices + exact counts for populated checks
@@ -654,7 +673,7 @@ export async function GET(req: NextRequest) {
     school_portal_users: portalUsers.length,
     school_chat_rooms: chatRooms.length,
     school_chat_messages: chatMessages.length,
-    school_audit_log: auditLogData.length,
+    school_audit_log: auditExactTotal,
     school_report_card_layouts: reportCardLayouts.length,
     school_document_counters: documentCounters.length,
     school_role_definitions: roleDefinitions.length,
@@ -840,6 +859,9 @@ export async function GET(req: NextRequest) {
     chatRooms,
     chatMessages,
     auditLog: auditLogData,
+    auditLogTotal: auditExactTotal,
+    roleDefinitions,
+    schoolUsers,
     reportCardLayouts,
     documentCounters,
     tableRegistry,

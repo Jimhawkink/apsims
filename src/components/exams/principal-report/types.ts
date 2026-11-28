@@ -92,6 +92,9 @@ export interface PrincipalReportPayload {
     processingCount: number;
     failedCount: number;
   };
+  auditLogTotal?: number;
+  roleDefinitions?: any[];
+  schoolUsers?: any[];
   kcbTransactions: any[];
 
   incomes: any[];

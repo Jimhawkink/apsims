@@ -572,7 +572,7 @@ export function AcademicAndCbcPairs({
             {/* Live Discipline & Guidance Cases from DB */}
             <div className="rounded-xl border border-amber-200/80 bg-amber-50/30 p-2.5">
               <div className="text-[10px] font-black uppercase text-amber-800 tracking-wider mb-1.5 flex justify-between">
-                <span>Discipline Incidents (school_discipline_records)</span>
+                <span>Reported Discipline Incidents</span>
                 <span>{payload.disciplineRecords.length} live</span>
               </div>
               {payload.disciplineRecords.length === 0 ? (

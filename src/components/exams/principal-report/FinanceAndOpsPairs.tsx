@@ -237,7 +237,7 @@ export function FinanceAndOpsPairs({
                   VIII. M-Pesa & Bank Gateway Telemetry
                 </h3>
                 <p className="text-[10px] text-slate-500 font-medium">
-                  Live `school_mpesa_transactions` ({payload.mpesaSummary.totalCount.toLocaleString()} txns) & `school_kcb_transactions` ({payload.kcbTransactions.length})
+                  Confirmed Mobile Receipts ({payload.mpesaSummary.totalCount.toLocaleString()} total gateway attempts · {payload.kcbTransactions.length} KCB bank logs)
                 </p>
               </div>
             </div>
@@ -245,21 +245,21 @@ export function FinanceAndOpsPairs({
               onClick={() => onInspectTable('school_mpesa_transactions')}
               className="px-2.5 py-1 text-[11px] font-bold bg-white hover:bg-green-50 text-green-700 border border-green-200 rounded-xl shadow-2xs"
             >
-              Inspect All {payload.mpesaSummary.totalCount}
+              View Ledger ({payload.mpesaSummary.totalCount.toLocaleString()})
             </button>
           </div>
 
           <div className="p-4 space-y-3 flex-1 flex flex-col">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <div className="p-2.5 rounded-xl bg-green-50/80 border border-green-200/70">
-                <div className="text-[9px] font-black text-green-700 uppercase">Total Requests</div>
-                <div className="text-sm font-black text-green-900 tabular-nums">{payload.mpesaSummary.totalCount.toLocaleString()}</div>
-                <div className="text-[9px] text-green-600">{fmtKES(payload.mpesaSummary.totalAmount)}</div>
-              </div>
               <div className="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200/70">
-                <div className="text-[9px] font-black text-emerald-700 uppercase">Accepted / Ok</div>
-                <div className="text-sm font-black text-emerald-900 tabular-nums">{payload.mpesaSummary.completedCount.toLocaleString()}</div>
-                <div className="text-[9px] text-emerald-600">ResultCode 0 / Paid</div>
+                <div className="text-[9px] font-black text-emerald-700 uppercase">Confirmed Paid</div>
+                <div className="text-sm font-black text-emerald-900 tabular-nums">{fmtKES(payload.mpesaSummary.completedAmount)}</div>
+                <div className="text-[9px] text-emerald-600">{payload.mpesaSummary.completedCount.toLocaleString()} receipts verified</div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-green-50/80 border border-green-200/70">
+                <div className="text-[9px] font-black text-green-700 uppercase">Gateway Total</div>
+                <div className="text-sm font-black text-green-900 tabular-nums">{payload.mpesaSummary.totalCount.toLocaleString()} txns</div>
+                <div className="text-[9px] text-green-600">{fmtKES(payload.mpesaSummary.totalAmount)} initiated</div>
               </div>
               <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/70">
                 <div className="text-[9px] font-black text-amber-700 uppercase">Processing</div>
@@ -329,7 +329,7 @@ export function FinanceAndOpsPairs({
                   IX. Institutional Incomes, Expenditure & Budget Execution
                 </h3>
                 <p className="text-[10px] text-slate-500 font-medium">
-                  `school_income` + `school_expenses` + `school_budget_votes` + `school_budget_heads` ({payload.budgetHeads.length})
+                  Non-Fee Incomes, Operating Expenses &amp; Vote Utilization ({payload.budgetHeads.length} Active Vote Heads)
                 </p>
               </div>
             </div>
@@ -409,7 +409,7 @@ export function FinanceAndOpsPairs({
             {/* Budget Votes Utilization */}
             <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
               <div className="flex items-center justify-between text-[10px] font-black uppercase text-slate-600">
-                <span>Budget Vote Utilization (`school_budget_votes`)</span>
+                <span>Budget Vote Utilization Summary</span>
                 <span>{payload.budgetHeads.length} Active Vote Heads Configured</span>
               </div>
               {payload.budgetVotes.map((bv: any) => {
@@ -447,7 +447,7 @@ export function FinanceAndOpsPairs({
                   X. Financial Statements, Bank Accounts & KRA eTIMS Compliance
                 </h3>
                 <p className="text-[10px] text-slate-500 font-medium">
-                  `school_bank_accounts` ({payload.bankAccounts.length}) · `finance_*` Statutory Reports ({payload.financeNotes.length} notes) · `school_etims_config`
+                  {payload.bankAccounts.length} Active Bank Accounts · IPSAS Financial Notes ({payload.financeNotes.length}) · KRA eTIMS Compliance
                 </p>
               </div>
             </div>
@@ -559,7 +559,7 @@ export function FinanceAndOpsPairs({
                   XI. Payroll Register & Statutory Deductions
                 </h3>
                 <p className="text-[10px] text-slate-500 font-medium">
-                  `school_payroll` ({payload.payroll.length}) · PAYE, NHIF/SHA, NSSF, Loans & Salary Advances
+                  {payload.payroll.length} Processed Payroll Entries · PAYE, NHIF/SHA, NSSF &amp; Net Pay Register
                 </p>
               </div>
             </div>
@@ -712,7 +712,7 @@ export function FinanceAndOpsPairs({
                   XIII. Fixed Assets, Library Holdings & Physical Facilities
                 </h3>
                 <p className="text-[10px] text-slate-500 font-medium">
-                  `school_assets` ({payload.assets.length}) · `school_library_books` ({payload.libraryBooks.length}) · `school_classrooms` ({payload.classrooms.length})
+                  {payload.assets.length} Fixed Assets · {payload.libraryBooks.length} Library Titles · {payload.classrooms.length} Rooms &amp; Labs
                 </p>
               </div>
             </div>
@@ -800,7 +800,7 @@ export function FinanceAndOpsPairs({
                   XIV. Store Stock Inventory, Issuances & Supplier Payables
                 </h3>
                 <p className="text-[10px] text-slate-500 font-medium">
-                  `school_store_items` ({payload.storeItems.length}) · Issuances ({payload.storeIssuances.length}) · LPOs ({payload.purchaseOrders.length}) · Invoices ({payload.supplierInvoices.length})
+                  {payload.storeItems.length} Stock Items · {payload.storeIssuances.length} Issuances · {payload.purchaseOrders.length} Purchase Orders · {payload.supplierInvoices.length} Invoices
                 </p>
               </div>
             </div>
@@ -1112,6 +1112,259 @@ export function FinanceAndOpsPairs({
           </div>
         </div>
       </div>}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          PAIR I (SIDE-BY-SIDE): FORM FEE STRUCTURE VS ARREARS & KCSE REGISTRATIONS
+      ════════════════════════════════════════════════════════════════════════ */}
+      {(showPairD || showPairE) && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          {/* LEFT: Form-by-Form Fee Expectations vs Collections */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col">
+            <div className="px-4 py-3 bg-gradient-to-r from-emerald-50/90 via-cyan-50/50 to-white border-b border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shadow-2xs">
+                  <FiDollarSign size={14} />
+                </span>
+                <div>
+                  <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                    XVII. Class-by-Class Fee Billing, Collections &amp; Balances
+                  </h3>
+                  <p className="text-[10px] text-slate-500 font-medium">
+                    Annual Fee Structures across Active Classes · Actual Payments vs Expected Revenue
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="p-4 overflow-x-auto flex-1">
+              <table className="w-full text-[11px]">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[9px] font-black uppercase text-slate-500">
+                    <th className="py-2 px-2.5 text-left">Form / Grade</th>
+                    <th className="py-2 px-2.5 text-right">Roll</th>
+                    <th className="py-2 px-2.5 text-right">Fee / Yr</th>
+                    <th className="py-2 px-2.5 text-right">Expected</th>
+                    <th className="py-2 px-2.5 text-right">Collected</th>
+                    <th className="py-2 px-2.5 text-right">Balance</th>
+                    <th className="py-2 px-2.5 text-right">Rate</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {payload.forms
+                    .map((frm: any) => {
+                      const stuInForm = payload.students.filter((s) => s.form_id === frm.id);
+                      const structAmt = payload.feeStructures
+                        .filter((fs) => fs.form_id === frm.id)
+                        .reduce((s, fs) => s + Number(fs.amount || 0), 0);
+                      if (stuInForm.length === 0 && structAmt === 0) return null;
+                      const expected = structAmt * stuInForm.length;
+                      const stuIds = new Set(stuInForm.map((s) => s.id));
+                      const collected = payload.feePayments
+                        .filter((fp) => stuIds.has(fp.student_id))
+                        .reduce((s, fp) => s + Number(fp.amount || 0), 0);
+                      const balance = Math.max(0, expected - collected);
+                      const pct = expected > 0 ? Math.min(100, (collected / expected) * 100) : 0;
+                      return (
+                        <tr key={frm.id} className="hover:bg-emerald-50/30">
+                          <td className="py-2 px-2.5 font-bold text-slate-800">{frm.form_name}</td>
+                          <td className="py-2 px-2.5 text-right tabular-nums">{stuInForm.length}</td>
+                          <td className="py-2 px-2.5 text-right tabular-nums text-slate-600">{fmtKES(structAmt)}</td>
+                          <td className="py-2 px-2.5 text-right tabular-nums font-semibold">{fmtKES(expected)}</td>
+                          <td className="py-2 px-2.5 text-right tabular-nums font-black text-emerald-700">{fmtKES(collected)}</td>
+                          <td className="py-2 px-2.5 text-right tabular-nums font-bold text-rose-700">{fmtKES(balance)}</td>
+                          <td className="py-2 px-2.5 text-right font-black tabular-nums">{pct.toFixed(1)}%</td>
+                        </tr>
+                      );
+                    })
+                    .filter(Boolean)}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* RIGHT: 8-4-4 KNEC Subject Registrations & Official Report Templates */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col">
+            <div className="px-4 py-3 bg-gradient-to-r from-indigo-50/90 via-purple-50/50 to-white border-b border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shadow-2xs">
+                  <FiCheckCircle size={14} />
+                </span>
+                <div>
+                  <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                    XVIII. KNEC 8-4-4 Registrations, Expenses Categories &amp; Report Formats
+                  </h3>
+                  <p className="text-[10px] text-slate-500 font-medium">
+                    {payload.studentSubjects844.length} Registered KNEC Subjects · {payload.reportCardLayouts.length} Official Report Layouts · {payload.expenseCategories.length} Expense Vote Categories
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="p-4 space-y-3 flex-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                  <div className="text-[10px] font-black uppercase text-slate-600 mb-2">
+                    8-4-4 KNEC Candidates Registered Subjects ({payload.studentSubjects844.length})
+                  </div>
+                  <div className="space-y-1 max-h-36 overflow-y-auto text-[11px]">
+                    {Object.entries(
+                      payload.studentSubjects844.reduce((acc: Record<string, number>, row: any) => {
+                        const k = `${row.kcse_name || 'Subject'} (${row.kcse_code || '—'})`;
+                        acc[k] = (acc[k] || 0) + 1;
+                        return acc;
+                      }, {})
+                    ).map(([label, cnt]) => (
+                      <div key={label} className="flex justify-between px-2 py-1 rounded bg-white border border-slate-200/70">
+                        <span className="font-semibold text-slate-700">{label}</span>
+                        <span className="font-black text-indigo-700">{cnt as number} std</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
+                  <div className="text-[10px] font-black uppercase text-slate-600">
+                    Active Report Card Layouts ({payload.reportCardLayouts.length})
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {payload.reportCardLayouts.map((ly: any) => (
+                      <span
+                        key={ly.id}
+                        className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold ${
+                          ly.is_default ? 'bg-indigo-100 border-indigo-300 text-indigo-900' : 'bg-white border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {ly.layout_name} {ly.is_default ? '★' : ''}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="text-[10px] font-black uppercase text-slate-600 pt-1">
+                    Chart of Expense Categories ({payload.expenseCategories.length})
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {payload.expenseCategories.map((ec: any) => (
+                      <span key={ec.id} className="px-2 py-0.5 rounded bg-orange-50 border border-orange-200 text-orange-900 text-[10px] font-semibold">
+                        {ec.icon || '📌'} {ec.category_name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          PAIR J (SIDE-BY-SIDE): TIMETABLE SCHEDULE & TOPICS COVERAGE vs GOVERNANCE, ROLES & VOUCHERS
+      ════════════════════════════════════════════════════════════════════════ */}
+      {(showPairFG || showPairH) && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          {/* LEFT: Weekly Timetable Allocation & Curriculum Topics Coverage */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col">
+            <div className="px-4 py-3 bg-gradient-to-r from-cyan-50/90 via-teal-50/50 to-white border-b border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-xl bg-cyan-100 text-cyan-700 flex items-center justify-center shadow-2xs">
+                  <FiClock size={14} />
+                </span>
+                <div>
+                  <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                    XIX. Weekly Master Timetable &amp; KICD Topics Bank
+                  </h3>
+                  <p className="text-[10px] text-slate-500 font-medium">
+                    {payload.timetableEntries.length} Scheduled Lessons · {payload.timetablePeriods.length} Bell Periods · {payload.topics.length} Approved Syllabus Topics
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="p-4 space-y-3 flex-1">
+              <div className="overflow-x-auto border border-slate-200 rounded-xl max-h-52 overflow-y-auto">
+                <table className="w-full text-[11px]">
+                  <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[9px] font-black uppercase text-slate-500">
+                    <tr>
+                      <th className="py-1.5 px-2.5 text-left">Day</th>
+                      <th className="py-1.5 px-2.5 text-left">Form / Stream</th>
+                      <th className="py-1.5 px-2.5 text-left">Subject</th>
+                      <th className="py-1.5 px-2.5 text-left">Teacher</th>
+                      <th className="py-1.5 px-2.5 text-center">Room</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {payload.timetableEntries.length === 0 ? (
+                      <tr><td colSpan={5} className="py-4 text-center text-slate-400 italic">No timetable entries scheduled yet.</td></tr>
+                    ) : payload.timetableEntries.map((tt: any) => {
+                      const frm = payload.forms.find((f) => f.id === tt.form_id)?.form_name || `Form #${tt.form_id}`;
+                      const strm = payload.streams.find((s) => s.id === tt.stream_id)?.stream_name || '';
+                      const sub = payload.subjects.find((s) => s.id === tt.subject_id)?.subject_name || `Sub #${tt.subject_id}`;
+                      const tch = payload.teachers.find((t) => t.id === tt.teacher_id);
+                      return (
+                        <tr key={tt.id} className="hover:bg-cyan-50/30">
+                          <td className="py-1.5 px-2.5 font-bold text-slate-800">{tt.day_of_week} (P{tt.period_id})</td>
+                          <td className="py-1.5 px-2.5 text-slate-600">{frm} {strm}</td>
+                          <td className="py-1.5 px-2.5 font-semibold text-cyan-800">{sub}</td>
+                          <td className="py-1.5 px-2.5 text-slate-600">{tch ? `${tch.first_name} ${tch.last_name}` : `Staff #${tt.teacher_id}`}</td>
+                          <td className="py-1.5 px-2.5 text-center font-mono text-[10px]">{tt.room || '—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT: System Users, Role Permissions, Portal Access & Document Numbering */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col">
+            <div className="px-4 py-3 bg-gradient-to-r from-slate-50 via-indigo-50/50 to-white border-b border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center shadow-2xs">
+                  <FiShield size={14} />
+                </span>
+                <div>
+                  <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                    XX. Administration Accounts, Roles, Portal &amp; Voucher Series
+                  </h3>
+                  <p className="text-[10px] text-slate-500 font-medium">
+                    {(payload.schoolUsers || []).length} Admin/Staff Logins · {payload.portalUsers.length} Parent/Student Portal Users · {payload.auditLogTotal ?? payload.auditLog.length} Total Audit Events
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="p-4 space-y-3 flex-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                  <div className="text-[10px] font-black uppercase text-slate-600 mb-1.5">
+                    Official Document Sequence Counters ({payload.documentCounters.length})
+                  </div>
+                  <div className="space-y-1 max-h-36 overflow-y-auto text-[11px]">
+                    {payload.documentCounters.map((dc: any) => (
+                      <div key={dc.id} className="flex justify-between px-2 py-1 rounded bg-white border border-slate-200/70">
+                        <span className="font-semibold text-slate-700">{dc.doc_icon || '📄'} {dc.doc_label}</span>
+                        <span className="font-mono font-black text-indigo-700">{dc.doc_prefix}{dc.counter}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
+                  <div className="text-[10px] font-black uppercase text-slate-600">
+                    Active Staff &amp; Portal Accounts
+                  </div>
+                  <div className="space-y-1 max-h-24 overflow-y-auto text-[11px]">
+                    {(payload.schoolUsers || []).map((u: any) => (
+                      <div key={u.id} className="flex justify-between px-2 py-1 rounded bg-white border border-slate-200/70">
+                        <span className="font-bold text-slate-800">{u.full_name}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 text-[9px] font-black uppercase">{u.role}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="text-[10px] font-bold text-slate-600 pt-1 border-t border-slate-200">
+                    Portal Channels: <strong>{payload.chatRooms.length} Chat Rooms</strong> · <strong>{payload.portalUsers.length} Parent/Student Logins</strong> · <strong>{(payload.roleDefinitions || []).length} Role Profiles</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

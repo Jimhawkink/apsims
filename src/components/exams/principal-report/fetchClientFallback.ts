@@ -30,7 +30,7 @@ export async function fetchClientPrincipalFallback(): Promise<PrincipalReportPay
     assets, assetsUltra, assetMaintenance, libraryBooks, libraryCheckouts, libraryTransactions, storeItems, storePurchases, storeIssuances, storeIssuanceApprovals, storeAuditLog, purchaseOrders, poItems, suppliers, supplierInvoices, supplierPayments, classrooms,
     schemesOfWork, schemeWeeks, schemeLessons, topics, lessonPlans, syllabusCoverage, timetableEntries, timetablePeriods, timetableRequirements,
     attendance, dailyAttendance, disciplineRecords, disciplineLegacy, guidanceReferrals, guidanceSessions, clinicVisits, healthRecords, leaveOuts, biometricLogs, admissions, alumni, hostels, transportRoutes, transportVehicles,
-    bogMeetings, bogMembers, bogResolutions, academicEvents, portalUsers, chatRooms, chatMessages, auditLog, reportCardLayouts, documentCounters,
+    bogMeetings, bogMembers, bogResolutions, academicEvents, portalUsers, chatRooms, chatMessages, auditLog, reportCardLayouts, documentCounters, mpesaCountRes, auditCountRes, roleDefinitions, schoolUsers,
   ] = await Promise.all([
     safeAnon('school_details', { order: 'id', ascending: true }),
     safeAnon('school_settings', { order: 'id', ascending: true }),
@@ -189,15 +189,36 @@ export async function fetchClientPrincipalFallback(): Promise<PrincipalReportPay
     safeAnon('school_audit_log', { order: 'id', ascending: false, limit: 80 }),
     safeAnon('school_report_card_layouts', { order: 'id', ascending: true }),
     safeAnon('school_document_counters', { order: 'id', ascending: true }),
+    supabase.from('school_mpesa_transactions').select('id', { count: 'exact', head: true }),
+    supabase.from('school_audit_log').select('id', { count: 'exact', head: true }),
+    safeAnon('school_role_definitions', { order: 'id', ascending: true }),
+    safeAnon('school_users', { select: 'id,username,full_name,email,role,user_type,is_active,last_login,school_section', order: 'id', ascending: true }),
   ]);
 
+  const mpesaExactTotal = (mpesaCountRes as any)?.count ?? mpesaStats.length;
+  const auditExactTotal = (auditCountRes as any)?.count ?? auditLog.length;
+
+  const mpesaAllRows: any[] = [];
+  const pages = Math.max(1, Math.min(10, Math.ceil((mpesaExactTotal || 1000) / 1000)));
+  const mpesaBatches = await Promise.all(
+    Array.from({ length: pages }, (_, idx) =>
+      supabase
+        .from('school_mpesa_transactions')
+        .select('amount,status,mpesa_receipt')
+        .range(idx * 1000, idx * 1000 + 999)
+    )
+  );
+  mpesaBatches.forEach((b: any) => {
+    if (b?.data?.length) mpesaAllRows.push(...b.data);
+  });
+
   const mpesaSummary = {
-    totalCount: mpesaStats.length,
-    totalAmount: mpesaStats.reduce((s: number, r: any) => s + Number(r.amount || 0), 0),
-    completedCount: mpesaStats.filter((r: any) => /success|completed|paid/i.test(String(r.status || '')) || r.result_code === '0').length,
-    completedAmount: mpesaStats.filter((r: any) => /success|completed|paid/i.test(String(r.status || ''))).reduce((s: number, r: any) => s + Number(r.amount || 0), 0),
-    processingCount: mpesaStats.filter((r: any) => /processing|pending/i.test(String(r.status || ''))).length,
-    failedCount: mpesaStats.filter((r: any) => /fail|cancel|timeout/i.test(String(r.status || ''))).length,
+    totalCount: mpesaExactTotal || mpesaAllRows.length,
+    totalAmount: mpesaAllRows.reduce((s: number, r: any) => s + Number(r.amount || 0), 0),
+    completedCount: mpesaAllRows.filter((r: any) => /success|completed|paid/i.test(String(r.status || '')) || !!r.mpesa_receipt).length,
+    completedAmount: mpesaAllRows.filter((r: any) => /success|completed|paid/i.test(String(r.status || '')) || !!r.mpesa_receipt).reduce((s: number, r: any) => s + Number(r.amount || 0), 0),
+    processingCount: mpesaAllRows.filter((r: any) => /processing|pending/i.test(String(r.status || ''))).length,
+    failedCount: mpesaAllRows.filter((r: any) => /fail|cancel|timeout/i.test(String(r.status || ''))).length,
   };
 
   const pairs: [string, any[]][] = [
@@ -212,7 +233,7 @@ export async function fetchClientPrincipalFallback(): Promise<PrincipalReportPay
     ['school_cbc_learning_areas', schoolCbcLearningAreas], ['school_cbc_strands', schoolCbcStrands], ['school_cbc_sub_strands', schoolCbcSubStrands],
     ['school_fee_payments', feePayments], ['school_fee_structures', feeStructures], ['school_fee_payment_allocations', feeAllocations],
     ['school_remedial_payments', remedialPayments], ['school_remedial_terms', remedialTerms], ['school_vote_heads', voteHeads],
-    ['school_mpesa_transactions', mpesaStats], ['school_income', incomes], ['school_expenses', expenses],
+    ['school_mpesa_transactions', mpesaAllRows], ['school_income', incomes], ['school_expenses', expenses],
     ['school_expense_categories', expenseCategories], ['school_budget_votes', budgetVotes], ['school_bank_accounts', bankAccounts],
     ['school_etims_config', etimsConfigs], ['school_payroll', payroll], ['school_assets', assets],
     ['school_library_books', libraryBooks], ['school_store_items', storeItems], ['school_store_purchases', storePurchases],
@@ -227,12 +248,18 @@ export async function fetchClientPrincipalFallback(): Promise<PrincipalReportPay
     ['school_biometric_logs', biometricLogs], ['school_admission_applications', admissions],
     ['school_portal_users', portalUsers], ['school_chat_rooms', chatRooms], ['school_chat_messages', chatMessages],
     ['school_audit_log', auditLog], ['school_report_card_layouts', reportCardLayouts], ['school_document_counters', documentCounters],
+    ['school_role_definitions', roleDefinitions], ['school_users', schoolUsers],
   ];
+
+  const exactOverrides: Record<string, number> = {
+    school_mpesa_transactions: mpesaExactTotal || mpesaAllRows.length,
+    school_audit_log: auditExactTotal,
+  };
 
   const tableRegistry = pairs.map(([t, arr]) => ({
     table: t,
     domain: classifyTableDomain(t),
-    count: arr.length,
+    count: exactOverrides[t] ?? arr.length,
     columns: arr.length > 0 ? Object.keys(arr[0]) : [],
   }));
 
@@ -405,6 +432,9 @@ export async function fetchClientPrincipalFallback(): Promise<PrincipalReportPay
     chatRooms,
     chatMessages,
     auditLog,
+    auditLogTotal: auditExactTotal,
+    roleDefinitions,
+    schoolUsers,
     reportCardLayouts,
     documentCounters,
     tableRegistry,
