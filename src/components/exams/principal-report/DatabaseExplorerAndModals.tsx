@@ -1,14 +1,19 @@
 'use client';
 import React, { useState, useEffect, useMemo } from 'react';
+import toast from 'react-hot-toast';
 import { supabase } from '@/lib/supabase';
 import {
   FiDatabase, FiSearch, FiX, FiEye, FiChevronLeft, FiChevronRight,
-  FiLock, FiUnlock, FiTarget, FiAlertTriangle, FiMessageSquare, FiCheckCircle, FiUser, FiBookOpen, FiDownload
+  FiLock, FiUnlock, FiTarget, FiAlertTriangle, FiMessageSquare, FiCheckCircle,
+  FiUser, FiBookOpen, FiDownload, FiExternalLink, FiFileText
 } from 'react-icons/fi';
 import {
   PrincipalReportPayload,
   TableRegistryEntry,
   DOMAIN_COLORS,
+  DOMAIN_THEMES,
+  classifyTableDomain,
+  getTableAppRoute,
   fmtKES,
   fmtDate,
   GRADE_PALETTE,
@@ -16,6 +21,100 @@ import {
   buildLookupMaps,
   resolveFieldDisplay,
 } from './types';
+import { exportTableUltraExcel, exportTableCleanCsv } from './TableUltraExport';
+
+function buildStudentQuickHrefLookup(payload?: PrincipalReportPayload | null): Map<string, string> {
+  const lookup = new Map<string, string>();
+  (payload?.students || []).forEach((s: any) => {
+    if (!s?.id) return;
+    const href = `/dashboard/students/${s.id}`;
+    if (s.admission_number) lookup.set(String(s.admission_number).trim().toUpperCase(), href);
+    const full = `${s.first_name || ''} ${s.last_name || ''}`.trim().toUpperCase();
+    if (full) lookup.set(full, href);
+  });
+  return lookup;
+}
+
+function getPreviewLinkHref(
+  tableName: string,
+  fieldLabel: string,
+  fieldVal: string,
+  studentHrefMap: Map<string, string>
+): string | undefined {
+  const k = fieldLabel.toLowerCase();
+  const v = String(fieldVal || '').trim();
+  if (!v || v === '—' || v === '-') return undefined;
+
+  if (k.includes('student') || (tableName === 'school_students' && (k.includes('name') || k.includes('admission')))) {
+    const admMatch = v.match(/#([A-Z0-9/_-]{3,})/i);
+    if (admMatch) {
+      const admKey = admMatch[1].replace(/\.+$/, '').toUpperCase();
+      for (const [kAdm, href] of studentHrefMap.entries()) {
+        if (kAdm.startsWith(admKey)) return href;
+      }
+    }
+    const namePart = v.split('(')[0].replace(/\.+$/, '').trim().toUpperCase();
+    if (namePart) {
+      for (const [kName, href] of studentHrefMap.entries()) {
+        if (kName.startsWith(namePart)) return href;
+      }
+    }
+    return '/dashboard/students';
+  }
+  if (k.includes('teacher') || k.includes('staff') || k.includes('assigned')) {
+    return tableName === 'school_subject_teachers' ? '/dashboard/teacher-subjects' : '/dashboard/teachers/performance';
+  }
+  if (k.includes('subject') || k.includes('kcse')) return '/dashboard/subjects';
+  if (k.includes('mpesa') || k.includes('receipt') || k.includes('checkout') || k.includes('reference')) {
+    return tableName === 'school_mpesa_transactions' ? '/dashboard/fees/mpesa-reconciliation' : '/dashboard/fees/payments';
+  }
+  if (k.includes('vote')) return '/dashboard/fees/vote-heads';
+  if (k.includes('pathway')) return '/dashboard/cbc/senior-school';
+  if (k.includes('scheme')) return '/dashboard/schemes';
+  if (k.includes('supplier') || k.includes('po ')) return '/dashboard/procurement';
+  if (k.includes('store') || k.includes('issuance')) return '/dashboard/stores/ultra';
+  if (k.includes('asset')) return '/dashboard/assets/ultra';
+  if (k.includes('payroll') || k.includes('salary') || k.includes('net pay')) return '/dashboard/payroll';
+  if (k.includes('learning') || k.includes('strand')) return '/dashboard/curriculum/cbc-tracking';
+  return undefined;
+}
+
+function getPreviewValueStyle(val: string): string {
+  const s = String(val || '').trim();
+  if (/^KES\s/i.test(s)) return 'bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded font-black';
+  if (/^(Yes|Active|Success|Completed|Paid|Approved|Issued|Filed|Resolved|Good|Excellent|EE|ISSUANCE_VERIFIED)$/i.test(s)) {
+    return 'bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded font-extrabold';
+  }
+  if (/^(Pending|Processing|Draft|In Progress|Minor|ME)$/i.test(s)) {
+    return 'bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded font-extrabold';
+  }
+  if (/^(No|Inactive|Failed|Cancelled|Locked|Open|Critical|BE|Rejected)$/i.test(s)) {
+    return 'bg-rose-50 text-rose-700 border border-rose-200 px-1.5 py-0.5 rounded font-extrabold';
+  }
+  return 'text-slate-800 font-bold';
+}
+
+function getRowActionLink(tableName: string, rawRow: any): { label: string; href: string } {
+  if (tableName === 'school_students' && rawRow?.id) {
+    return { label: 'Student File', href: `/dashboard/students/${rawRow.id}` };
+  }
+  if (tableName === 'school_fee_payments' || tableName === 'school_fee_payment_allocations') {
+    return { label: 'Fee Ledger', href: '/dashboard/fees/payments' };
+  }
+  if (tableName === 'school_mpesa_transactions') {
+    return { label: 'M-Pesa Recon', href: '/dashboard/fees/mpesa-reconciliation' };
+  }
+  if (tableName === 'school_subject_teachers') {
+    return { label: 'Assignments', href: '/dashboard/teacher-subjects' };
+  }
+  if (/payroll/.test(tableName)) return { label: 'Payroll', href: '/dashboard/payroll' };
+  if (/teacher|staff|appraisal|cpd/.test(tableName)) return { label: 'Teacher Hub', href: '/dashboard/teachers/performance' };
+  const sid = rawRow?.student_id || rawRow?.linked_student_id;
+  if (sid && Number(sid) > 0) {
+    return { label: 'Student File', href: `/dashboard/students/${sid}` };
+  }
+  return getTableAppRoute(tableName);
+}
 
 /* ═════════════════════════════════════════════════════════════════════════════
    1. ALL-TABLES LIVE DATABASE CARDS & EXPLORER (VISIBLE ON MASTER & EXPLORER)
@@ -23,10 +122,12 @@ import {
 export function AllDatabaseTablesExplorer({
   registry,
   mode,
+  payload,
   onInspectTable,
 }: {
   registry: TableRegistryEntry[];
   mode: string;
+  payload?: PrincipalReportPayload | null;
   onInspectTable: (table: string) => void;
 }) {
   const [search, setSearch] = useState('');
@@ -34,6 +135,9 @@ export function AllDatabaseTablesExplorer({
   const [onlyPopulated, setOnlyPopulated] = useState<boolean>(true);
   const [showAllCards, setShowAllCards] = useState<boolean>(true);
   const [page, setPage] = useState(0);
+  const [exportingTable, setExportingTable] = useState<string | null>(null);
+
+  const studentHrefMap = useMemo(() => buildStudentQuickHrefLookup(payload), [payload]);
 
   const domains = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -65,16 +169,30 @@ export function AllDatabaseTablesExplorer({
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paged = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
+  const handleCardUltraExcel = async (e: React.MouseEvent, tableName: string) => {
+    e.stopPropagation();
+    if (exportingTable) return;
+    setExportingTable(tableName);
+    try {
+      const count = await exportTableUltraExcel({ tableName, payload });
+      toast.success(`Ultra Excel exported (${count} rows from ${formatTableTitle(tableName)})`);
+    } catch (err: any) {
+      toast.error(err?.message || `Could not export ${tableName}`);
+    } finally {
+      setExportingTable(null);
+    }
+  };
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-      <div className="px-4 py-3 bg-gradient-to-r from-indigo-50/80 via-blue-50/50 to-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 py-3 bg-gradient-to-r from-indigo-50/90 via-blue-50/60 to-emerald-50/40 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shadow-2xs">
+          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-2xs">
             <FiDatabase size={15} />
           </span>
           <div>
-            <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
-              XXI. Complete Institutional Database Cards — Live Records Across Every Table
+            <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+              XXI. Complete Institutional Database Cards — Live Records &amp; Deep Links
             </h3>
             <p className="text-[10px] text-slate-500 font-medium">
               Connection mode: <strong className="text-indigo-700">{mode === 'service_role' ? 'Full Service-Role API' : 'Direct Client Sync'}</strong> · Showing {filtered.length} tables ({registry.filter((r) => r.count > 0).length} populated of {registry.length} total tables)
@@ -139,74 +257,132 @@ export function AllDatabaseTablesExplorer({
         })}
       </div>
 
-      {/* Rich Multi-Column Table Cards with LIVE Sample Data Previews */}
-      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+      {/* Rich Colored Multi-Column Table Cards with Live Sample Links & 1-Click Ultra Excel */}
+      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 bg-slate-50/40">
         {paged.map((entry) => {
           const dc = DOMAIN_COLORS[entry.domain] || DOMAIN_COLORS['Governance & System'];
+          const theme = DOMAIN_THEMES[entry.domain] || DOMAIN_THEMES['Governance & System'];
           const cardTitle = entry.title || formatTableTitle(entry.table);
           const previews = entry.previewRows || [];
+          const appRoute = getTableAppRoute(entry.table);
+          const isExporting = exportingTable === entry.table;
+
           return (
             <div
               key={entry.table}
               onClick={() => onInspectTable(entry.table)}
-              className="rounded-2xl border border-slate-200/90 hover:border-indigo-400 bg-gradient-to-br from-white via-slate-50/50 to-indigo-50/20 p-3.5 cursor-pointer transition-all hover:shadow-md flex flex-col justify-between"
+              style={{ borderTopWidth: '3px', borderTopColor: theme.accent }}
+              className={`rounded-2xl border border-slate-200/90 hover:border-indigo-400 bg-gradient-to-br ${theme.cardGrad} p-3 cursor-pointer transition-all hover:shadow-lg flex flex-col justify-between`}
             >
               <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
+                <div className={`rounded-xl px-2.5 py-2 bg-gradient-to-r ${theme.headerGrad} border border-white/80 flex items-start justify-between gap-2`}>
                   <div className="min-w-0">
                     <div className="text-xs font-black text-slate-900 leading-tight truncate" title={cardTitle}>
                       {cardTitle}
                     </div>
-                    <div className="font-mono text-[10px] text-slate-400 truncate mt-0.5" title={entry.table}>
+                    <div className="font-mono text-[10px] text-slate-500 truncate mt-0.5" title={entry.table}>
                       {entry.table}
                     </div>
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 tabular-nums ${
-                      entry.count > 0 ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500'
+                      entry.count > 0 ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-slate-200 text-slate-600'
                     }`}
                   >
                     {entry.count.toLocaleString()} rows
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 px-0.5">
                   <span
                     style={{ background: dc.bg, color: dc.text, borderColor: dc.border }}
-                    className="inline-block px-2 py-0.5 rounded-md border text-[9px] font-bold"
+                    className="inline-block px-2 py-0.5 rounded-md border text-[9px] font-extrabold"
                   >
                     {entry.domain}
                   </span>
-                  <span className="text-[9px] font-semibold text-slate-400">{entry.columns.length} cols</span>
+                  <span className="text-[9px] font-bold text-slate-500">{entry.columns.length} cols</span>
                 </div>
 
-                {/* Live Sample Row Values */}
+                {/* Live Sample Row Values with Color Badges & Clickable Deep Links */}
                 {previews.length > 0 ? (
-                  <div className="space-y-1 pt-0.5">
+                  <div className="space-y-1.5 pt-0.5">
                     {previews.slice(0, 2).map((row, rIdx) => {
                       const kvs = Object.entries(row).slice(0, 3);
                       return (
-                        <div key={rIdx} className="p-1.5 rounded-lg bg-white border border-slate-200/80 text-[10px] space-y-0.5">
-                          {kvs.map(([k, v]) => (
-                            <div key={k} className="flex items-center justify-between gap-2">
-                              <span className="text-slate-400 font-semibold truncate capitalize">{k.replace(/_/g, ' ')}:</span>
-                              <span className="text-slate-800 font-bold truncate max-w-[140px]">{String(v)}</span>
-                            </div>
-                          ))}
+                        <div key={rIdx} className="p-2 rounded-xl bg-white/95 border border-slate-200/80 shadow-2xs text-[10px] space-y-1">
+                          {kvs.map(([k, v]) => {
+                            const valStr = String(v);
+                            const deepHref = getPreviewLinkHref(entry.table, k, valStr, studentHrefMap);
+                            const valStyle = getPreviewValueStyle(valStr);
+                            return (
+                              <div key={k} className="flex items-center justify-between gap-2">
+                                <span className="text-slate-500 font-semibold truncate capitalize shrink-0 max-w-[92px]">
+                                  {k.replace(/_/g, ' ')}:
+                                </span>
+                                {deepHref ? (
+                                  <a
+                                    href={deepHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    title={`Open in ${deepHref}`}
+                                    className="inline-flex items-center gap-1 text-indigo-700 hover:text-indigo-950 font-extrabold underline decoration-indigo-300 underline-offset-2 truncate max-w-[155px]"
+                                  >
+                                    <span className="truncate">{valStr}</span>
+                                    <FiExternalLink size={9} className="shrink-0" />
+                                  </a>
+                                ) : (
+                                  <span className={`${valStyle} truncate max-w-[155px]`} title={valStr}>
+                                    {valStr}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       );
                     })}
                   </div>
                 ) : (
-                  <p className="text-[10px] text-slate-400 italic py-2">
+                  <p className="text-[10px] text-slate-400 italic py-2 px-1">
                     {entry.count === 0 ? 'Ready for data entry · Click to inspect structure' : 'Click to inspect full live table records'}
                   </p>
                 )}
               </div>
 
-              <div className="pt-2 mt-2 border-t border-slate-200/70 flex items-center justify-between text-[10px] font-bold text-indigo-700">
-                <span>Open Full Datagrid &amp; CSV</span>
-                <FiEye size={11} />
+              {/* Colorful 3-Action Card Footer: Live Module Link + 1-Click Ultra Excel + Open Datagrid */}
+              <div className="pt-2.5 mt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-1.5">
+                <a
+                  href={appRoute.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ borderColor: dc.border, color: dc.text, background: dc.bg }}
+                  className="px-2 py-1 rounded-lg border text-[10px] font-extrabold inline-flex items-center gap-1 hover:brightness-95 truncate max-w-[105px]"
+                  title={`Open live ${appRoute.label} module`}
+                >
+                  <span className="truncate">{appRoute.label}</span>
+                  <FiExternalLink size={9} className="shrink-0" />
+                </a>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {entry.count > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleCardUltraExcel(e, entry.table)}
+                      disabled={isExporting}
+                      title="Export Full Ultra Colorful Excel (.xlsx)"
+                      className="px-2 py-1 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-[10px] font-black inline-flex items-center gap-1 shadow-2xs disabled:opacity-60"
+                    >
+                      <FiDownload size={9} />
+                      <span>{isExporting ? '...' : 'Excel'}</span>
+                    </button>
+                  )}
+                  <span className="px-2 py-1 rounded-lg bg-indigo-600 text-white text-[10px] font-black inline-flex items-center gap-1 shadow-2xs">
+                    <span>Grid</span>
+                    <FiEye size={10} />
+                  </span>
+                </div>
               </div>
             </div>
           );
@@ -251,6 +427,7 @@ export function TableInspectorModal({
   const [errMsg, setErrMsg] = useState('');
   const [showRawCols, setShowRawCols] = useState(false);
   const [modalSearch, setModalSearch] = useState('');
+  const [exportBusy, setExportBusy] = useState<'excel' | 'csv' | null>(null);
 
   const maps = useMemo(() => buildLookupMaps(payload), [payload]);
   const PAGE_SIZE = 50;
@@ -313,7 +490,6 @@ export function TableInspectorModal({
     const technicalSkip = new Set(['id', 'created_at', 'updated_at', 'entered_at', 'last_modified_at', 'tenant_id', 'raw_callback']);
     const visible = rawCols.filter((c) => {
       if (technicalSkip.has(c)) return false;
-      // Hide columns that are 100% empty/null across the current page unless showRawCols is ON
       const hasAnyValue = rows.some((r) => r[c] !== null && r[c] !== undefined && String(r[c]).trim() !== '');
       return hasAnyValue;
     });
@@ -322,7 +498,7 @@ export function TableInspectorModal({
 
   const resolvedRows = useMemo(() => {
     return rows.map((r) => {
-      const cells: Record<string, { header: string; text: string; boolBadge?: { label: string; positive: boolean } }> = {};
+      const cells: Record<string, ReturnType<typeof resolveFieldDisplay>> = {};
       cols.forEach((c) => {
         cells[c] = resolveFieldDisplay(c, r[c], maps, showRawCols);
       });
@@ -341,35 +517,88 @@ export function TableInspectorModal({
   if (!tableName) return null;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const exportCsv = () => {
-    if (!filteredResolved.length) return;
-    const headers = cols.map((c) => resolvedRows[0]?.cells[c]?.header || c);
-    const csv = [
-      headers.map((h) => `"${String(h).replace(/"/g, '""')}"`).join(','),
-      ...filteredResolved.map(({ cells }) =>
-        cols
-          .map((c) => `"${String(cells[c]?.text ?? '').replace(/"/g, '""')}"`)
-          .join(',')
-      ),
-    ].join('\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-    a.download = `${tableName}_resolved_page_${page + 1}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+  const tableEntry = payload?.tableRegistry?.find((r) => r.table === tableName);
+  const domain = tableEntry?.domain || classifyTableDomain(tableName);
+  const dc = DOMAIN_COLORS[domain] || DOMAIN_COLORS['Governance & System'];
+  const theme = DOMAIN_THEMES[domain] || DOMAIN_THEMES['Governance & System'];
+  const appRoute = getTableAppRoute(tableName);
+  const solidHeaderHex = `#${theme.excelBanner.replace(/^FF/i, '')}`;
+
+  const handleUltraExcel = async () => {
+    if (exportBusy) return;
+    setExportBusy('excel');
+    try {
+      const preloaded = modalSearch.trim().length > 0
+        ? filteredResolved.map((r) => r.raw)
+        : rows.length >= total && total > 0
+          ? rows
+          : undefined;
+      const count = await exportTableUltraExcel({
+        tableName,
+        payload,
+        showRawCols,
+        preloadedRows: preloaded,
+      });
+      toast.success(`Ultra Colorful Excel downloaded (${count} rows)`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Excel export failed');
+    } finally {
+      setExportBusy(null);
+    }
+  };
+
+  const handleCleanCsv = async () => {
+    if (exportBusy) return;
+    setExportBusy('csv');
+    try {
+      const preloaded = modalSearch.trim().length > 0
+        ? filteredResolved.map((r) => r.raw)
+        : rows.length >= total && total > 0
+          ? rows
+          : undefined;
+      const count = await exportTableCleanCsv({
+        tableName,
+        payload,
+        showRawCols,
+        preloadedRows: preloaded,
+      });
+      toast.success(`UTF-8 CSV downloaded (${count} rows)`);
+    } catch (err: any) {
+      toast.error(err?.message || 'CSV export failed');
+    } finally {
+      setExportBusy(null);
+    }
+  };
+
+  const statusToneClasses: Record<'emerald' | 'amber' | 'rose' | 'indigo', string> = {
+    emerald: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    amber: 'bg-amber-100 text-amber-800 border-amber-200',
+    rose: 'bg-rose-100 text-rose-800 border-rose-200',
+    indigo: 'bg-indigo-100 text-indigo-800 border-indigo-200',
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[88vh] flex flex-col overflow-hidden">
-        <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-50 via-blue-50 to-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-black text-slate-900">
-              {formatTableTitle(tableName)}{' '}
-              <span className="font-mono text-xs font-semibold text-slate-400">({tableName})</span>
-            </h3>
-            <p className="text-[11px] text-slate-500">
-              Resolved Human View · Showing {filteredResolved.length} of {total.toLocaleString()} total rows
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
+      <div
+        style={{ borderTopWidth: '4px', borderTopColor: theme.accent }}
+        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[88vh] flex flex-col overflow-hidden"
+      >
+        <div className={`px-5 py-3.5 bg-gradient-to-r ${theme.headerGrad} border-b border-slate-200 flex flex-wrap items-center justify-between gap-3`}>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-black text-slate-900">
+                {formatTableTitle(tableName)}{' '}
+                <span className="font-mono text-xs font-semibold text-slate-500">({tableName})</span>
+              </h3>
+              <span
+                style={{ background: dc.bg, color: dc.text, borderColor: dc.border }}
+                className="px-2 py-0.5 rounded-md border text-[10px] font-extrabold"
+              >
+                {domain}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-600 font-medium mt-0.5">
+              Resolved Human View · Showing {filteredResolved.length} of {total.toLocaleString()} total rows · Click any blue/open link to launch live module record
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -379,86 +608,171 @@ export function TableInspectorModal({
                 value={modalSearch}
                 onChange={(e) => setModalSearch(e.target.value)}
                 placeholder="Filter rows..."
-                className="pl-7 pr-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 w-44"
+                className="pl-7 pr-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 w-40 sm:w-44"
               />
             </div>
+
+            <a
+              href={appRoute.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ background: dc.badge, color: '#fff' }}
+              className="px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs hover:brightness-110"
+            >
+              <span>Open {appRoute.label}</span>
+              <FiExternalLink size={11} />
+            </a>
 
             <button
               onClick={() => setShowRawCols((v) => !v)}
               className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border ${
                 showRawCols
                   ? 'bg-indigo-100 border-indigo-300 text-indigo-900'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
               }`}
             >
               {showRawCols ? 'Raw Columns: ON' : 'Smart View: ON'}
             </button>
 
             {filteredResolved.length > 0 && (
-              <button
-                onClick={exportCsv}
-                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs"
-              >
-                <FiDownload size={12} /> Export CSV
-              </button>
+              <>
+                <button
+                  onClick={handleUltraExcel}
+                  disabled={exportBusy !== null}
+                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-cyan-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm disabled:opacity-60"
+                  title="Exports ALL records with colorful styled headers, KES formatting, auto-fitted columns & totals"
+                >
+                  <FiDownload size={12} /> {exportBusy === 'excel' ? 'Building Excel...' : 'Ultra Excel (.xlsx)'}
+                </button>
+                <button
+                  onClick={handleCleanCsv}
+                  disabled={exportBusy !== null}
+                  className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-50 text-xs font-bold flex items-center gap-1 shadow-2xs disabled:opacity-60"
+                  title="UTF-8 BOM CSV with clean symbols for Excel"
+                >
+                  <FiFileText size={12} /> {exportBusy === 'csv' ? '...' : 'Clean CSV'}
+                </button>
+              </>
             )}
-            <button onClick={onClose} className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-slate-900">
+            <button onClick={onClose} className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900">
               <FiX size={16} />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto p-4">
+        {/* Zero top padding so sticky solid thead sits flush at top-0 and rows never bleed past it */}
+        <div className="flex-1 overflow-auto p-0 bg-white relative">
           {loading ? (
-            <div className="py-12 text-center text-slate-400 text-xs font-semibold">Loading resolved records from `{tableName}`...</div>
+            <div className="py-12 px-4 text-center text-slate-500 text-xs font-semibold">Loading resolved records from `{tableName}`...</div>
           ) : errMsg ? (
-            <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">{errMsg}</div>
+            <div className="m-4 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">{errMsg}</div>
           ) : filteredResolved.length === 0 ? (
-            <div className="py-12 text-center text-slate-400 text-xs italic">
+            <div className="py-12 px-4 text-center text-slate-400 text-xs italic">
               {rows.length === 0 ? `Table \`${tableName}\` currently contains 0 rows.` : 'No rows match your search filter.'}
             </div>
           ) : (
             <table className="w-full text-xs border-collapse">
-              <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 z-10">
+              <thead
+                className="sticky top-0 z-30 shadow-md text-white"
+                style={{ backgroundColor: solidHeaderHex }}
+              >
                 <tr>
-                  <th className="py-2 px-2.5 text-left font-black text-slate-500 uppercase whitespace-nowrap text-[9px] tracking-wider">#</th>
+                  <th className="py-2.5 px-3 text-left font-black text-white/80 uppercase whitespace-nowrap text-[10px] tracking-wider border-b border-black/20">#</th>
+                  <th className="py-2.5 px-3 text-left font-black text-white uppercase whitespace-nowrap text-[10px] tracking-wider border-b border-black/20">Open File</th>
                   {cols.map((c) => {
                     const hdr = resolvedRows[0]?.cells[c]?.header || c;
                     return (
-                      <th key={c} className="py-2 px-2.5 text-left font-black text-slate-600 uppercase whitespace-nowrap text-[9px] tracking-wider" title={c}>
+                      <th key={c} className="py-2.5 px-3 text-left font-black text-white uppercase whitespace-nowrap text-[10px] tracking-wider border-b border-black/20" title={c}>
                         {showRawCols ? c : hdr}
                       </th>
                     );
                   })}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredResolved.map(({ raw, cells }, i) => (
-                  <tr key={raw.id || i} className="hover:bg-blue-50/40">
-                    <td className="py-2 px-2.5 text-[10px] font-bold text-slate-400 tabular-nums">{page * PAGE_SIZE + i + 1}</td>
-                    {cols.map((c) => {
-                      const cell = cells[c];
-                      if (cell?.boolBadge) {
+              <tbody className="divide-y divide-slate-200/70">
+                {filteredResolved.map(({ raw, cells }, i) => {
+                  const rowAction = getRowActionLink(tableName, raw);
+                  return (
+                    <tr key={raw.id || i} className="even:bg-slate-50/70 odd:bg-white hover:bg-indigo-50/50 transition-colors">
+                      <td className="py-2 px-3 text-[10px] font-bold text-slate-500 tabular-nums whitespace-nowrap">{page * PAGE_SIZE + i + 1}</td>
+                      <td className="py-2 px-3 whitespace-nowrap">
+                        <a
+                          href={rowAction.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ borderColor: dc.border, color: dc.text, background: dc.bg }}
+                          className="px-2 py-0.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center gap-1 hover:brightness-95 shadow-2xs"
+                          title={`Open ${rowAction.label}`}
+                        >
+                          <span>{rowAction.label}</span>
+                          <FiExternalLink size={9} />
+                        </a>
+                      </td>
+                      {cols.map((c) => {
+                        const cell = cells[c];
+                        if (cell?.boolBadge) {
+                          return (
+                            <td key={c} className="py-2 px-3 whitespace-nowrap">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                                cell.boolBadge.positive
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                  : 'bg-rose-50 text-rose-700 border-rose-200'
+                              }`}>
+                                {cell.boolBadge.label}
+                              </span>
+                            </td>
+                          );
+                        }
+                        if (cell?.numericMoney !== undefined) {
+                          return (
+                            <td key={c} className="py-2 px-3 whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-black tabular-nums">
+                                {cell.text}
+                              </span>
+                            </td>
+                          );
+                        }
+                        const directStudentHref =
+                          tableName === 'school_students' &&
+                          raw?.id &&
+                          (c === 'id' || c === 'admission_number' || c === 'first_name' || c === 'last_name')
+                            ? `/dashboard/students/${raw.id}`
+                            : cell?.linkHref;
+
+                        if (directStudentHref && cell?.text && cell.text !== '—') {
+                          return (
+                            <td key={c} className="py-2 px-3 whitespace-nowrap max-w-[260px]">
+                              <a
+                                href={directStudentHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-[11px] max-w-full"
+                                title={`Open ${cell.text} in ${directStudentHref}`}
+                              >
+                                <span className="truncate">{cell.text}</span>
+                                <FiExternalLink size={9} className="shrink-0" />
+                              </a>
+                            </td>
+                          );
+                        }
+                        if (cell?.statusTone) {
+                          return (
+                            <td key={c} className="py-2 px-3 whitespace-nowrap">
+                              <span className={`px-2 py-0.5 rounded-md border text-[10px] font-black ${statusToneClasses[cell.statusTone]}`}>
+                                {cell.text}
+                              </span>
+                            </td>
+                          );
+                        }
                         return (
-                          <td key={c} className="py-2 px-2.5 whitespace-nowrap">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                              cell.boolBadge.positive
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                : 'bg-slate-100 text-slate-600 border border-slate-200'
-                            }`}>
-                              {cell.boolBadge.label}
-                            </span>
+                          <td key={c} className="py-2 px-3 text-slate-800 max-w-[260px] truncate text-[11px] font-medium" title={cell?.text || '—'}>
+                            {cell?.text || '—'}
                           </td>
                         );
-                      }
-                      return (
-                        <td key={c} className="py-2 px-2.5 text-slate-800 max-w-[260px] truncate text-[11px] font-medium" title={cell?.text || '—'}>
-                          {cell?.text || '—'}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
+                      })}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}

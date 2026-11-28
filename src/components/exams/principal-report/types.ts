@@ -311,7 +311,14 @@ export function resolveFieldDisplay(
   val: any,
   maps: LookupMaps,
   showRawIds = false
-): { header: string; text: string; boolBadge?: { label: string; positive: boolean } } {
+): {
+  header: string;
+  text: string;
+  boolBadge?: { label: string; positive: boolean };
+  statusTone?: 'emerald' | 'amber' | 'rose' | 'indigo';
+  numericMoney?: number;
+  linkHref?: string;
+} {
   const c = col.toLowerCase();
   const niceHeader = (s: string) =>
     s.replace(/_id$/, '').replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
@@ -322,74 +329,134 @@ export function resolveFieldDisplay(
 
   if (typeof val === 'boolean') {
     const b = formatHumanBoolean(c, val);
-    return { header: niceHeader(c), text: b.label, boolBadge: b };
+    return { header: niceHeader(c), text: b.label, boolBadge: b, statusTone: b.positive ? 'emerald' : 'rose' };
   }
 
   const num = Number(val);
-  if (!showRawIds && Number.isFinite(num)) {
+  // Always resolve foreign-key IDs into real names; append numeric ID only when showRawIds=true
+  if (Number.isFinite(num)) {
     const rawSuffix = showRawIds ? ` (#${num})` : '';
     if (c === 'student_id' || c === 'linked_student_id') {
-      return { header: 'Student', text: maps.students.get(num) || `Student #${num}` };
+      return {
+        header: 'Student',
+        text: (maps.students.get(num) || `Student #${num}`) + rawSuffix,
+        linkHref: num > 0 ? `/dashboard/students/${num}` : undefined,
+      };
     }
     if (c === 'subject_id') {
-      return { header: 'Subject', text: (maps.subjects.get(num) || `Subject #${num}`) + rawSuffix };
+      return {
+        header: 'Subject',
+        text: (maps.subjects.get(num) || `Subject #${num}`) + rawSuffix,
+        linkHref: '/dashboard/subjects',
+      };
     }
     if (c === 'teacher_id' || c === 'class_teacher_id' || c === 'linked_teacher_id' || c === 'flagged_by') {
-      return { header: niceHeader(c), text: maps.teachers.get(num) || `Staff #${num}` };
+      return {
+        header: niceHeader(c),
+        text: (maps.teachers.get(num) || `Staff #${num}`) + rawSuffix,
+        linkHref: '/dashboard/teachers/performance',
+      };
     }
     if (c === 'form_id' || c === 'from_form_id' || c === 'to_form_id' || c === 'form_applied_for') {
-      return { header: c === 'form_id' ? 'Form / Grade' : niceHeader(c), text: maps.forms.get(num) || `Form #${num}` };
+      return { header: c === 'form_id' ? 'Form / Grade' : niceHeader(c), text: (maps.forms.get(num) || `Form #${num}`) + rawSuffix };
     }
     if (c === 'stream_id' || c === 'from_stream_id' || c === 'to_stream_id') {
-      return { header: niceHeader(c), text: maps.streams.get(num) || `Stream #${num}` };
+      return { header: niceHeader(c), text: (maps.streams.get(num) || `Stream #${num}`) + rawSuffix };
     }
     if (c === 'term_id') {
-      return { header: 'Term', text: maps.terms.get(num) || `Term #${num}` };
+      return { header: 'Term', text: (maps.terms.get(num) || `Term #${num}`) + rawSuffix };
     }
     if (c === 'pathway_id') {
-      return { header: 'Pathway', text: maps.pathways.get(num) || `Pathway #${num}` };
+      return {
+        header: 'Pathway',
+        text: (maps.pathways.get(num) || `Pathway #${num}`) + rawSuffix,
+        linkHref: '/dashboard/cbc/senior-school',
+      };
     }
     if (c === 'learning_area_id') {
-      return { header: 'Learning Area', text: maps.learningAreas.get(num) || `Learning Area #${num}` };
+      return {
+        header: 'Learning Area',
+        text: (maps.learningAreas.get(num) || `Learning Area #${num}`) + rawSuffix,
+        linkHref: '/dashboard/curriculum/cbc-tracking',
+      };
     }
     if (c === 'strand_id') {
-      return { header: 'Strand', text: maps.strands.get(num) || `Strand #${num}` };
+      return { header: 'Strand', text: (maps.strands.get(num) || `Strand #${num}`) + rawSuffix };
     }
     if (c === 'sub_strand_id') {
-      return { header: 'Sub-Strand', text: maps.subStrands.get(num) || `Sub-Strand #${num}` };
+      return { header: 'Sub-Strand', text: (maps.subStrands.get(num) || `Sub-Strand #${num}`) + rawSuffix };
     }
     if (c === 'scheme_id') {
-      return { header: 'Scheme', text: maps.schemes.get(num) || `Scheme #${num}` };
+      return {
+        header: 'Scheme',
+        text: (maps.schemes.get(num) || `Scheme #${num}`) + rawSuffix,
+        linkHref: '/dashboard/schemes',
+      };
     }
     if (c === 'week_id') {
-      return { header: 'Week', text: maps.weeks.get(num) || `Week #${num}` };
+      return { header: 'Week', text: (maps.weeks.get(num) || `Week #${num}`) + rawSuffix };
     }
     if (c === 'supplier_id') {
-      return { header: 'Supplier', text: maps.suppliers.get(num) || `Supplier #${num}` };
+      return {
+        header: 'Supplier',
+        text: (maps.suppliers.get(num) || `Supplier #${num}`) + rawSuffix,
+        linkHref: '/dashboard/procurement',
+      };
     }
     if (c === 'po_id') {
-      return { header: 'LPO Ref', text: maps.purchaseOrders.get(num) || `LPO #${num}` };
+      return {
+        header: 'LPO Ref',
+        text: (maps.purchaseOrders.get(num) || `LPO #${num}`) + rawSuffix,
+        linkHref: '/dashboard/procurement',
+      };
     }
     if (c === 'item_id') {
-      return { header: 'Store Item', text: maps.storeItems.get(num) || `Item #${num}` };
+      return {
+        header: 'Store Item',
+        text: (maps.storeItems.get(num) || `Item #${num}`) + rawSuffix,
+        linkHref: '/dashboard/stores/ultra',
+      };
     }
     if (c === 'vote_head_id' || c === 'vote_id') {
-      return { header: 'Vote Head', text: maps.voteHeads.get(num) || `Vote #${num}` };
+      return {
+        header: 'Vote Head',
+        text: (maps.voteHeads.get(num) || `Vote #${num}`) + rawSuffix,
+        linkHref: '/dashboard/fees/vote-heads',
+      };
     }
     if (c === 'category_id') {
-      return { header: 'Category', text: maps.expenseCategories.get(num) || `Category #${num}` };
+      return { header: 'Category', text: (maps.expenseCategories.get(num) || `Category #${num}`) + rawSuffix };
     }
     if (c === 'period_id') {
-      return { header: 'Period', text: maps.periods.get(num) || `Period #${num}` };
+      return {
+        header: 'Period',
+        text: (maps.periods.get(num) || `Period #${num}`) + rawSuffix,
+        linkHref: '/dashboard/timetable',
+      };
     }
     if (c === 'room_id') {
-      return { header: 'Chat Room', text: maps.chatRooms.get(num) || `Room #${num}` };
+      return {
+        header: 'Chat Room',
+        text: (maps.chatRooms.get(num) || `Room #${num}`) + rawSuffix,
+        linkHref: '/dashboard/chat',
+      };
     }
   }
 
-  // Format ISO datetime cleanly
-  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(val)) {
-    const dt = new Date(val);
+  // Format ISO / PostgreSQL datetime cleanly
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(val)) {
+    const dt = new Date(val.replace(' ', 'T'));
+    if (!Number.isNaN(dt.getTime())) {
+      return {
+        header: niceHeader(col),
+        text: dt.toLocaleDateString('en-KE', { day: '2-digit', month: 'short', year: 'numeric' }),
+      };
+    }
+  }
+
+  // Format plain YYYY-MM-DD date nicely
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
+    const dt = new Date(`${val}T00:00:00`);
     if (!Number.isNaN(dt.getTime())) {
       return {
         header: niceHeader(col),
@@ -402,9 +469,13 @@ export function resolveFieldDisplay(
   if (
     Number.isFinite(num) &&
     /(amount|salary|pay|balance|total_value|total_cost|unit_price|unit_cost|gross|net_pay|paye|nhif|nssf|fee)/i.test(c) &&
-    !/count|qty|quantity|percent|rate/i.test(c)
+    !/count|qty|quantity|percent|rate|payment_method|payment_mode|receipt/i.test(c)
   ) {
-    return { header: niceHeader(col), text: `KES ${Math.round(num).toLocaleString('en-KE')}` };
+    return {
+      header: niceHeader(col),
+      text: `KES ${Math.round(num).toLocaleString('en-KE')}`,
+      numericMoney: num,
+    };
   }
 
   if (typeof val === 'object') {
@@ -413,7 +484,24 @@ export function resolveFieldDisplay(
   }
 
   const s = String(val).trim();
-  return { header: niceHeader(col), text: s || '—' };
+  // Highlight transaction receipts / M-Pesa codes / status words
+  let statusTone: 'emerald' | 'amber' | 'rose' | 'indigo' | undefined;
+  if (/^(active|success|completed|paid|approved|filed|resolved|good|excellent|ee|a|a-)$/i.test(s)) {
+    statusTone = 'emerald';
+  } else if (/^(pending|processing|draft|in progress|minor|me|b\+|b)$/i.test(s)) {
+    statusTone = 'amber';
+  } else if (/^(failed|cancelled|inactive|locked|open|critical|be|e|rejected)$/i.test(s)) {
+    statusTone = 'rose';
+  } else if (/(mpesa_receipt|receipt_number|mpesa_code|reference_no)/i.test(c) && s.length >= 4) {
+    statusTone = 'indigo';
+  }
+
+  let linkHref: string | undefined;
+  if (/(mpesa_receipt|mpesa_code|receipt_number|checkout_request_id)/i.test(c) && s.length >= 4) {
+    linkHref = '/dashboard/fees/payments';
+  }
+
+  return { header: niceHeader(col), text: s || '—', statusTone, linkHref };
 }
 
 export function sanitizeRowForDisplay(row: any, maps?: LookupMaps): Record<string, string> {
@@ -458,6 +546,120 @@ export const DOMAIN_COLORS: Record<string, { badge: string; text: string; bg: st
   'Students & Welfare': { badge: '#e11d48', text: '#9f1239', bg: '#fff1f2', border: '#fecdd3' },
   'Schemes & Timetable': { badge: '#0d9488', text: '#115e59', bg: '#f0fdfa', border: '#99f6e4' },
   'Governance & System': { badge: '#475569', text: '#334155', bg: '#f8fafc', border: '#cbd5e1' },
+};
+
+export function getTableAppRoute(table: string): { label: string; href: string } {
+  if (table === 'school_fee_payments') return { label: 'Fee Payments', href: '/dashboard/fees/payments' };
+  if (table === 'school_fee_structures') return { label: 'Fee Structures', href: '/dashboard/fees/structure' };
+  if (table === 'school_fee_payment_allocations' || table === 'school_vote_heads') return { label: 'Vote Heads', href: '/dashboard/fees/vote-heads' };
+  if (table === 'school_mpesa_transactions') return { label: 'M-Pesa Recon', href: '/dashboard/fees/mpesa-reconciliation' };
+  if (/remedial/.test(table)) return { label: 'Remedial Hub', href: '/dashboard/remedial' };
+  if (table === 'school_exam_marks' || table === 'school_exam_types') return { label: 'Marks Entry', href: '/dashboard/exams/marks' };
+  if (/grading/.test(table)) return { label: 'Grading Scale', href: '/dashboard/exams/subject-grading' };
+  if (table === 'school_students') return { label: 'Students Hub', href: '/dashboard/students' };
+  if (table === 'student_subjects_844') return { label: 'Subject Reg', href: '/dashboard/students/subject-registration' };
+  if (table === 'school_subject_teachers') return { label: 'Subject Teachers', href: '/dashboard/teacher-subjects' };
+  if (/teacher/.test(table)) return { label: 'Teachers Hub', href: '/dashboard/teachers/performance' };
+  if (table === 'school_subjects') return { label: 'Subjects', href: '/dashboard/subjects' };
+  if (/payroll/.test(table)) return { label: 'Payroll Hub', href: '/dashboard/payroll' };
+  if (/asset/.test(table)) return { label: 'Ultra Assets', href: '/dashboard/assets/ultra' };
+  if (/store/.test(table)) return { label: 'Ultra Stores', href: '/dashboard/stores/ultra' };
+  if (/supplier|purchase_order|po_items/.test(table)) return { label: 'Procurement', href: '/dashboard/procurement' };
+  if (/library/.test(table)) return { label: 'Ultra Library', href: '/dashboard/library-inventory/ultra' };
+  if (/income/.test(table)) return { label: 'Income Ledger', href: '/dashboard/stores/income' };
+  if (/expense/.test(table)) return { label: 'Expenses', href: '/dashboard/expenses' };
+  if (/budget/.test(table)) return { label: 'Budget Tracker', href: '/dashboard/budget' };
+  if (/bank/.test(table)) return { label: 'Bank Recon', href: '/dashboard/bank-reconciliation' };
+  if (/etims/.test(table)) return { label: 'KRA eTIMS', href: '/dashboard/etims' };
+  if (/finance_/.test(table)) return { label: 'Annual Report', href: '/dashboard/fees/annual-report' };
+  if (table === 'cbc_assessments' || table === 'cbc_mark_scores' || table === 'cbc_competency_summaries' || table === 'cbc_teacher_notes') {
+    return { label: 'CBC Marks', href: '/dashboard/exams/cbc-marks' };
+  }
+  if (/pathway/.test(table) || table === 'cbc_student_subjects') return { label: 'Senior School', href: '/dashboard/cbc/senior-school' };
+  if (table === 'cbc_rubric_config') return { label: 'Rubric Scale', href: '/dashboard/exams/cbc-marks/rubric-config' };
+  if (/cbc_learning|cbc_strands|jss_learning/.test(table)) return { label: 'CBC Tracking', href: '/dashboard/curriculum/cbc-tracking' };
+  if (/scheme/.test(table)) return { label: 'Schemes', href: '/dashboard/schemes' };
+  if (table === 'school_topics') return { label: 'Curriculum', href: '/dashboard/curriculum' };
+  if (/timetable/.test(table)) return { label: 'Timetable', href: '/dashboard/timetable' };
+  if (/discipline/.test(table)) return { label: 'Discipline', href: '/dashboard/discipline' };
+  if (/guidance/.test(table)) return { label: 'Guidance', href: '/dashboard/guidance' };
+  if (/clinic|health/.test(table)) return { label: 'Clinic & Health', href: '/dashboard/students/clinic' };
+  if (/biometric/.test(table)) return { label: 'Biometrics', href: '/dashboard/attendance/biometric' };
+  if (/admission/.test(table)) return { label: 'Admissions', href: '/dashboard/admissions/applications' };
+  if (/portal|chat/.test(table)) return { label: 'Portals', href: '/dashboard/portals' };
+  if (/users|role/.test(table)) return { label: 'Users & Roles', href: '/dashboard/users' };
+  if (table === 'school_report_card_layouts') return { label: 'Report Cards', href: '/dashboard/exams/report-cards' };
+  if (table === 'school_audit_log') return { label: 'Fees Audit', href: '/dashboard/fees/audit' };
+  return { label: 'Settings', href: '/dashboard/settings' };
+}
+
+export const DOMAIN_THEMES: Record<
+  string,
+  { cardGrad: string; headerGrad: string; accent: string; excelBanner: string; excelHeader: string }
+> = {
+  'Academics & Exams': {
+    cardGrad: 'from-white via-indigo-50/35 to-blue-50/40',
+    headerGrad: 'from-indigo-100/75 via-blue-50/80 to-white',
+    accent: '#4f46e5',
+    excelBanner: 'FF1E1B4B',
+    excelHeader: 'FF3730A3',
+  },
+  'CBC & JSS / KPSEA': {
+    cardGrad: 'from-white via-cyan-50/35 to-teal-50/40',
+    headerGrad: 'from-cyan-100/75 via-sky-50/80 to-white',
+    accent: '#0891b2',
+    excelBanner: 'FF083344',
+    excelHeader: 'FF0E7490',
+  },
+  'Fees & Digital Pay': {
+    cardGrad: 'from-white via-emerald-50/35 to-green-50/40',
+    headerGrad: 'from-emerald-100/75 via-teal-50/80 to-white',
+    accent: '#059669',
+    excelBanner: 'FF064E3B',
+    excelHeader: 'FF047857',
+  },
+  'Accounting & Finance': {
+    cardGrad: 'from-white via-blue-50/35 to-sky-50/40',
+    headerGrad: 'from-blue-100/75 via-indigo-50/80 to-white',
+    accent: '#2563eb',
+    excelBanner: 'FF1E3A8A',
+    excelHeader: 'FF1D4ED8',
+  },
+  'Payroll & HR': {
+    cardGrad: 'from-white via-violet-50/35 to-purple-50/40',
+    headerGrad: 'from-violet-100/75 via-purple-50/80 to-white',
+    accent: '#7c3aed',
+    excelBanner: 'FF4C1D95',
+    excelHeader: 'FF6D28D9',
+  },
+  'Assets, Stores & Procurement': {
+    cardGrad: 'from-white via-amber-50/35 to-orange-50/40',
+    headerGrad: 'from-amber-100/75 via-yellow-50/80 to-white',
+    accent: '#d97706',
+    excelBanner: 'FF78350F',
+    excelHeader: 'FFB45309',
+  },
+  'Students & Welfare': {
+    cardGrad: 'from-white via-rose-50/35 to-pink-50/40',
+    headerGrad: 'from-rose-100/75 via-pink-50/80 to-white',
+    accent: '#e11d48',
+    excelBanner: 'FF881337',
+    excelHeader: 'FFBE123C',
+  },
+  'Schemes & Timetable': {
+    cardGrad: 'from-white via-teal-50/35 to-emerald-50/40',
+    headerGrad: 'from-teal-100/75 via-cyan-50/80 to-white',
+    accent: '#0d9488',
+    excelBanner: 'FF134E4A',
+    excelHeader: 'FF0F766E',
+  },
+  'Governance & System': {
+    cardGrad: 'from-white via-slate-50/50 to-indigo-50/25',
+    headerGrad: 'from-slate-200/70 via-slate-100/80 to-white',
+    accent: '#334155',
+    excelBanner: 'FF0F172A',
+    excelHeader: 'FF334155',
+  },
 };
 
 export function classifyTableDomain(name: string): string {

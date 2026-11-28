@@ -697,6 +697,7 @@ export default function PrincipalReportPage() {
         <AllDatabaseTablesExplorer
           registry={payload.tableRegistry}
           mode={payload.meta.mode}
+          payload={payload}
           onInspectTable={(tb) => setInspectTableName(tb)}
         />
       )}
