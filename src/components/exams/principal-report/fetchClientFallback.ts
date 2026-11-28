@@ -4,6 +4,7 @@ import {
   classifyTableDomain,
   formatTableTitle,
   sanitizeRowForDisplay,
+  buildLookupMaps,
 } from './types';
 
 async function safeAnon(table: string, opts?: { order?: string; ascending?: boolean; limit?: number; select?: string }) {
@@ -258,13 +259,20 @@ export async function fetchClientPrincipalFallback(): Promise<PrincipalReportPay
     school_audit_log: auditExactTotal,
   };
 
+  const lookupMaps = buildLookupMaps({
+    students, subjects, teachers, supportTeachers, forms, streams, terms,
+    cbcPathways, jssLearningAreas, schoolCbcLearningAreas, schoolCbcStrands,
+    schoolCbcSubStrands, schemesOfWork, schemeWeeks, suppliers, purchaseOrders,
+    storeItems, voteHeads, budgetHeads, expenseCategories, timetablePeriods, chatRooms,
+  } as any);
+
   const tableRegistry = pairs.map(([t, arr]) => ({
     table: t,
     title: formatTableTitle(t),
     domain: classifyTableDomain(t),
     count: exactOverrides[t] ?? arr.length,
     columns: arr.length > 0 ? Object.keys(arr[0]) : [],
-    previewRows: arr.slice(0, 2).map(sanitizeRowForDisplay),
+    previewRows: arr.slice(0, 2).map((row) => sanitizeRowForDisplay(row, lookupMaps)),
   }));
 
   const primarySchool =

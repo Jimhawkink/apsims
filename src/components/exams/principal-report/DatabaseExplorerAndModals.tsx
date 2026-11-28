@@ -6,7 +6,15 @@ import {
   FiLock, FiUnlock, FiTarget, FiAlertTriangle, FiMessageSquare, FiCheckCircle, FiUser, FiBookOpen, FiDownload
 } from 'react-icons/fi';
 import {
-  PrincipalReportPayload, TableRegistryEntry, DOMAIN_COLORS, fmtKES, fmtDate, GRADE_PALETTE, formatTableTitle
+  PrincipalReportPayload,
+  TableRegistryEntry,
+  DOMAIN_COLORS,
+  fmtKES,
+  fmtDate,
+  GRADE_PALETTE,
+  formatTableTitle,
+  buildLookupMaps,
+  resolveFieldDisplay,
 } from './types';
 
 /* ═════════════════════════════════════════════════════════════════════════════
@@ -229,9 +237,11 @@ export function AllDatabaseTablesExplorer({
 ═════════════════════════════════════════════════════════════════════════════ */
 export function TableInspectorModal({
   tableName,
+  payload,
   onClose,
 }: {
   tableName: string | null;
+  payload?: PrincipalReportPayload | null;
   onClose: () => void;
 }) {
   const [rows, setRows] = useState<any[]>([]);
@@ -239,6 +249,11 @@ export function TableInspectorModal({
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
   const [errMsg, setErrMsg] = useState('');
+  const [showRawCols, setShowRawCols] = useState(false);
+  const [modalSearch, setModalSearch] = useState('');
+
+  const maps = useMemo(() => buildLookupMaps(payload), [payload]);
+  const PAGE_SIZE = 50;
 
   useEffect(() => {
     if (!tableName) return;
@@ -247,7 +262,9 @@ export function TableInspectorModal({
     setErrMsg('');
     (async () => {
       try {
-        const res = await fetch(`/api/exams/principal-report?action=inspectTable&table=${encodeURIComponent(tableName)}&page=${page}&limit=20`);
+        const res = await fetch(
+          `/api/exams/principal-report?action=inspectTable&table=${encodeURIComponent(tableName)}&page=${page}&limit=${PAGE_SIZE}`
+        );
         if (res.ok) {
           const json = await res.json();
           if (active) {
@@ -263,7 +280,7 @@ export function TableInspectorModal({
       const { data, count, error } = await supabase
         .from(tableName)
         .select('*', { count: 'exact' })
-        .range(page * 20, page * 20 + 19);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (active) {
         if (error) setErrMsg(error.message);
         const sanitized = (data || []).map((row: any) => {
@@ -284,29 +301,60 @@ export function TableInspectorModal({
     return () => { active = false; };
   }, [tableName, page]);
 
-  useEffect(() => { setPage(0); }, [tableName]);
+  useEffect(() => {
+    setPage(0);
+    setModalSearch('');
+  }, [tableName]);
+
+  const rawCols = useMemo(() => (rows.length > 0 ? Object.keys(rows[0]) : []), [rows]);
+
+  const cols = useMemo(() => {
+    if (showRawCols) return rawCols;
+    const technicalSkip = new Set(['id', 'created_at', 'updated_at', 'entered_at', 'last_modified_at', 'tenant_id', 'raw_callback']);
+    const visible = rawCols.filter((c) => {
+      if (technicalSkip.has(c)) return false;
+      // Hide columns that are 100% empty/null across the current page unless showRawCols is ON
+      const hasAnyValue = rows.some((r) => r[c] !== null && r[c] !== undefined && String(r[c]).trim() !== '');
+      return hasAnyValue;
+    });
+    return visible.length > 0 ? visible : rawCols;
+  }, [rawCols, rows, showRawCols]);
+
+  const resolvedRows = useMemo(() => {
+    return rows.map((r) => {
+      const cells: Record<string, { header: string; text: string; boolBadge?: { label: string; positive: boolean } }> = {};
+      cols.forEach((c) => {
+        cells[c] = resolveFieldDisplay(c, r[c], maps, showRawCols);
+      });
+      return { raw: r, cells };
+    });
+  }, [rows, cols, maps, showRawCols]);
+
+  const filteredResolved = useMemo(() => {
+    const q = modalSearch.trim().toLowerCase();
+    if (!q) return resolvedRows;
+    return resolvedRows.filter(({ cells }) =>
+      Object.values(cells).some((cell) => cell.text.toLowerCase().includes(q))
+    );
+  }, [resolvedRows, modalSearch]);
 
   if (!tableName) return null;
-  const cols = rows.length > 0 ? Object.keys(rows[0]) : [];
-  const totalPages = Math.max(1, Math.ceil(total / 20));
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const exportCsv = () => {
-    if (!rows.length) return;
+    if (!filteredResolved.length) return;
+    const headers = cols.map((c) => resolvedRows[0]?.cells[c]?.header || c);
     const csv = [
-      cols.join(','),
-      ...rows.map((r) =>
+      headers.map((h) => `"${String(h).replace(/"/g, '""')}"`).join(','),
+      ...filteredResolved.map(({ cells }) =>
         cols
-          .map((c) => {
-            const v = r[c];
-            const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-            return `"${s.replace(/"/g, '""')}"`;
-          })
+          .map((c) => `"${String(cells[c]?.text ?? '').replace(/"/g, '""')}"`)
           .join(',')
       ),
     ].join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-    a.download = `${tableName}_page_${page + 1}.csv`;
+    a.download = `${tableName}_resolved_page_${page + 1}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -314,13 +362,39 @@ export function TableInspectorModal({
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[88vh] flex flex-col overflow-hidden">
-        <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-50 via-blue-50 to-white border-b border-slate-200 flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-50 via-blue-50 to-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-black text-slate-900">{formatTableTitle(tableName)} <span className="font-mono text-xs font-semibold text-slate-400">({tableName})</span></h3>
-            <p className="text-[11px] text-slate-500">Live PostgreSQL Table View · {total.toLocaleString()} total rows</p>
+            <h3 className="text-sm font-black text-slate-900">
+              {formatTableTitle(tableName)}{' '}
+              <span className="font-mono text-xs font-semibold text-slate-400">({tableName})</span>
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Resolved Human View · Showing {filteredResolved.length} of {total.toLocaleString()} total rows
+            </p>
           </div>
-          <div className="flex items-center gap-2">
-            {rows.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <FiSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={11} />
+              <input
+                value={modalSearch}
+                onChange={(e) => setModalSearch(e.target.value)}
+                placeholder="Filter rows..."
+                className="pl-7 pr-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 w-44"
+              />
+            </div>
+
+            <button
+              onClick={() => setShowRawCols((v) => !v)}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border ${
+                showRawCols
+                  ? 'bg-indigo-100 border-indigo-300 text-indigo-900'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {showRawCols ? 'Raw Columns: ON' : 'Smart View: ON'}
+            </button>
+
+            {filteredResolved.length > 0 && (
               <button
                 onClick={exportCsv}
                 className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs"
@@ -336,36 +410,50 @@ export function TableInspectorModal({
 
         <div className="flex-1 overflow-auto p-4">
           {loading ? (
-            <div className="py-12 text-center text-slate-400 text-xs font-semibold">Querying `{tableName}`...</div>
+            <div className="py-12 text-center text-slate-400 text-xs font-semibold">Loading resolved records from `{tableName}`...</div>
           ) : errMsg ? (
             <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">{errMsg}</div>
-          ) : rows.length === 0 ? (
-            <div className="py-12 text-center text-slate-400 text-xs italic">Table `{tableName}` currently contains 0 rows.</div>
+          ) : filteredResolved.length === 0 ? (
+            <div className="py-12 text-center text-slate-400 text-xs italic">
+              {rows.length === 0 ? `Table \`${tableName}\` currently contains 0 rows.` : 'No rows match your search filter.'}
+            </div>
           ) : (
-            <table className="w-full text-[11px] border-collapse">
-              <thead className="sticky top-0 bg-slate-100 border-b border-slate-200">
+            <table className="w-full text-xs border-collapse">
+              <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 z-10">
                 <tr>
-                  {cols.map((c) => (
-                    <th key={c} className="py-2 px-2.5 text-left font-black text-slate-600 uppercase whitespace-nowrap text-[9px] tracking-wider">
-                      {c}
-                    </th>
-                  ))}
+                  <th className="py-2 px-2.5 text-left font-black text-slate-500 uppercase whitespace-nowrap text-[9px] tracking-wider">#</th>
+                  {cols.map((c) => {
+                    const hdr = resolvedRows[0]?.cells[c]?.header || c;
+                    return (
+                      <th key={c} className="py-2 px-2.5 text-left font-black text-slate-600 uppercase whitespace-nowrap text-[9px] tracking-wider" title={c}>
+                        {showRawCols ? c : hdr}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((r, i) => (
-                  <tr key={r.id || i} className="hover:bg-blue-50/40">
+                {filteredResolved.map(({ raw, cells }, i) => (
+                  <tr key={raw.id || i} className="hover:bg-blue-50/40">
+                    <td className="py-2 px-2.5 text-[10px] font-bold text-slate-400 tabular-nums">{page * PAGE_SIZE + i + 1}</td>
                     {cols.map((c) => {
-                      const v = r[c];
-                      const display =
-                        v === null || v === undefined
-                          ? '—'
-                          : typeof v === 'object'
-                            ? JSON.stringify(v)
-                            : String(v);
+                      const cell = cells[c];
+                      if (cell?.boolBadge) {
+                        return (
+                          <td key={c} className="py-2 px-2.5 whitespace-nowrap">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                              cell.boolBadge.positive
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                : 'bg-slate-100 text-slate-600 border border-slate-200'
+                            }`}>
+                              {cell.boolBadge.label}
+                            </span>
+                          </td>
+                        );
+                      }
                       return (
-                        <td key={c} className="py-1.5 px-2.5 text-slate-700 max-w-[220px] truncate font-mono text-[10px]" title={display}>
-                          {display}
+                        <td key={c} className="py-2 px-2.5 text-slate-800 max-w-[260px] truncate text-[11px] font-medium" title={cell?.text || '—'}>
+                          {cell?.text || '—'}
                         </td>
                       );
                     })}
@@ -377,7 +465,9 @@ export function TableInspectorModal({
         </div>
 
         <div className="px-5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
-          <span className="text-[11px] text-slate-500 font-semibold">Page {page + 1} of {totalPages}</span>
+          <span className="text-[11px] text-slate-500 font-semibold">
+            Page {page + 1} of {totalPages} ({total.toLocaleString()} total records)
+          </span>
           <div className="flex items-center gap-1.5">
             <button disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))} className="px-3 py-1 rounded-lg bg-white border border-slate-200 disabled:opacity-40 font-bold">
               Prev

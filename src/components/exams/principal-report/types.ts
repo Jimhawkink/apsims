@@ -204,16 +204,245 @@ export function formatTableTitle(name: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export function sanitizeRowForDisplay(row: any): Record<string, string> {
+export interface LookupMaps {
+  students: Map<number, string>;
+  subjects: Map<number, string>;
+  teachers: Map<number, string>;
+  forms: Map<number, string>;
+  streams: Map<number, string>;
+  terms: Map<number, string>;
+  pathways: Map<number, string>;
+  learningAreas: Map<number, string>;
+  strands: Map<number, string>;
+  subStrands: Map<number, string>;
+  schemes: Map<number, string>;
+  weeks: Map<number, string>;
+  suppliers: Map<number, string>;
+  purchaseOrders: Map<number, string>;
+  storeItems: Map<number, string>;
+  voteHeads: Map<number, string>;
+  expenseCategories: Map<number, string>;
+  periods: Map<number, string>;
+  chatRooms: Map<number, string>;
+}
+
+export function buildLookupMaps(payload?: PrincipalReportPayload | null): LookupMaps {
+  const m = (): Map<number, string> => new Map();
+  if (!payload) {
+    return {
+      students: m(), subjects: m(), teachers: m(), forms: m(), streams: m(), terms: m(),
+      pathways: m(), learningAreas: m(), strands: m(), subStrands: m(), schemes: m(), weeks: m(),
+      suppliers: m(), purchaseOrders: m(), storeItems: m(), voteHeads: m(), expenseCategories: m(),
+      periods: m(), chatRooms: m(),
+    };
+  }
+  const teachers = new Map<number, string>();
+  (payload.teachers || []).forEach((t: any) =>
+    teachers.set(Number(t.id), `${t.first_name || ''} ${t.last_name || ''}`.trim() || `Teacher #${t.id}`)
+  );
+  (payload.supportTeachers || []).forEach((t: any) => {
+    if (!teachers.has(Number(t.id))) {
+      teachers.set(Number(t.id), `${t.first_name || ''} ${t.last_name || ''} (Support)`.trim());
+    }
+  });
+  teachers.set(-1, 'All / Unassigned');
+
+  const learningAreas = new Map<number, string>([
+    [1, 'English'], [2, 'Kiswahili'], [3, 'Mathematics'], [4, 'Integrated Science'],
+    [5, 'Social Studies'], [6, 'Agriculture'], [7, 'Pre-Technical Studies'],
+    [8, 'Business Studies'], [9, 'Creative Arts & Sports'],
+    [10, 'Life Skills Education'], [11, 'Religious Education'],
+  ]);
+  (payload.jssLearningAreas || []).forEach((la: any) =>
+    learningAreas.set(Number(la.id), la.name || la.area_name || `Area #${la.id}`)
+  );
+  (payload.schoolCbcLearningAreas || []).forEach((la: any) =>
+    learningAreas.set(Number(la.id), la.area_name || la.name || `Area #${la.id}`)
+  );
+
+  const voteHeads = new Map<number, string>();
+  (payload.voteHeads || []).forEach((v: any) => voteHeads.set(Number(v.id), v.name || `Vote #${v.id}`));
+  (payload.budgetHeads || []).forEach((b: any) => {
+    if (!voteHeads.has(Number(b.id))) voteHeads.set(Number(b.id), b.vote_head_name || `Head #${b.id}`);
+  });
+
+  return {
+    students: new Map((payload.students || []).map((s: any) => [Number(s.id), `${s.first_name || ''} ${s.last_name || ''} (#${s.admission_number || s.admission_no || s.id})`.trim()])),
+    subjects: new Map((payload.subjects || []).map((s: any) => [Number(s.id), s.subject_name || `Subject #${s.id}`])),
+    teachers,
+    forms: new Map((payload.forms || []).map((f: any) => [Number(f.id), f.form_name || `Form #${f.id}`])),
+    streams: new Map((payload.streams || []).map((s: any) => [Number(s.id), s.stream_name || `Stream #${s.id}`])),
+    terms: new Map((payload.terms || []).map((t: any) => [Number(t.id), `${t.term_name || 'Term'}${t.year ? ` (${t.year})` : ''}`])),
+    pathways: new Map((payload.cbcPathways || []).map((p: any) => [Number(p.id), p.pathway_name || `Pathway #${p.id}`])),
+    learningAreas,
+    strands: new Map((payload.schoolCbcStrands || []).map((s: any) => [Number(s.id), s.strand_name || `Strand #${s.id}`])),
+    subStrands: new Map((payload.schoolCbcSubStrands || []).map((s: any) => [Number(s.id), s.sub_strand_name || `Sub-Strand #${s.id}`])),
+    schemes: new Map((payload.schemesOfWork || []).map((sc: any) => [Number(sc.id), `Scheme #${sc.id} (${sc.curriculum_type || 'KICD'})`])),
+    weeks: new Map((payload.schemeWeeks || []).map((w: any) => [Number(w.id), w.week_title ? `Wk ${w.week_number}: ${w.week_title}` : `Week ${w.week_number || w.id}`])),
+    suppliers: new Map((payload.suppliers || []).map((s: any) => [Number(s.id), s.supplier_name || `Supplier #${s.id}`])),
+    purchaseOrders: new Map((payload.purchaseOrders || []).map((p: any) => [Number(p.id), p.po_number || `LPO #${p.id}`])),
+    storeItems: new Map((payload.storeItems || []).map((i: any) => [Number(i.id), i.item_name || `Item #${i.id}`])),
+    voteHeads,
+    expenseCategories: new Map((payload.expenseCategories || []).map((c: any) => [Number(c.id), c.category_name || `Category #${c.id}`])),
+    periods: new Map((payload.timetablePeriods || []).map((p: any) => [Number(p.id), p.period_name ? `${p.period_name} (${String(p.start_time || '').slice(0, 5)})` : `Period ${p.period_number || p.id}`])),
+    chatRooms: new Map((payload.chatRooms || []).map((r: any) => [Number(r.id), r.room_name || `Room #${r.id}`])),
+  };
+}
+
+export function formatHumanBoolean(col: string, val: boolean): { label: string; positive: boolean } {
+  const c = col.toLowerCase();
+  if (c === 'is_active') return { label: val ? 'Active' : 'Inactive', positive: val };
+  if (c === 'is_class_teacher') return { label: val ? 'Class Teacher' : 'Subject Only', positive: val };
+  if (c === 'is_compulsory') return { label: val ? 'Compulsory' : 'Elective', positive: val };
+  if (c === 'is_current') return { label: val ? 'Current' : 'Past', positive: val };
+  if (c === 'is_default') return { label: val ? 'Default' : 'Standard', positive: val };
+  if (c === 'is_locked') return { label: val ? 'Locked' : 'Open', positive: !val };
+  if (c === 'is_released') return { label: val ? 'Published' : 'Pending', positive: val };
+  if (c === 'is_completed') return { label: val ? 'Completed' : 'Pending', positive: val };
+  if (c === 'is_kitchen') return { label: val ? 'Kitchen Item' : 'General Store', positive: val };
+  if (c === 'is_double') return { label: val ? 'Double Lesson' : 'Single', positive: val };
+  if (c === 'is_combined') return { label: val ? 'Combined' : 'Single Exam', positive: val };
+  if (c === 'is_holiday' || c === 'is_midterm') return { label: val ? 'Yes' : 'Regular', positive: val };
+  return { label: val ? 'Yes' : 'No', positive: val };
+}
+
+export function resolveFieldDisplay(
+  col: string,
+  val: any,
+  maps: LookupMaps,
+  showRawIds = false
+): { header: string; text: string; boolBadge?: { label: string; positive: boolean } } {
+  const c = col.toLowerCase();
+  const niceHeader = (s: string) =>
+    s.replace(/_id$/, '').replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+  if (val === null || val === undefined || val === '') {
+    return { header: niceHeader(c), text: '—' };
+  }
+
+  if (typeof val === 'boolean') {
+    const b = formatHumanBoolean(c, val);
+    return { header: niceHeader(c), text: b.label, boolBadge: b };
+  }
+
+  const num = Number(val);
+  if (!showRawIds && Number.isFinite(num)) {
+    const rawSuffix = showRawIds ? ` (#${num})` : '';
+    if (c === 'student_id' || c === 'linked_student_id') {
+      return { header: 'Student', text: maps.students.get(num) || `Student #${num}` };
+    }
+    if (c === 'subject_id') {
+      return { header: 'Subject', text: (maps.subjects.get(num) || `Subject #${num}`) + rawSuffix };
+    }
+    if (c === 'teacher_id' || c === 'class_teacher_id' || c === 'linked_teacher_id' || c === 'flagged_by') {
+      return { header: niceHeader(c), text: maps.teachers.get(num) || `Staff #${num}` };
+    }
+    if (c === 'form_id' || c === 'from_form_id' || c === 'to_form_id' || c === 'form_applied_for') {
+      return { header: c === 'form_id' ? 'Form / Grade' : niceHeader(c), text: maps.forms.get(num) || `Form #${num}` };
+    }
+    if (c === 'stream_id' || c === 'from_stream_id' || c === 'to_stream_id') {
+      return { header: niceHeader(c), text: maps.streams.get(num) || `Stream #${num}` };
+    }
+    if (c === 'term_id') {
+      return { header: 'Term', text: maps.terms.get(num) || `Term #${num}` };
+    }
+    if (c === 'pathway_id') {
+      return { header: 'Pathway', text: maps.pathways.get(num) || `Pathway #${num}` };
+    }
+    if (c === 'learning_area_id') {
+      return { header: 'Learning Area', text: maps.learningAreas.get(num) || `Learning Area #${num}` };
+    }
+    if (c === 'strand_id') {
+      return { header: 'Strand', text: maps.strands.get(num) || `Strand #${num}` };
+    }
+    if (c === 'sub_strand_id') {
+      return { header: 'Sub-Strand', text: maps.subStrands.get(num) || `Sub-Strand #${num}` };
+    }
+    if (c === 'scheme_id') {
+      return { header: 'Scheme', text: maps.schemes.get(num) || `Scheme #${num}` };
+    }
+    if (c === 'week_id') {
+      return { header: 'Week', text: maps.weeks.get(num) || `Week #${num}` };
+    }
+    if (c === 'supplier_id') {
+      return { header: 'Supplier', text: maps.suppliers.get(num) || `Supplier #${num}` };
+    }
+    if (c === 'po_id') {
+      return { header: 'LPO Ref', text: maps.purchaseOrders.get(num) || `LPO #${num}` };
+    }
+    if (c === 'item_id') {
+      return { header: 'Store Item', text: maps.storeItems.get(num) || `Item #${num}` };
+    }
+    if (c === 'vote_head_id' || c === 'vote_id') {
+      return { header: 'Vote Head', text: maps.voteHeads.get(num) || `Vote #${num}` };
+    }
+    if (c === 'category_id') {
+      return { header: 'Category', text: maps.expenseCategories.get(num) || `Category #${num}` };
+    }
+    if (c === 'period_id') {
+      return { header: 'Period', text: maps.periods.get(num) || `Period #${num}` };
+    }
+    if (c === 'room_id') {
+      return { header: 'Chat Room', text: maps.chatRooms.get(num) || `Room #${num}` };
+    }
+  }
+
+  // Format ISO datetime cleanly
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(val)) {
+    const dt = new Date(val);
+    if (!Number.isNaN(dt.getTime())) {
+      return {
+        header: niceHeader(col),
+        text: dt.toLocaleDateString('en-KE', { day: '2-digit', month: 'short', year: 'numeric' }),
+      };
+    }
+  }
+
+  // Format currency amounts nicely on known monetary fields
+  if (
+    Number.isFinite(num) &&
+    /(amount|salary|pay|balance|total_value|total_cost|unit_price|unit_cost|gross|net_pay|paye|nhif|nssf|fee)/i.test(c) &&
+    !/count|qty|quantity|percent|rate/i.test(c)
+  ) {
+    return { header: niceHeader(col), text: `KES ${Math.round(num).toLocaleString('en-KE')}` };
+  }
+
+  if (typeof val === 'object') {
+    const j = JSON.stringify(val);
+    return { header: niceHeader(col), text: j.length > 60 ? `${j.slice(0, 57)}...` : j };
+  }
+
+  const s = String(val).trim();
+  return { header: niceHeader(col), text: s || '—' };
+}
+
+export function sanitizeRowForDisplay(row: any, maps?: LookupMaps): Record<string, string> {
   if (!row || typeof row !== 'object') return {};
-  const skip = new Set(['id', 'password_hash', 'reset_token', 'sms_api_key', 'consumer_secret', 'passkey', 'smtp_pass', 'raw_callback', 'tenant_id', 'created_at', 'updated_at']);
+  const skip = new Set([
+    'id', 'password_hash', 'reset_token', 'sms_api_key', 'consumer_secret', 'passkey', 'smtp_pass',
+    'raw_callback', 'tenant_id', 'created_at', 'updated_at', 'last_modified_at', 'entered_at',
+  ]);
+  const emptyMaps = maps || buildLookupMaps(null);
+  const entries = Object.entries(row);
+  // Prioritize informative human fields / resolved IDs before generic flags
+  const sorted = [...entries].sort(([ak, av], [bk, bv]) => {
+    const score = (k: string, v: any) => {
+      if (/_id$/.test(k)) return 0;
+      if (/name|title|subject|staff|student|receipt|mpesa|score|grade|rubric|amount|category|action/i.test(k)) return 1;
+      if (typeof v === 'boolean') return 5;
+      return 3;
+    };
+    return score(ak, av) - score(bk, bv);
+  });
+
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(row)) {
+  for (const [k, v] of sorted) {
     if (skip.has(k) || v === null || v === undefined || v === '') continue;
     if (typeof v === 'object') continue;
-    const str = String(v).trim();
-    if (!str) continue;
-    out[k] = str.length > 42 ? `${str.slice(0, 39)}...` : str;
+    const resolved = resolveFieldDisplay(k, v, emptyMaps, !maps);
+    if (resolved.text === '—') continue;
+    const label = resolved.header;
+    out[label] = resolved.text.length > 36 ? `${resolved.text.slice(0, 33)}...` : resolved.text;
     if (Object.keys(out).length >= 4) break;
   }
   return out;

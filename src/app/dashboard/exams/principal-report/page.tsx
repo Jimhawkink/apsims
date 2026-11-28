@@ -721,7 +721,7 @@ export default function PrincipalReportPage() {
       {/* ════════════════════════════════════════════════════════════════════════
           5. EXECUTIVE DRILL-DOWN & ACTION MODALS
       ════════════════════════════════════════════════════════════════════════ */}
-      <TableInspectorModal tableName={inspectTableName} onClose={() => setInspectTableName(null)} />
+      <TableInspectorModal tableName={inspectTableName} payload={payload} onClose={() => setInspectTableName(null)} />
       <StudentDossierModal
         student={selectedStudent}
         payload={payload}

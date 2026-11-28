@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getSession, auditLog } from '@/lib/auth';
-import { classifyTableDomain, formatTableTitle, sanitizeRowForDisplay } from '@/components/exams/principal-report/types';
+import { classifyTableDomain, formatTableTitle, sanitizeRowForDisplay, buildLookupMaps } from '@/components/exams/principal-report/types';
 
 function getServiceClient() {
   return createClient(
@@ -750,6 +750,13 @@ export async function GET(req: NextRequest) {
     school_role_definitions: roleDefinitions, school_users: schoolUsers,
   };
 
+  const lookupMaps = buildLookupMaps({
+    students, subjects, teachers, supportTeachers, forms, streams, terms,
+    cbcPathways, jssLearningAreas, schoolCbcLearningAreas, schoolCbcStrands,
+    schoolCbcSubStrands, schemesOfWork, schemeWeeks, suppliers, purchaseOrders,
+    storeItems, voteHeads, budgetHeads, expenseCategories, timetablePeriods, chatRooms,
+  } as any);
+
   const tableRegistry = openApiCatalog.map((c) => {
     const sampleArr = datasetByTable[c.name] || [];
     return {
@@ -758,7 +765,7 @@ export async function GET(req: NextRequest) {
       domain: classifyTableDomain(c.name),
       count: knownCounts[c.name] ?? 0,
       columns: c.columns,
-      previewRows: sampleArr.slice(0, 2).map(sanitizeRowForDisplay),
+      previewRows: sampleArr.slice(0, 2).map((row) => sanitizeRowForDisplay(row, lookupMaps)),
     };
   });
 
