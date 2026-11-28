@@ -24,6 +24,7 @@ import QuickActionsButton from '@/components/QuickActionsButton';
 import { useOffline } from '@/hooks/useOffline';
 import RealtimeProvider from '@/components/RealtimeProvider';
 import { SchoolModeProvider, useSchoolMode } from '@/contexts/SchoolModeContext';
+import SingleRecordFocusGate from '@/components/exams/principal-report/SingleRecordFocusGate';
 import { supabase, setSchoolSectionOverride } from '@/lib/supabase';
 import { useSyncEngine } from '@/components/SyncEngine';
 import { 
@@ -1169,7 +1170,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <RealtimeProvider />
                 {/* Page Content */}
                 <div className="px-3 sm:px-4 lg:px-6 pb-6 flex-1 min-w-0 max-w-full overflow-x-hidden">
-                    {children}
+                    <SingleRecordFocusGate>{children}</SingleRecordFocusGate>
                 </div>
             </main>
         </div>

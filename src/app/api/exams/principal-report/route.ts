@@ -126,6 +126,97 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  // Focused Single-Record Inspector for strict 1-transaction / 1-action deep linking
+  if (action === 'inspectRecord') {
+    const table = searchParams.get('table') || '';
+    const idVal = searchParams.get('id') || '';
+    const col = searchParams.get('col') || 'id';
+    if (!APSIMS_TABLE_REGEX.test(table) || !/^[a-zA-Z0-9_]+$/.test(col) || !idVal) {
+      return NextResponse.json({ error: 'Invalid table, column, or record ID' }, { status: 400 });
+    }
+
+    const eqVal: string | number = /^\d+$/.test(idVal) ? Number(idVal) : idVal;
+    const { data: row, error } = await supabase
+      .from(table)
+      .select('*')
+      .eq(col, eqVal)
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    if (!row) {
+      return NextResponse.json({ error: 'Selected record was not found' }, { status: 404 });
+    }
+
+    const cleanRow = { ...row };
+    delete cleanRow.password_hash;
+    delete cleanRow.reset_token;
+    delete cleanRow.sms_api_key;
+    delete cleanRow.consumer_secret;
+    delete cleanRow.passkey;
+    delete cleanRow.smtp_pass;
+
+    // Fetch minimal linked metadata for human-readable FK names
+    const lookups: Record<string, any> = {};
+    const tasks: Promise<void>[] = [];
+    const stuId = cleanRow.student_id || cleanRow.linked_student_id || (table === 'school_students' ? cleanRow.id : null);
+    if (stuId) {
+      tasks.push(
+        Promise.resolve(
+          supabase.from('school_students').select('id, first_name, last_name, admission_number, admission_no').eq('id', stuId).maybeSingle()
+        ).then(({ data }) => { if (data) lookups.student = data; })
+      );
+    }
+    if (cleanRow.subject_id) {
+      tasks.push(
+        Promise.resolve(
+          supabase.from('school_subjects').select('id, subject_name, subject_code').eq('id', cleanRow.subject_id).maybeSingle()
+        ).then(({ data }) => { if (data) lookups.subject = data; })
+      );
+    }
+    const tchId = cleanRow.teacher_id || cleanRow.class_teacher_id || cleanRow.linked_teacher_id;
+    if (tchId) {
+      tasks.push(
+        Promise.resolve(
+          supabase.from('school_teachers').select('id, full_name, first_name, last_name').eq('id', tchId).maybeSingle()
+        ).then(({ data }) => { if (data) lookups.teacher = data; })
+      );
+    }
+    if (cleanRow.form_id) {
+      tasks.push(
+        Promise.resolve(
+          supabase.from('school_forms').select('id, form_name').eq('id', cleanRow.form_id).maybeSingle()
+        ).then(({ data }) => { if (data) lookups.form = data; })
+      );
+    }
+    if (cleanRow.stream_id) {
+      tasks.push(
+        Promise.resolve(
+          supabase.from('school_streams').select('id, stream_name').eq('id', cleanRow.stream_id).maybeSingle()
+        ).then(({ data }) => { if (data) lookups.stream = data; })
+      );
+    }
+    if (cleanRow.term_id) {
+      tasks.push(
+        Promise.resolve(
+          supabase.from('school_terms').select('id, term_name, year').eq('id', cleanRow.term_id).maybeSingle()
+        ).then(({ data }) => { if (data) lookups.term = data; })
+      );
+    }
+    if (cleanRow.vote_head_id || cleanRow.vote_id) {
+      tasks.push(
+        Promise.resolve(
+          supabase.from('school_vote_heads').select('id, name, vote_name').eq('id', cleanRow.vote_head_id || cleanRow.vote_id).maybeSingle()
+        ).then(({ data }) => { if (data) lookups.voteHead = data; })
+      );
+    }
+    await Promise.all(tasks);
+
+    return NextResponse.json({ table, row: cleanRow, lookups });
+  }
+
   // Dynamic full DB catalog with live counts
   if (action === 'catalog') {
     const catalog = await fetchOpenApiCatalog();

@@ -69,15 +69,19 @@ export async function exportTableUltraExcel(params: {
   payload?: PrincipalReportPayload | null;
   showRawCols?: boolean;
   preloadedRows?: any[];
+  visibleCols?: string[];
 }) {
-  const { tableName, payload, showRawCols = false, preloadedRows } = params;
+  const { tableName, payload, showRawCols = false, preloadedRows, visibleCols } = params;
   const rows = preloadedRows && preloadedRows.length > 0 ? preloadedRows : await fetchAllRowsForTable(tableName, 2000);
   if (!rows.length) {
     throw new Error(`No records found in ${tableName} to export.`);
   }
 
   const maps = buildLookupMaps(payload);
-  const cols = getVisibleColumns(rows, showRawCols);
+  const rawKeys = Object.keys(rows[0]);
+  const cols = visibleCols && visibleCols.length > 0
+    ? visibleCols.filter((c) => rawKeys.includes(c))
+    : getVisibleColumns(rows, showRawCols);
   const domain = classifyTableDomain(tableName);
   const theme = DOMAIN_THEMES[domain] || DOMAIN_THEMES['Governance & System'];
   const niceTitle = formatTableTitle(tableName);
@@ -288,13 +292,17 @@ export async function exportTableCleanCsv(params: {
   payload?: PrincipalReportPayload | null;
   showRawCols?: boolean;
   preloadedRows?: any[];
+  visibleCols?: string[];
 }) {
-  const { tableName, payload, showRawCols = false, preloadedRows } = params;
+  const { tableName, payload, showRawCols = false, preloadedRows, visibleCols } = params;
   const rows = preloadedRows && preloadedRows.length > 0 ? preloadedRows : await fetchAllRowsForTable(tableName, 2000);
   if (!rows.length) return 0;
 
   const maps = buildLookupMaps(payload);
-  const cols = getVisibleColumns(rows, showRawCols);
+  const rawKeys = Object.keys(rows[0]);
+  const cols = visibleCols && visibleCols.length > 0
+    ? visibleCols.filter((c) => rawKeys.includes(c))
+    : getVisibleColumns(rows, showRawCols);
   const resolvedMatrix = rows.map((r) => cols.map((c) => resolveFieldDisplay(c, r[c], maps, showRawCols)));
   const headers = ['#', ...cols.map((c, idx) => resolvedMatrix[0]?.[idx]?.header || c)];
 

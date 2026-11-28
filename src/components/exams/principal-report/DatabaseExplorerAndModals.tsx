@@ -19,6 +19,7 @@ import {
   FileText,
   ExternalLink,
   Columns3,
+  SlidersHorizontal,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
@@ -114,26 +115,45 @@ function getPreviewValueStyle(val: string): string {
   return 'text-slate-800 font-semibold';
 }
 
+function getRecordFocusQuery(tableName: string, rawRow: any): string {
+  if (!rawRow || typeof rawRow !== 'object') return '';
+  let col = 'id';
+  let val = rawRow.id;
+  if (val === null || val === undefined || val === '') {
+    const fallback = Object.entries(rawRow).find(
+      ([k, v]) => v !== null && v !== undefined && String(v).trim() !== '' && typeof v !== 'object' && /^[a-z0-9_]+$/i.test(k)
+    );
+    if (!fallback) return '';
+    col = fallback[0];
+    val = fallback[1];
+  }
+  return `focusTable=${encodeURIComponent(tableName)}&focusId=${encodeURIComponent(String(val))}&focusCol=${encodeURIComponent(col)}`;
+}
+
 function getRowActionLink(tableName: string, rawRow: any): { label: string; href: string } {
   if (tableName === 'school_students' && rawRow?.id) {
     return { label: 'Student', href: `/dashboard/students/${rawRow.id}` };
   }
+  const route = getTableAppRoute(tableName);
+  const query = getRecordFocusQuery(tableName, rawRow);
+  const focusedHref = query ? `${route.href}?${query}` : route.href;
+
   if (tableName === 'school_fee_payments' || tableName === 'school_fee_payment_allocations') {
-    return { label: 'Receipt', href: '/dashboard/fees/payments' };
+    return { label: 'Receipt', href: focusedHref };
   }
   if (tableName === 'school_mpesa_transactions') {
-    return { label: 'M-Pesa', href: '/dashboard/fees/mpesa-reconciliation' };
+    return { label: 'M-Pesa', href: focusedHref };
   }
   if (tableName === 'school_subject_teachers') {
-    return { label: 'Assign', href: '/dashboard/teacher-subjects' };
+    return { label: 'Assign', href: focusedHref };
   }
-  if (/payroll/.test(tableName)) return { label: 'Payroll', href: '/dashboard/payroll' };
-  if (/teacher|staff|appraisal|cpd/.test(tableName)) return { label: 'Teacher', href: '/dashboard/teachers/performance' };
+  if (/payroll/.test(tableName)) return { label: 'Payroll', href: focusedHref };
+  if (/teacher|staff|appraisal|cpd/.test(tableName)) return { label: 'Teacher', href: focusedHref };
   const sid = rawRow?.student_id || rawRow?.linked_student_id;
-  if (sid && Number(sid) > 0) {
+  if (sid && Number(sid) > 0 && /student/.test(tableName)) {
     return { label: 'Student', href: `/dashboard/students/${sid}` };
   }
-  return getTableAppRoute(tableName);
+  return { label: route.label, href: focusedHref };
 }
 
 /* ═════════════════════════════════════════════════════════════════════════════
@@ -340,8 +360,9 @@ export function AllDatabaseTablesExplorer({
                               target="_blank"
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
+                              style={{ color: dc.text }}
                               title={`Open in ${deepHref}`}
-                              className="inline-flex items-center gap-0.5 text-blue-600 hover:text-blue-800 hover:underline font-semibold truncate max-w-[135px]"
+                              className="inline-flex items-center gap-0.5 hover:underline font-semibold truncate max-w-[135px]"
                             >
                               <span className="truncate">{valStr}</span>
                               <ExternalLink size={9} className="shrink-0" />
@@ -362,14 +383,15 @@ export function AllDatabaseTablesExplorer({
                 )}
               </div>
 
-              {/* Clean Compact Card Footer */}
+              {/* Clean Compact Card Footer (Buttons match card domain colors) */}
               <div className="pt-1.5 mt-1.5 border-t border-slate-200/70 flex items-center justify-between gap-1 text-[10px]">
                 <a
                   href={appRoute.href}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={(e) => e.stopPropagation()}
-                  className="text-blue-600 hover:text-blue-800 hover:underline font-semibold inline-flex items-center gap-1 truncate max-w-[100px]"
+                  style={{ color: dc.text }}
+                  className="hover:underline font-semibold inline-flex items-center gap-1 truncate max-w-[100px]"
                   title={`Open live ${appRoute.label} module`}
                 >
                   <span className="truncate">{appRoute.label}</span>
@@ -382,14 +404,18 @@ export function AllDatabaseTablesExplorer({
                       type="button"
                       onClick={(e) => handleCardUltraExcel(e, entry.table)}
                       disabled={isExporting}
+                      style={{ borderColor: dc.border, color: dc.text, background: dc.bg }}
                       title="Export Ultra Colorful Excel (.xlsx)"
-                      className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold inline-flex items-center gap-1 disabled:opacity-60"
+                      className="px-2 py-0.5 rounded border font-semibold inline-flex items-center gap-1 hover:brightness-95 disabled:opacity-60"
                     >
                       <FileSpreadsheet size={10} />
                       <span>{isExporting ? '...' : 'Excel'}</span>
                     </button>
                   )}
-                  <span className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold inline-flex items-center gap-1">
+                  <span
+                    style={{ background: theme.accent, color: '#fff' }}
+                    className="px-2 py-0.5 rounded font-semibold inline-flex items-center gap-1 hover:brightness-110"
+                  >
                     <Eye size={10} />
                     <span>Open</span>
                   </span>
@@ -440,6 +466,9 @@ export function TableInspectorModal({
   const [modalSearch, setModalSearch] = useState('');
   const [sortCol, setSortCol] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [hiddenCols, setHiddenCols] = useState<Set<string>>(new Set());
+  const [forceShowCols, setForceShowCols] = useState<Set<string>>(new Set());
+  const [showColPicker, setShowColPicker] = useState(false);
   const [exportBusy, setExportBusy] = useState<'excel' | 'csv' | null>(null);
 
   const maps = useMemo(() => buildLookupMaps(payload), [payload]);
@@ -495,20 +524,46 @@ export function TableInspectorModal({
     setPage(0);
     setModalSearch('');
     setSortCol(null);
+    setHiddenCols(new Set());
+    setForceShowCols(new Set());
+    setShowColPicker(false);
   }, [tableName]);
 
   const rawCols = useMemo(() => (rows.length > 0 ? Object.keys(rows[0]) : []), [rows]);
 
-  const cols = useMemo(() => {
+  const defaultCols = useMemo(() => {
     if (showRawCols) return rawCols;
     const technicalSkip = new Set(['id', 'created_at', 'updated_at', 'entered_at', 'last_modified_at', 'tenant_id', 'raw_callback']);
     const visible = rawCols.filter((c) => {
+      if (forceShowCols.has(c)) return true;
       if (technicalSkip.has(c)) return false;
-      const hasAnyValue = rows.some((r) => r[c] !== null && r[c] !== undefined && String(r[c]).trim() !== '');
-      return hasAnyValue;
+      return rows.some((r) => r[c] !== null && r[c] !== undefined && String(r[c]).trim() !== '');
     });
     return visible.length > 0 ? visible : rawCols;
-  }, [rawCols, rows, showRawCols]);
+  }, [rawCols, rows, showRawCols, forceShowCols]);
+
+  const cols = useMemo(() => {
+    const visible = defaultCols.filter((c) => !hiddenCols.has(c));
+    return visible.length > 0 ? visible : defaultCols.slice(0, 1);
+  }, [defaultCols, hiddenCols]);
+
+  const toggleColumnVisible = (col: string) => {
+    const currentlyShown = cols.includes(col);
+    if (currentlyShown) {
+      if (cols.length <= 1) {
+        toast.error('At least 1 column must remain visible.');
+        return;
+      }
+      setHiddenCols((prev) => new Set(prev).add(col));
+    } else {
+      setHiddenCols((prev) => {
+        const next = new Set(prev);
+        next.delete(col);
+        return next;
+      });
+      setForceShowCols((prev) => new Set(prev).add(col));
+    }
+  };
 
   const resolvedRows = useMemo(() => {
     return rows.map((r) => {
@@ -580,6 +635,7 @@ export function TableInspectorModal({
         payload,
         showRawCols,
         preloadedRows: preloaded,
+        visibleCols: cols,
       });
       toast.success(`Ultra Excel downloaded (${count} rows)`);
     } catch (err: any) {
@@ -603,6 +659,7 @@ export function TableInspectorModal({
         payload,
         showRawCols,
         preloadedRows: preloaded,
+        visibleCols: cols,
       });
       toast.success(`UTF-8 CSV downloaded (${count} rows)`);
     } catch (err: any) {
@@ -623,39 +680,39 @@ export function TableInspectorModal({
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div
         style={{ borderTopWidth: '3px', borderTopColor: theme.accent }}
-        className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[78vh] flex flex-col overflow-hidden"
+        className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[80vh] flex flex-col overflow-hidden"
       >
-        {/* Compact bright top bar — zero wasted vertical padding above the table */}
-        <div className={`px-4 py-2.5 ${theme.heroGradClass} border-b border-slate-200 flex flex-wrap items-center justify-between gap-2`}>
+        {/* Single-line top bar with ALL buttons docked at top-right (zero blank space at top-right) */}
+        <div className={`px-3.5 py-2 ${theme.heroGradClass} border-b border-slate-200 flex items-center justify-between gap-2 flex-nowrap relative z-30`}>
           <div className="flex items-center gap-2 min-w-0">
-            <h3 className="text-sm font-bold text-slate-900 truncate">
-              {formatTableTitle(tableName)}{' '}
-              <span className="font-mono text-xs font-normal text-slate-500">({tableName})</span>
+            <h3 className="text-sm font-bold text-slate-900 truncate" title={`${formatTableTitle(tableName)} (${tableName})`}>
+              {formatTableTitle(tableName)}
             </h3>
             <span
               style={{ background: dc.bg, color: dc.text, borderColor: dc.border }}
-              className="px-2 py-0.5 rounded-md border text-[10px] font-semibold shrink-0"
+              className="hidden sm:inline-block px-2 py-0.5 rounded-md border text-[10px] font-semibold shrink-0"
             >
               {domain}
             </span>
-            <span className="text-[11px] text-slate-500 hidden md:inline shrink-0">
-              · {filteredAndSorted.length}/{total.toLocaleString()} rows
+            <span className="text-[11px] text-slate-500 whitespace-nowrap shrink-0">
+              · {filteredAndSorted.length}/{total.toLocaleString()}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1 shrink-0 relative">
             <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={11} />
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" size={11} />
               <input
                 value={modalSearch}
                 onChange={(e) => setModalSearch(e.target.value)}
                 placeholder="Filter rows..."
-                className="pl-7 pr-6 py-1 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 w-36 sm:w-44"
+                style={{ borderColor: dc.border }}
+                className="pl-6 pr-5 py-1 text-xs bg-white border rounded-lg focus:outline-none w-28 sm:w-32"
               />
               {modalSearch && (
                 <button
                   onClick={() => setModalSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
                 >
                   <X size={11} />
                 </button>
@@ -666,19 +723,83 @@ export function TableInspectorModal({
               href={appRoute.href}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1 shadow-sm"
+              style={{ background: theme.accent, color: '#fff' }}
+              className="px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shadow-sm hover:brightness-110 whitespace-nowrap"
             >
               <span>{appRoute.label}</span>
               <ExternalLink size={11} />
             </a>
 
+            {/* Show / Hide Columns Dropdown Button */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowColPicker((v) => !v)}
+                style={{ borderColor: dc.border, color: dc.text, background: showColPicker ? dc.bg : '#fff' }}
+                className="px-2 py-1 rounded-lg text-xs font-semibold border inline-flex items-center gap-1 hover:brightness-95 whitespace-nowrap"
+                title="Show or hide table columns"
+              >
+                <SlidersHorizontal size={11} />
+                <span>Cols ({cols.length}/{rawCols.length})</span>
+              </button>
+
+              {showColPicker && (
+                <div className="absolute right-0 top-full mt-1.5 w-60 bg-white rounded-xl border border-slate-200 shadow-2xl p-2 z-50">
+                  <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-800">Show / Hide Columns</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => { setShowRawCols(true); setHiddenCols(new Set()); }}
+                        style={{ background: theme.accent, color: '#fff' }}
+                        className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
+                      >
+                        All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setShowRawCols(false); setHiddenCols(new Set()); setForceShowCols(new Set()); }}
+                        style={{ borderColor: dc.border, color: dc.text }}
+                        className="px-1.5 py-0.5 rounded border text-[10px] font-semibold"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+                  <div className="max-h-56 overflow-y-auto space-y-0.5 pr-1">
+                    {rawCols.map((c) => {
+                      const isShown = cols.includes(c);
+                      const label = resolveFieldDisplay(c, rows[0]?.[c], maps, false).header;
+                      return (
+                        <label
+                          key={c}
+                          className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-md hover:bg-slate-50 cursor-pointer text-[11px]"
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isShown}
+                              onChange={() => toggleColumnVisible(c)}
+                              style={{ accentColor: theme.accent }}
+                              className="rounded"
+                            />
+                            <span className="truncate font-medium text-slate-700" title={c}>
+                              {showRawCols ? c : label}
+                            </span>
+                          </span>
+                          <span className="font-mono text-[9px] text-slate-400 truncate max-w-[70px]">{c}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
               onClick={() => setShowRawCols((v) => !v)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border inline-flex items-center gap-1 ${
-                showRawCols
-                  ? 'bg-indigo-100 border-indigo-300 text-indigo-800'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
+              style={{ borderColor: dc.border, color: dc.text, background: showRawCols ? dc.bg : '#fff' }}
+              className="px-2 py-1 rounded-lg text-xs font-semibold border inline-flex items-center gap-1 hover:brightness-95 whitespace-nowrap"
             >
               <Columns3 size={11} />
               <span>{showRawCols ? 'Raw' : 'Smart'}</span>
@@ -689,16 +810,18 @@ export function TableInspectorModal({
                 <button
                   onClick={handleUltraExcel}
                   disabled={exportBusy !== null}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 shadow-sm disabled:opacity-60"
+                  style={{ background: theme.accent, color: '#fff' }}
+                  className="px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shadow-sm hover:brightness-110 disabled:opacity-60 whitespace-nowrap"
                   title="Download Ultra Colorful Excel (.xlsx)"
                 >
                   <FileSpreadsheet size={12} />
-                  <span>{exportBusy === 'excel' ? 'Exporting...' : 'Ultra Excel'}</span>
+                  <span>{exportBusy === 'excel' ? '...' : 'Ultra Excel'}</span>
                 </button>
                 <button
                   onClick={handleCleanCsv}
                   disabled={exportBusy !== null}
-                  className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-60"
+                  style={{ borderColor: dc.border, color: dc.text, background: '#fff' }}
+                  className="px-2 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 hover:brightness-95 disabled:opacity-60 whitespace-nowrap"
                   title="Download UTF-8 CSV"
                 >
                   <FileText size={11} />
@@ -710,9 +833,10 @@ export function TableInspectorModal({
             <button
               onClick={onClose}
               aria-label="Close modal"
-              className="p-1 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+              style={{ borderColor: dc.border, color: dc.text, background: '#fff' }}
+              className="p-1 rounded-lg border hover:brightness-95 shrink-0"
             >
-              <X size={15} />
+              <X size={14} />
             </button>
           </div>
         </div>
@@ -767,17 +891,23 @@ export function TableInspectorModal({
                 {filteredAndSorted.map(({ raw, cells }, i) => {
                   const rowAction = getRowActionLink(tableName, raw);
                   return (
-                    <tr key={raw.id || i} className="odd:bg-white even:bg-slate-50/70 hover:bg-blue-50/50">
+                    <tr
+                      key={raw.id || i}
+                      onClick={() => window.open(rowAction.href, '_blank', 'noopener,noreferrer')}
+                      title={`Click row to inspect strictly this ${rowAction.label} record`}
+                      className="odd:bg-white even:bg-slate-50/70 hover:bg-slate-100/80 cursor-pointer"
+                    >
                       <td className="py-1.5 px-3 text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
                         {page * PAGE_SIZE + i + 1}
                       </td>
-                      <td className="py-1.5 px-3 whitespace-nowrap">
+                      <td className="py-1.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <a
                           href={rowAction.href}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-medium inline-flex items-center gap-1"
-                          title={`Open live file in ${rowAction.label}`}
+                          style={{ borderColor: dc.border, color: dc.text, background: dc.bg }}
+                          className="px-2 py-0.5 rounded-md border text-[11px] font-medium inline-flex items-center gap-1 hover:brightness-95"
+                          title={`Open strictly this record in ${rowAction.label}`}
                         >
                           <span>{rowAction.label}</span>
                           <ExternalLink size={10} />
@@ -809,22 +939,35 @@ export function TableInspectorModal({
                             </td>
                           );
                         }
-                        const directStudentHref =
+                        let cellHref =
                           tableName === 'school_students' &&
                           raw?.id &&
                           (c === 'id' || c === 'admission_number' || c === 'first_name' || c === 'last_name')
                             ? `/dashboard/students/${raw.id}`
                             : cell?.linkHref;
 
-                        if (directStudentHref && cell?.text && cell.text !== '—') {
+                        if (cellHref && !cellHref.startsWith('/dashboard/students/')) {
+                          if (cellHref === '/dashboard/subjects' && raw?.subject_id) {
+                            cellHref = `/dashboard/subjects?focusTable=school_subjects&focusId=${raw.subject_id}&focusCol=id`;
+                          } else if (cellHref === '/dashboard/teachers/performance' && raw?.teacher_id) {
+                            cellHref = `/dashboard/teachers/performance?focusTable=school_teachers&focusId=${raw.teacher_id}&focusCol=id`;
+                          } else if (cellHref === '/dashboard/schemes' && raw?.scheme_id) {
+                            cellHref = `/dashboard/schemes?focusTable=school_schemes_of_work&focusId=${raw.scheme_id}&focusCol=id`;
+                          } else {
+                            cellHref = rowAction.href;
+                          }
+                        }
+
+                        if (cellHref && cell?.text && cell.text !== '—') {
                           return (
-                            <td key={c} className="py-1.5 px-3 whitespace-nowrap max-w-[260px]">
+                            <td key={c} className="py-1.5 px-3 whitespace-nowrap max-w-[260px]" onClick={(e) => e.stopPropagation()}>
                               <a
-                                href={directStudentHref}
+                                href={cellHref}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 hover:underline font-medium text-xs max-w-full"
-                                title={`Open ${cell.text} in ${directStudentHref}`}
+                                style={{ color: dc.text }}
+                                className="inline-flex items-center gap-1 hover:underline font-medium text-xs max-w-full"
+                                title={`Open strictly ${cell.text}`}
                               >
                                 <span className="truncate">{cell.text}</span>
                                 <ExternalLink size={10} className="shrink-0" />
@@ -857,20 +1000,22 @@ export function TableInspectorModal({
 
         <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
           <span className="text-[11px] text-slate-500 font-medium">
-            Page {page + 1} of {totalPages} ({total.toLocaleString()} total records)
+            Page {page + 1} of {totalPages} ({total.toLocaleString()} total records · Click any row to open strictly that record)
           </span>
           <div className="flex items-center gap-1.5">
             <button
               disabled={page === 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 disabled:opacity-40 font-medium inline-flex items-center gap-1"
+              style={{ borderColor: dc.border, color: dc.text, background: '#fff' }}
+              className="px-2.5 py-1 rounded-lg border disabled:opacity-40 font-medium inline-flex items-center gap-1 hover:brightness-95"
             >
               <ChevronLeft size={12} /> Prev
             </button>
             <button
               disabled={page >= totalPages - 1}
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              className="px-2.5 py-1 rounded-lg bg-blue-600 text-white disabled:opacity-40 font-medium inline-flex items-center gap-1"
+              style={{ background: theme.accent, color: '#fff' }}
+              className="px-2.5 py-1 rounded-lg disabled:opacity-40 font-medium inline-flex items-center gap-1 hover:brightness-110"
             >
               Next <ChevronRight size={12} />
             </button>
@@ -959,12 +1104,12 @@ export function StudentDossierModal({
               href={`/dashboard/students/${student.id}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1"
             >
               <span>Student File</span>
               <ExternalLink size={11} />
             </a>
-            <button onClick={onClose} className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-900">
+            <button onClick={onClose} className="p-1.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50">
               <X size={15} />
             </button>
           </div>
@@ -1085,7 +1230,7 @@ export function StudentDossierModal({
               <button
                 disabled={saving}
                 onClick={handleSaveComments}
-                className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm disabled:opacity-50"
+                className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm disabled:opacity-50"
               >
                 {saving ? 'Saving...' : 'Save Official Remarks'}
               </button>
@@ -1123,7 +1268,7 @@ export function SubjectDetailModal({
               Teacher: {subjectStat.teacherName || 'Unassigned'} · Entries: {subjectStat.count} · Mean: {subjectStat.avg.toFixed(1)}% ({subjectStat.grade?.grade})
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <a
               href="/dashboard/subjects"
               target="_blank"
@@ -1133,7 +1278,7 @@ export function SubjectDetailModal({
               <span>Subjects</span>
               <ExternalLink size={11} />
             </a>
-            <button onClick={onClose} className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500">
+            <button onClick={onClose} className="p-1.5 rounded-lg bg-white border border-blue-200 text-blue-700 hover:bg-blue-50">
               <X size={15} />
             </button>
           </div>
@@ -1227,12 +1372,12 @@ export function GovernanceActionModal({
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-xl border border-slate-200 border-t-[3px] border-t-purple-600 shadow-2xl w-full max-w-xl max-h-[82vh] flex flex-col overflow-hidden">
-        <div className="px-4 py-2.5 bg-gradient-to-r from-indigo-50 via-purple-50 to-white border-b border-slate-200 flex items-center justify-between">
+        <div className="px-4 py-2.5 bg-gradient-to-r from-purple-50 via-fuchsia-50/50 to-white border-b border-slate-200 flex items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-slate-900">Principal Governance &amp; Database Actions</h3>
             <p className="text-[11px] text-slate-500">All updates persist live to Supabase with audit logs</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500">
+          <button onClick={onClose} className="p-1.5 rounded-lg bg-white border border-purple-200 text-purple-700 hover:bg-purple-50 shrink-0">
             <X size={15} />
           </button>
         </div>
@@ -1247,7 +1392,7 @@ export function GovernanceActionModal({
               key={t.k}
               onClick={() => setTab(t.k as any)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 flex items-center gap-1.5 ${
-                tab === t.k ? 'bg-white text-blue-700 border-blue-600' : 'text-slate-500 border-transparent'
+                tab === t.k ? 'bg-white text-purple-700 border-purple-600' : 'text-slate-500 border-transparent hover:text-purple-700'
               }`}
             >
               {t.icon} {t.l}
@@ -1343,7 +1488,7 @@ export function GovernanceActionModal({
               <button
                 disabled={busy}
                 onClick={() => exec({ action: 'upsertClassTarget', form_id: formId, term_id: termId, subject_id: subjectId, target_mean: targetMean, target_grade: targetGrade })}
-                className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold"
+                className="w-full py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold"
               >
                 Save Benchmark Target
               </button>
