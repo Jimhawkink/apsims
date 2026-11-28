@@ -1,342 +1,742 @@
 'use client';
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { supabase } from '@/lib/supabase';
-import { processStudentAllMarks, computeKNECMeanGrade, getSubjectGrade, vsNational, GRADE_ORDER } from '@/lib/knec-grading';
-import { FiPrinter, FiRefreshCw, FiUsers } from 'react-icons/fi';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import toast, { Toaster } from 'react-hot-toast';
+import {
+  Chart as ChartJS, CategoryScale, LinearScale, BarElement, LineElement,
+  PointElement, ArcElement, Title, Tooltip, Legend, Filler
+} from 'chart.js';
+import {
+  FiRefreshCw, FiDownload, FiPrinter, FiEye, FiEyeOff, FiShield,
+  FiSliders, FiDatabase, FiUsers, FiAward, FiTrendingUp, FiDollarSign,
+  FiSmartphone, FiPackage, FiBook, FiAlertTriangle, FiLayers, FiBarChart2, FiLock, FiCheckCircle
+} from 'react-icons/fi';
+import {
+  processStudentAllMarks, computeKNECMeanGrade, getSubjectGrade, vsNational, GRADE_ORDER
+} from '@/lib/knec-grading';
+import {
+  PrincipalReportPayload, fmtKES, fmtCompactKES
+} from '@/components/exams/principal-report/types';
+import { fetchClientPrincipalFallback } from '@/components/exams/principal-report/fetchClientFallback';
+import { exportPrincipalMasterExcel } from '@/components/exams/principal-report/ExcelWorkbookExport';
+import { AcademicAndCbcPairs } from '@/components/exams/principal-report/ChartsAndPairsA';
+import { FinanceAndOpsPairs } from '@/components/exams/principal-report/FinanceAndOpsPairs';
+import {
+  AllDatabaseTablesExplorer,
+  TableInspectorModal,
+  StudentDossierModal,
+  SubjectDetailModal,
+  GovernanceActionModal,
+} from '@/components/exams/principal-report/DatabaseExplorerAndModals';
+
+ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, ArcElement, Title, Tooltip, Legend, Filler);
+
+type LensKey = 'master' | 'academics' | 'fees' | 'finance' | 'hr' | 'ops' | 'database';
 
 export default function PrincipalReportPage() {
-    const [data, setData] = useState<any>({});
-    const [terms, setTerms] = useState<any[]>([]);
-    const [forms, setForms] = useState<any[]>([]);
-    const [selTerm, setSelTerm] = useState('');
-    const [selForm, setSelForm] = useState('');
-    const [school, setSchool] = useState<any>({});
-    const [loading, setLoading] = useState(true);
+  const [payload, setPayload] = useState<PrincipalReportPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        const [sRes, subRes, mRes, gRes, tRes, fRes, stRes, schRes] = await Promise.all([
-            supabase.from('school_students').select('*').eq('status','Active'),
-            supabase.from('school_subjects').select('*').eq('is_active',true),
-            supabase.from('school_exam_marks').select('*'),
-            supabase.from('school_grading_system').select('*').order('points',{ascending:false}),
-            supabase.from('school_terms').select('*').order('id',{ascending:false}),
-            supabase.from('school_forms').select('*').order('form_level'),
-            supabase.from('school_streams').select('*'),
-            supabase.from('school_settings').select('*').limit(1).maybeSingle(),
-        ]);
-        const cur = (tRes.data||[]).find((t:any)=>t.is_current);
-        if(cur) setSelTerm(String(cur.id));
-        setTerms(tRes.data||[]); setForms(fRes.data||[]);
-        setSchool(schRes.data||{});
-        setData({ students: sRes.data||[], subjects: subRes.data||[], marks: mRes.data||[], grading: gRes.data||[], streams: stRes.data||[] });
-        setLoading(false);
-    }, []);
+  // Filters
+  const [selTerm, setSelTerm] = useState<string>('ALL');
+  const [selForm, setSelForm] = useState<string>('');
+  const [selStream, setSelStream] = useState<string>('');
+  const [selExamType, setSelExamType] = useState<string>('ALL');
+  const [activeLens, setActiveLens] = useState<LensKey>('master');
 
-    useEffect(()=>{load();},[load]);
+  // Toggles
+  const [showKpis, setShowKpis] = useState(true);
+  const [showCharts, setShowCharts] = useState(true);
+  const [exporting, setExporting] = useState(false);
 
-    const report = useMemo(()=>{
-        if(!data.students||!selTerm) return null;
-        const { students, subjects, marks, grading, streams } = data;
-        const termMarks = marks.filter((m:any)=>String(m.term_id)===selTerm && (!selForm||String(students.find((s:any)=>s.id===m.student_id)?.form_id)===selForm));
-        const termStudents = students.filter((s:any)=>!selForm||String(s.form_id)===selForm);
+  // Modals
+  const [inspectTableName, setInspectTableName] = useState<string | null>(null);
+  const [selectedStudent, setSelectedStudent] = useState<any | null>(null);
+  const [selectedSubject, setSelectedSubject] = useState<any | null>(null);
+  const [governanceTab, setGovernanceTab] = useState<'locks' | 'targets' | 'intervention' | null>(null);
 
-        // Per-student results with CORRECT KNEC mean grade
-        const studentResults = termStudents.map((student:any)=>{
-            const sm = termMarks.filter((m:any)=>m.student_id===student.id);
-            if(!sm.length) return null;
-            const processed = processStudentAllMarks(sm, subjects, grading);
-            const mean = computeKNECMeanGrade(processed);
-            const avg = processed.reduce((a:number,r:any)=>a+r.score,0)/(processed.length||1);
-            return { student, processed, mean, avg };
-        }).filter(Boolean) as any[];
+  const loadAll = useCallback(async (isManual = false) => {
+    if (isManual) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const res = await fetch('/api/exams/principal-report', { credentials: 'include', cache: 'no-store' });
+      let data: PrincipalReportPayload;
+      if (res.ok) {
+        data = await res.json();
+      } else {
+        data = await fetchClientPrincipalFallback();
+      }
+      setPayload(data);
 
-        // School overview
-        const allScores = termMarks.map((m:any)=>Number(m.score));
-        const schoolAvg = allScores.length ? allScores.reduce((a:number,b:number)=>a+b,0)/allScores.length : 0;
-        const passCount = allScores.filter((s:number)=>s>=50).length;
-        const aCount = allScores.filter((s:number)=>s>=75).length;
-        const eCount = allScores.filter((s:number)=>s<25).length;
+      // Smart initial term: choose ALL if current term has fewer marks, else default to current term
+      setSelTerm((prev) => {
+        if (prev && (prev === 'ALL' || data.terms.some((t) => String(t.id) === prev))) return prev;
+        const cur = data.terms.find((t) => t.is_current) || data.terms[0];
+        return cur ? String(cur.id) : 'ALL';
+      });
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to load database report');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
-        // Grade distribution
-        const gradeDist: Record<string,number> = {};
-        GRADE_ORDER.forEach(g=>{gradeDist[g]=0;});
-        studentResults.forEach((r:any)=>{ if(r.mean.meanGrade) gradeDist[r.mean.meanGrade]=(gradeDist[r.mean.meanGrade]||0)+1; });
+  useEffect(() => {
+    loadAll(false);
+  }, [loadAll]);
 
-        // Subject analysis with vs national
-        const subjectStats = subjects.map((sub:any)=>{
-            const sm = termMarks.filter((m:any)=>m.subject_id===sub.id);
-            if(!sm.length) return null;
-            const scores = sm.map((m:any)=>Number(m.score));
-            const avg = scores.reduce((a:number,b:number)=>a+b,0)/scores.length;
-            const pass = scores.filter((s:number)=>s>=50).length;
-            const national = vsNational(sub.subject_name, avg);
-            return { ...sub, avg, passRate:(pass/scores.length)*100, count:scores.length, national, grade: getSubjectGrade(avg,grading) };
-        }).filter(Boolean).sort((a:any,b:any)=>b.avg-a.avg) as any[];
+  const handleAction = useCallback(async (actionPayload: any) => {
+    try {
+      const res = await fetch('/api/exams/principal-report', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(actionPayload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json?.error || `Action requires Admin/Principal session (${res.status})`);
+        return;
+      }
+      toast.success('Updated & synced to database');
+      await loadAll(true);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to execute action');
+    }
+  }, [loadAll]);
 
-        // Top 10 students by mean grade
-        const topStudents = [...studentResults].sort((a:any,b:any)=>{
-            const ai = GRADE_ORDER.indexOf(a.mean.meanGrade), bi = GRADE_ORDER.indexOf(b.mean.meanGrade);
-            return ai-bi || b.mean.totalPoints-a.mean.totalPoints;
-        }).slice(0,10);
+  // Distinct Exam Types from DB
+  const examTypeOptions = useMemo(() => {
+    if (!payload) return [];
+    const set = new Set<string>();
+    payload.examTypes.forEach((et) => et.exam_name && set.add(et.exam_name));
+    payload.examMarks.forEach((m) => m.exam_type && set.add(m.exam_type));
+    return Array.from(set);
+  }, [payload]);
 
-        // At-risk students
-        const atRisk = studentResults.filter((r:any)=>r.avg<40||GRADE_ORDER.indexOf(r.mean.meanGrade)>=8).slice(0,10);
+  // Full Computed Analytics across Academics, CBC, Fees, Payroll, Assets, Stores & Operations
+  const computed = useMemo(() => {
+    if (!payload) return null;
 
-        // Form breakdown
-        const formStats = forms.map((form:any)=>{
-            const fs = termStudents.filter((s:any)=>s.form_id===form.id);
-            const fm = termMarks.filter((m:any)=>fs.some((s:any)=>s.id===m.student_id));
-            if(!fm.length) return null;
-            const scores = fm.map((m:any)=>Number(m.score));
-            const avg = scores.reduce((a:number,b:number)=>a+b,0)/scores.length;
-            const pass = scores.filter((s:number)=>s>=50).length;
-            return { form, avg, passRate:(pass/scores.length)*100, count:fs.length, grade:getSubjectGrade(avg,grading) };
-        }).filter(Boolean) as any[];
+    const {
+      students, subjects, examMarks, gradingSystem, forms, streams, teachers, subjectTeachers,
+      feePayments, feeStructures, remedialPayments, feeWaivers, bursaries,
+      incomes, incomeRecords, expenses, payroll, assets, storeItems, storeIssuances, purchaseOrders, supplierInvoices, libraryBooks,
+    } = payload;
 
-        // Stream breakdown
-        const streamStats = streams.map((stream:any)=>{
-            const ss = termStudents.filter((s:any)=>s.stream_id===stream.id&&(!selForm||String(s.form_id)===selForm));
-            const sm2 = termMarks.filter((m:any)=>ss.some((s:any)=>s.id===m.student_id));
-            if(!sm2.length) return null;
-            const scores = sm2.map((m:any)=>Number(m.score));
-            const avg = scores.reduce((a:number,b:number)=>a+b,0)/scores.length;
-            const pass = scores.filter((s:number)=>s>=50).length;
-            return { stream, avg, passRate:(pass/scores.length)*100, count:ss.length };
-        }).filter(Boolean).sort((a:any,b:any)=>b.avg-a.avg) as any[];
+    const studentMap = new Map<number, any>(students.map((s) => [s.id, s]));
+    const formMap = new Map<number, any>(forms.map((f) => [f.id, f]));
+    const streamMap = new Map<number, any>(streams.map((st) => [st.id, st]));
+    const teacherMap = new Map<number, any>(teachers.map((t) => [t.id, t]));
 
-        return { schoolAvg, passCount, passRate:(passCount/Math.max(allScores.length,1))*100, aCount, eCount, gradeDist, subjectStats, topStudents, atRisk, formStats, streamStats, totalStudents:termStudents.length, totalEntries:allScores.length };
-    }, [data, selTerm, selForm, forms]);
+    const filteredStudents = students.filter((s) => {
+      if (selForm && String(s.form_id) !== selForm) return false;
+      if (selStream && String(s.stream_id) !== selStream) return false;
+      return true;
+    });
 
-    const termName = terms.find(t=>String(t.id)===selTerm)?.term_name||'';
-    const formName = selForm ? forms.find(f=>String(f.id)===selForm)?.form_name||'' : 'All Forms';
-    const gc = (g:string)=>({A:'#059669','A-':'#10b981','B+':'#0ea5e9',B:'#3b82f6','B-':'#6366f1','C+':'#8b5cf6',C:'#a78bfa','C-':'#f59e0b','D+':'#f97316',D:'#ef4444','D-':'#dc2626',E:'#991b1b'}[g]||'#94a3b8');
+    const allowedStudentIds = new Set(filteredStudents.map((s) => s.id));
 
-    if(loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full"/></div>;
+    const filteredMarks = examMarks.filter((m) => {
+      if (selTerm !== 'ALL' && String(m.term_id) !== selTerm) return false;
+      if (selExamType !== 'ALL' && m.exam_type !== selExamType) return false;
+      if (!allowedStudentIds.has(m.student_id)) return false;
+      return true;
+    });
 
+    // Fee map per student (all-time and filtered)
+    const feeAllByStudent = new Map<number, number>();
+    feePayments.forEach((fp) => {
+      feeAllByStudent.set(fp.student_id, (feeAllByStudent.get(fp.student_id) || 0) + Number(fp.amount || 0));
+    });
+
+    // Student ranking (weighted KNEC Best-7)
+    const studentResults = filteredStudents
+      .map((student) => {
+        const sm = filteredMarks.filter((m) => m.student_id === student.id);
+        if (!sm.length) return null;
+        const processed = processStudentAllMarks(sm, subjects, gradingSystem);
+        const mean = computeKNECMeanGrade(processed);
+        const avg = processed.reduce((a, r) => a + r.score, 0) / (processed.length || 1);
+        return {
+          student,
+          processed,
+          mean,
+          avg,
+          formName: formMap.get(student.form_id)?.form_name || '—',
+          streamName: streamMap.get(student.stream_id)?.stream_name || '—',
+          feePaid: feeAllByStudent.get(student.id) || 0,
+        };
+      })
+      .filter(Boolean)
+      .sort((a: any, b: any) => {
+        const ai = GRADE_ORDER.indexOf(a.mean.meanGrade);
+        const bi = GRADE_ORDER.indexOf(b.mean.meanGrade);
+        return ai - bi || b.mean.totalPoints - a.mean.totalPoints || b.avg - a.avg;
+      }) as any[];
+
+    const allScores = filteredMarks.map((m) => Number(m.score || 0));
+    const schoolAvg = allScores.length ? allScores.reduce((a, b) => a + b, 0) / allScores.length : 0;
+    const meanGrade = getSubjectGrade(schoolAvg, gradingSystem).grade;
+    const passCount = allScores.filter((s) => s >= 50).length;
+    const passRate = allScores.length ? (passCount / allScores.length) * 100 : 0;
+    const aCount = allScores.filter((s) => s >= 75).length;
+    const eCount = allScores.filter((s) => s < 25).length;
+
+    const gradeDist: Record<string, number> = {};
+    GRADE_ORDER.forEach((g) => { gradeDist[g] = 0; });
+    studentResults.forEach((r) => {
+      if (r.mean.meanGrade) gradeDist[r.mean.meanGrade] = (gradeDist[r.mean.meanGrade] || 0) + 1;
+    });
+
+    // Subject analysis
+    const subjectStats = subjects
+      .map((sub) => {
+        const sm = filteredMarks.filter((m) => m.subject_id === sub.id);
+        if (!sm.length) return null;
+        const scores = sm.map((m) => Number(m.score || 0));
+        const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+        const pass = scores.filter((s) => s >= 50).length;
+        const link = subjectTeachers.find((st) => st.subject_id === sub.id && (!selForm || !st.form_id || String(st.form_id) === selForm));
+        const teacherObj = link ? teacherMap.get(link.teacher_id) : null;
+        return {
+          ...sub,
+          avg,
+          passRate: (pass / scores.length) * 100,
+          count: scores.length,
+          national: vsNational(sub.subject_name, avg),
+          grade: getSubjectGrade(avg, gradingSystem),
+          teacherName: teacherObj ? `${teacherObj.first_name} ${teacherObj.last_name}` : (sm[0]?.entered_by_name || ''),
+        };
+      })
+      .filter(Boolean)
+      .sort((a: any, b: any) => b.avg - a.avg) as any[];
+
+    const atRisk = studentResults.filter((r) => r.avg < 45 || GRADE_ORDER.indexOf(r.mean.meanGrade) >= 8);
+
+    // Form stats
+    const formStats = forms
+      .map((form) => {
+        const fs = filteredStudents.filter((s) => s.form_id === form.id);
+        const fm = filteredMarks.filter((m) => fs.some((s) => s.id === m.student_id));
+        if (!fm.length) return null;
+        const scores = fm.map((m) => Number(m.score || 0));
+        const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+        const pass = scores.filter((s) => s >= 50).length;
+        return { form, avg, passRate: (pass / scores.length) * 100, count: fs.length, grade: getSubjectGrade(avg, gradingSystem) };
+      })
+      .filter(Boolean) as any[];
+
+    // Stream stats
+    const streamStats = streams
+      .map((stream) => {
+        const ss = filteredStudents.filter((s) => s.stream_id === stream.id);
+        const sm2 = filteredMarks.filter((m) => ss.some((s) => s.id === m.student_id));
+        if (!sm2.length) return null;
+        const scores = sm2.map((m) => Number(m.score || 0));
+        const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+        const pass = scores.filter((s) => s >= 50).length;
+        return { stream, avg, passRate: (pass / scores.length) * 100, count: ss.length };
+      })
+      .filter(Boolean)
+      .sort((a: any, b: any) => b.avg - a.avg) as any[];
+
+    // Gender split
+    const calcGender = (isFem: boolean) => {
+      const gs = filteredStudents.filter((s) => (isFem ? /f/i.test(String(s.gender || '')) : !/f/i.test(String(s.gender || ''))));
+      const gm = filteredMarks.filter((m) => gs.some((s) => s.id === m.student_id));
+      const sc = gm.map((m) => Number(m.score || 0));
+      const avg = sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0;
+      const passRate = sc.length ? (sc.filter((v) => v >= 50).length / sc.length) * 100 : 0;
+      return { students: gs.length, avg, passRate };
+    };
+    const genderStats = { M: calcGender(false), F: calcGender(true) };
+
+    // Finance Calculations
+    const filteredFeePayments = feePayments.filter((p) => {
+      if (selTerm !== 'ALL' && p.term_id && String(p.term_id) !== selTerm) return false;
+      if ((selForm || selStream) && !allowedStudentIds.has(p.student_id)) return false;
+      return true;
+    });
+
+    const totalFees = filteredFeePayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const allTimeFees = feePayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const totalRemedial = remedialPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const otherIncome =
+      incomes.reduce((s, i) => s + Number(i.amount || 0), 0) +
+      incomeRecords.reduce((s, i) => s + Number(i.amount || 0), 0);
+    const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const waiversTotal = feeWaivers.reduce((s, w) => s + Number(w.amount || 0), 0);
+    const bursariesTotal = bursaries.reduce((s, b) => s + Number(b.disbursed_amount || b.approved_amount || b.amount || 0), 0);
+
+    // Expected fee benchmark across configured structures
+    const feePerFormTerm = new Map<string, number>();
+    feeStructures.forEach((fs) => {
+      const k = `${fs.form_id}-${fs.term_id}`;
+      feePerFormTerm.set(k, (feePerFormTerm.get(k) || 0) + Number(fs.amount || 0));
+    });
+    let expectedTermTarget = 0;
+    filteredStudents.forEach((stu) => {
+      feePerFormTerm.forEach((amt, key) => {
+        const [fId, tId] = key.split('-');
+        if (String(stu.form_id) === fId && (selTerm === 'ALL' || tId === selTerm)) {
+          expectedTermTarget += amt;
+        }
+      });
+    });
+
+    // Payroll Totals
+    const payrollTotals = {
+      gross: payroll.reduce((s, p) => s + Number(p.gross_pay || 0), 0),
+      deductions: payroll.reduce((s, p) => s + Number(p.total_deductions || 0), 0),
+      net: payroll.reduce((s, p) => s + Number(p.net_pay || 0), 0),
+    };
+
+    // Assets & Library Totals
+    const assetTotals = {
+      purchaseValue: assets.reduce((s, a) => s + Number(a.purchase_price || 0) * Number(a.quantity || 1), 0),
+      currentValue: assets.reduce((s, a) => s + Number(a.current_value || a.purchase_price || 0) * Number(a.quantity || 1), 0),
+      libraryCopies: libraryBooks.reduce((s, b) => s + Number(b.total_copies || 0), 0),
+    };
+
+    // Stores & Procurement Totals
+    const storeTotals = {
+      stockValue: storeItems.reduce((s, si) => s + Number(si.quantity || 0) * Number(si.unit_price || 0), 0),
+      issuedValue: storeIssuances.reduce((s, iss) => s + Number(iss.total_value || 0), 0),
+      lpoTotal: purchaseOrders.reduce((s, po) => s + Number(po.grand_total || po.total_amount || 0), 0),
+      supplierDebt: supplierInvoices.reduce((s, inv) => s + Number(inv.balance || 0), 0),
+    };
+
+    const totalInflowsAllTime = allTimeFees + totalRemedial + otherIncome;
+    const netOperating = totalFees + totalRemedial + otherIncome - totalExpenses - payrollTotals.gross;
+    const netAllTimePosition = totalInflowsAllTime - totalExpenses - payrollTotals.gross - storeTotals.supplierDebt;
+
+    // CBC Quick Stat
+    const cbcPassCount = payload.cbcAssessments.filter((a) => ['EE', 'ME'].includes(String(a.rubric_level || '').toUpperCase())).length;
+    const cbcMasteryPct = payload.cbcAssessments.length ? (cbcPassCount / payload.cbcAssessments.length) * 100 : 0;
+
+    return {
+      studentMap,
+      filteredStudents,
+      filteredMarks,
+      studentResults,
+      schoolAvg,
+      meanGrade,
+      passRate,
+      passCount,
+      aCount,
+      eCount,
+      gradeDist,
+      subjectStats,
+      atRisk,
+      formStats,
+      streamStats,
+      genderStats,
+      totalStudents: filteredStudents.length,
+      totalEntries: filteredMarks.length,
+      filteredFeePayments,
+      fin: {
+        totalFees,
+        allTimeFees,
+        totalRemedial,
+        otherIncome,
+        totalExpenses,
+        waiversTotal,
+        bursariesTotal,
+        expectedTermTarget,
+        netOperating,
+        totalInflowsAllTime,
+        netAllTimePosition,
+      },
+      payrollTotals,
+      assetTotals,
+      storeTotals,
+      cbcMasteryPct,
+    };
+  }, [payload, selTerm, selForm, selStream, selExamType]);
+
+  const termLabel = selTerm === 'ALL'
+    ? 'All Terms Combined'
+    : (payload?.terms.find((t) => String(t.id) === selTerm)?.term_name || `Term ${selTerm}`);
+  const formLabel = selForm
+    ? (payload?.forms.find((f) => String(f.id) === selForm)?.form_name || 'Selected Form')
+    : 'All Forms & Grades';
+  const examLabel = selExamType === 'ALL' ? 'All Weighted Series' : selExamType;
+
+  const handleExportExcel = async () => {
+    if (!payload || !computed) return;
+    setExporting(true);
+    try {
+      await exportPrincipalMasterExcel({ payload, computed, termLabel, formLabel, examLabel });
+      toast.success('Master Executive Excel Workbook downloaded!');
+    } catch (err: any) {
+      toast.error(err?.message || 'Excel export failed');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  if (loading || !payload || !computed) {
     return (
-        <div style={{minHeight:'100vh',background:'#f8fafc',padding:'24px'}}>
-            {/* Controls */}
-            <div style={{display:'flex',gap:12,alignItems:'center',marginBottom:20,flexWrap:'wrap'}}>
-                <div style={{fontWeight:900,fontSize:20,color:'#1e293b',flex:1}}>📋 Principal&apos;s Academic Report</div>
-                <select value={selTerm} onChange={e=>setSelTerm(e.target.value)} style={{padding:'8px 14px',borderRadius:8,border:'1px solid #e2e8f0',fontSize:13,fontWeight:700}}>
-                    {terms.map((t:any)=><option key={t.id} value={t.id}>{t.term_name}</option>)}
-                </select>
-                <select value={selForm} onChange={e=>setSelForm(e.target.value)} style={{padding:'8px 14px',borderRadius:8,border:'1px solid #e2e8f0',fontSize:13,fontWeight:700}}>
-                    <option value="">All Forms</option>
-                    {forms.map((f:any)=><option key={f.id} value={f.id}>{f.form_name}</option>)}
-                </select>
-                <button onClick={()=>window.print()} style={{display:'flex',alignItems:'center',gap:6,padding:'8px 18px',background:'#2563eb',color:'#fff',border:'none',borderRadius:8,fontWeight:700,cursor:'pointer',fontSize:13}}>
-                    <FiPrinter size={15}/> Print Report
-                </button>
-            </div>
-
-            {/* PRINTABLE REPORT AREA */}
-            <div id="principal-report" style={{background:'#fff',borderRadius:16,boxShadow:'0 4px 24px rgba(0,0,0,0.10)',overflow:'hidden'}}>
-                {/* Official Header */}
-                <div style={{background:'linear-gradient(135deg,#1e3a5f,#2563eb)',padding:'32px 40px',color:'#fff',textAlign:'center'}}>
-                    <div style={{fontSize:11,letterSpacing:3,opacity:0.8,marginBottom:4}}>REPUBLIC OF KENYA — MINISTRY OF EDUCATION</div>
-                    <div style={{fontSize:26,fontWeight:900,marginBottom:4}}>{school.school_name||'SCHOOL NAME'}</div>
-                    <div style={{fontSize:13,opacity:0.85}}>{school.school_address||'P.O. Box — County, Kenya'} · Tel: {school.phone||'—'}</div>
-                    <div style={{marginTop:16,fontSize:18,fontWeight:700,background:'rgba(255,255,255,0.15)',borderRadius:8,padding:'8px 24px',display:'inline-block'}}>
-                        END-OF-TERM ACADEMIC PERFORMANCE REPORT
-                    </div>
-                    <div style={{marginTop:8,fontSize:14,opacity:0.9}}>{termName} · {formName}</div>
-                </div>
-
-                {report && (<>
-                {/* Executive Summary */}
-                <div style={{padding:'24px 40px',borderBottom:'2px solid #f1f5f9'}}>
-                    <div style={{fontSize:13,fontWeight:800,color:'#64748b',letterSpacing:1,marginBottom:16}}>I. EXECUTIVE SUMMARY</div>
-                    <div style={{display:'grid',gridTemplateColumns:'repeat(5,1fr)',gap:16}}>
-                        {[
-                            { label:'Total Candidates', value:report.totalStudents, color:'#2563eb' },
-                            { label:'School Average', value:`${report.schoolAvg.toFixed(1)}%`, color:'#7c3aed' },
-                            { label:'Pass Rate (≥50%)', value:`${report.passRate.toFixed(1)}%`, color:'#059669' },
-                            { label:'A Grade Entries', value:report.aCount, color:'#065f46' },
-                            { label:'E Grade Entries', value:report.eCount, color:'#dc2626' },
-                        ].map((s,i)=>(
-                            <div key={i} style={{textAlign:'center',background:'#f8fafc',borderRadius:10,padding:'16px 8px',border:'1px solid #e2e8f0'}}>
-                                <div style={{fontSize:22,fontWeight:900,color:s.color}}>{s.value}</div>
-                                <div style={{fontSize:11,color:'#64748b',marginTop:4}}>{s.label}</div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-
-                {/* Grade Distribution */}
-                <div style={{padding:'24px 40px',borderBottom:'2px solid #f1f5f9'}}>
-                    <div style={{fontSize:13,fontWeight:800,color:'#64748b',letterSpacing:1,marginBottom:16}}>II. GRADE DISTRIBUTION (KNEC MEAN GRADES)</div>
-                    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-                        {GRADE_ORDER.map(g=>{
-                            const cnt = report.gradeDist[g]||0;
-                            const pct = report.totalStudents>0 ? (cnt/report.totalStudents*100).toFixed(1) : '0.0';
-                            return (
-                                <div key={g} style={{textAlign:'center',minWidth:60}}>
-                                    <div style={{height:60,background:'#f1f5f9',borderRadius:'8px 8px 0 0',display:'flex',alignItems:'flex-end',justifyContent:'center',overflow:'hidden'}}>
-                                        <div style={{width:'100%',background:gc(g),height:`${Math.max(4,(cnt/(report.totalStudents||1))*100)}%`,transition:'height 0.3s'}}/>
-                                    </div>
-                                    <div style={{background:gc(g),color:'#fff',fontWeight:900,fontSize:13,padding:'3px 0',borderRadius:'0 0 8px 8px'}}>{g}</div>
-                                    <div style={{fontSize:12,fontWeight:700,color:'#1e293b',marginTop:4}}>{cnt}</div>
-                                    <div style={{fontSize:10,color:'#94a3b8'}}>{pct}%</div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-
-                {/* Subject Performance Table */}
-                <div style={{padding:'24px 40px',borderBottom:'2px solid #f1f5f9'}}>
-                    <div style={{fontSize:13,fontWeight:800,color:'#64748b',letterSpacing:1,marginBottom:16}}>III. SUBJECT PERFORMANCE ANALYSIS</div>
-                    <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
-                        <thead>
-                            <tr style={{background:'#1e3a5f',color:'#fff'}}>
-                                {['#','Subject','Entries','School Avg','Grade','Pass Rate','National Avg','Gap','Status'].map(h=>(
-                                    <th key={h} style={{padding:'10px 12px',textAlign:'left',fontSize:11,letterSpacing:0.5}}>{h}</th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {report.subjectStats.map((sub:any,i:number)=>(
-                                <tr key={sub.id} style={{background:i%2===0?'#fff':'#f8fafc',borderBottom:'1px solid #e2e8f0'}}>
-                                    <td style={{padding:'8px 12px',color:'#94a3b8',fontSize:11}}>{i+1}</td>
-                                    <td style={{padding:'8px 12px',fontWeight:700,color:'#1e293b'}}>{sub.subject_name}</td>
-                                    <td style={{padding:'8px 12px',color:'#64748b'}}>{sub.count}</td>
-                                    <td style={{padding:'8px 12px',fontWeight:700}}>{sub.avg.toFixed(1)}%</td>
-                                    <td style={{padding:'8px 12px'}}>
-                                        <span style={{background:gc(sub.grade.grade),color:'#fff',fontWeight:900,fontSize:11,padding:'2px 8px',borderRadius:5}}>{sub.grade.grade}</span>
-                                    </td>
-                                    <td style={{padding:'8px 12px',color:sub.passRate>=50?'#059669':'#dc2626',fontWeight:700}}>{sub.passRate.toFixed(1)}%</td>
-                                    <td style={{padding:'8px 12px',color:'#64748b'}}>{sub.national.national}%</td>
-                                    <td style={{padding:'8px 12px'}}>
-                                        <span style={{color:sub.national.above?'#059669':'#dc2626',fontWeight:700}}>
-                                            {sub.national.above?'+':''}{sub.national.gap}%
-                                        </span>
-                                    </td>
-                                    <td style={{padding:'8px 12px'}}>
-                                        <span style={{fontSize:11,fontWeight:700,color:sub.national.above?'#059669':'#dc2626'}}>
-                                            {sub.national.above?'▲ Above':'▼ Below'} National
-                                        </span>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-
-                {/* Form Breakdown */}
-                {report.formStats.length>1 && (
-                <div style={{padding:'24px 40px',borderBottom:'2px solid #f1f5f9'}}>
-                    <div style={{fontSize:13,fontWeight:800,color:'#64748b',letterSpacing:1,marginBottom:16}}>IV. FORM-BY-FORM PERFORMANCE</div>
-                    <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:12}}>
-                        {report.formStats.map((fs:any)=>(
-                            <div key={fs.form.id} style={{background:'#f8fafc',borderRadius:10,padding:16,border:'1px solid #e2e8f0',textAlign:'center'}}>
-                                <div style={{fontSize:14,fontWeight:900,color:'#1e293b'}}>{fs.form.form_name}</div>
-                                <div style={{fontSize:22,fontWeight:900,color:'#2563eb',marginTop:6}}>{fs.avg.toFixed(1)}%</div>
-                                <div style={{marginTop:4}}>
-                                    <span style={{background:gc(fs.grade.grade),color:'#fff',fontWeight:900,fontSize:12,padding:'2px 10px',borderRadius:6}}>{fs.grade.grade}</span>
-                                </div>
-                                <div style={{fontSize:12,color:'#64748b',marginTop:6}}>Pass: {fs.passRate.toFixed(1)}% · {fs.count} students</div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-                )}
-
-                {/* Stream Comparison */}
-                {report.streamStats.length>1 && (
-                <div style={{padding:'24px 40px',borderBottom:'2px solid #f1f5f9'}}>
-                    <div style={{fontSize:13,fontWeight:800,color:'#64748b',letterSpacing:1,marginBottom:16}}>V. STREAM COMPARISON</div>
-                    <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
-                        {report.streamStats.map((ss:any,i:number)=>(
-                            <div key={ss.stream.id} style={{background:i===0?'#eff6ff':'#f8fafc',border:i===0?'2px solid #3b82f6':'1px solid #e2e8f0',borderRadius:10,padding:'12px 20px',minWidth:140,textAlign:'center'}}>
-                                {i===0&&<div style={{fontSize:10,color:'#2563eb',fontWeight:800,letterSpacing:1,marginBottom:4}}>🏆 TOP STREAM</div>}
-                                <div style={{fontWeight:800,color:'#1e293b'}}>{ss.stream.stream_name}</div>
-                                <div style={{fontSize:18,fontWeight:900,color:i===0?'#2563eb':'#475569'}}>{ss.avg.toFixed(1)}%</div>
-                                <div style={{fontSize:11,color:'#64748b'}}>Pass {ss.passRate.toFixed(0)}% · {ss.count} students</div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-                )}
-
-                {/* Top 10 Students */}
-                <div style={{padding:'24px 40px',borderBottom:'2px solid #f1f5f9'}}>
-                    <div style={{fontSize:13,fontWeight:800,color:'#64748b',letterSpacing:1,marginBottom:16}}>VI. TOP 10 STUDENTS (BY KNEC MEAN GRADE)</div>
-                    <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
-                        <thead>
-                            <tr style={{background:'#f8fafc',borderBottom:'2px solid #e2e8f0'}}>
-                                {['Rank','Student Name','Adm No','Mean Grade','Points','Average Score'].map(h=>(
-                                    <th key={h} style={{padding:'8px 12px',textAlign:'left',fontSize:11,color:'#64748b',letterSpacing:0.5}}>{h}</th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {report.topStudents.map((r:any,i:number)=>(
-                                <tr key={r.student.id} style={{borderBottom:'1px solid #f1f5f9',background:i===0?'#fefce8':'#fff'}}>
-                                    <td style={{padding:'8px 12px',fontWeight:900,color:i===0?'#d97706':'#64748b'}}>
-                                        {i===0?'🥇':i===1?'🥈':i===2?'🥉':`${i+1}.`}
-                                    </td>
-                                    <td style={{padding:'8px 12px',fontWeight:700,color:'#1e293b'}}>{r.student.first_name} {r.student.last_name}</td>
-                                    <td style={{padding:'8px 12px',color:'#64748b',fontSize:12}}>{r.student.admission_number||r.student.admission_no}</td>
-                                    <td style={{padding:'8px 12px'}}>
-                                        <span style={{background:gc(r.mean.meanGrade),color:'#fff',fontWeight:900,fontSize:12,padding:'3px 10px',borderRadius:6}}>{r.mean.meanGrade}</span>
-                                    </td>
-                                    <td style={{padding:'8px 12px',fontWeight:700,color:'#7c3aed'}}>{r.mean.totalPoints}</td>
-                                    <td style={{padding:'8px 12px',color:'#475569'}}>{r.avg.toFixed(1)}%</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-
-                {/* At-Risk Students */}
-                {report.atRisk.length>0 && (
-                <div style={{padding:'24px 40px',borderBottom:'2px solid #f1f5f9'}}>
-                    <div style={{fontSize:13,fontWeight:800,color:'#64748b',letterSpacing:1,marginBottom:16}}>VII. AT-RISK STUDENTS — URGENT INTERVENTION REQUIRED</div>
-                    <div style={{background:'#fef2f2',border:'1px solid #fca5a5',borderRadius:8,padding:'8px 12px',marginBottom:12,fontSize:12,color:'#991b1b',fontWeight:700}}>
-                        ⚠️ The following {report.atRisk.length} students require immediate HOD and Counsellor attention
-                    </div>
-                    <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
-                        <thead>
-                            <tr style={{background:'#fef2f2',borderBottom:'1px solid #fca5a5'}}>
-                                {['Student','Adm No','Mean Grade','Average','Action Required'].map(h=>(
-                                    <th key={h} style={{padding:'8px 12px',textAlign:'left',fontSize:11,color:'#991b1b'}}>{h}</th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {report.atRisk.map((r:any)=>(
-                                <tr key={r.student.id} style={{borderBottom:'1px solid #fee2e2'}}>
-                                    <td style={{padding:'8px 12px',fontWeight:700}}>{r.student.first_name} {r.student.last_name}</td>
-                                    <td style={{padding:'8px 12px',color:'#64748b',fontSize:12}}>{r.student.admission_number||r.student.admission_no}</td>
-                                    <td style={{padding:'8px 12px'}}>
-                                        <span style={{background:gc(r.mean.meanGrade),color:'#fff',fontWeight:900,fontSize:12,padding:'2px 8px',borderRadius:5}}>{r.mean.meanGrade}</span>
-                                    </td>
-                                    <td style={{padding:'8px 12px',color:'#dc2626',fontWeight:700}}>{r.avg.toFixed(1)}%</td>
-                                    <td style={{padding:'8px 12px',fontSize:12,color:'#dc2626'}}>Schedule parent meeting · Extra tuition</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-                )}
-
-                {/* Signature Block */}
-                <div style={{padding:'32px 40px',display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:40}}>
-                    {['Class Teacher','Head of Academics','Principal'].map(role=>(
-                        <div key={role} style={{textAlign:'center'}}>
-                            <div style={{borderTop:'2px solid #1e3a5f',paddingTop:8,marginTop:48}}>
-                                <div style={{fontWeight:800,fontSize:12,color:'#1e3a5f'}}>{role}</div>
-                                <div style={{fontSize:11,color:'#64748b'}}>Name: _______________________</div>
-                                <div style={{fontSize:11,color:'#64748b'}}>Date: ________________________</div>
-                                <div style={{fontSize:11,color:'#64748b'}}>Stamp: _______________________</div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-                </>)}
-            </div>
-        </div>
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-8 gap-3">
+        <div className="animate-spin w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full" />
+        <div className="text-sm font-black text-slate-800">Compiling Executive Principal Dossier...</div>
+        <div className="text-xs text-slate-500">Connecting Academics, CBC, Fees, M-Pesa, Payroll, Assets, Stores & Financial Statements</div>
+      </div>
     );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50/20 p-3 sm:p-5 space-y-4">
+      <Toaster position="top-right" />
+      <style>{`
+        @media print {
+          .no-print { display: none !important; }
+          body { background: #ffffff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+      `}</style>
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          1. BRIGHT EXECUTIVE HEADER & INSTITUTIONAL COMMAND BAR
+      ════════════════════════════════════════════════════════════════════════ */}
+      <div className="bg-gradient-to-r from-white via-indigo-50/70 to-sky-50/80 border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-700 text-white flex items-center justify-center shadow-md shrink-0 text-xl font-black">
+              🏛️
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-black uppercase tracking-wider">
+                  Ministry of Education · APSIMS Executive Suite
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-black">
+                  ● {payload.meta.populatedTablesCount} Live Tables · {payload.meta.totalRecordsCount.toLocaleString()} Records
+                </span>
+                <span className="text-[10px] text-slate-500 font-semibold">
+                  Principal: <strong>{payload.school?.principal_name || payload.financeSchool?.principal_name || 'Office of the Principal'}</strong>
+                </span>
+              </div>
+              <h1 className="text-lg sm:text-xl font-black text-slate-900 mt-1">
+                {payload.school?.school_name || 'PRINCIPAL\'S COMPLETE INSTITUTIONAL & ACADEMIC REPORT'}
+              </h1>
+              <p className="text-xs text-slate-500 font-medium">
+                {payload.school?.motto ? `"${payload.school.motto}" · ` : ''}
+                {payload.school?.county || 'Bomet'} County ({payload.school?.sub_county || 'Central'}) · Reg: {payload.school?.registration_number || '—'} · TSC: {payload.school?.tsc_code || '—'} · KNEC: {payload.school?.knec_code || '—'}
+              </p>
+            </div>
+          </div>
+
+          {/* Primary Action Buttons */}
+          <div className="flex flex-wrap items-center gap-2 no-print">
+            <button
+              onClick={() => loadAll(true)}
+              disabled={refreshing}
+              className="px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl shadow-2xs flex items-center gap-1.5"
+            >
+              <FiRefreshCw size={13} className={refreshing ? 'animate-spin text-indigo-600' : 'text-indigo-600'} />
+              <span>Sync DB</span>
+            </button>
+
+            <button
+              onClick={() => setGovernanceTab('locks')}
+              className="px-3 py-2 text-xs font-bold bg-white hover:bg-purple-50 text-purple-800 border border-purple-200 rounded-xl shadow-2xs flex items-center gap-1.5"
+            >
+              <FiLock size={13} />
+              <span>Locks &amp; Targets</span>
+            </button>
+
+            <button
+              onClick={handleExportExcel}
+              disabled={exporting}
+              className="px-3.5 py-2 text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <FiDownload size={13} />
+              <span>{exporting ? 'Building Workbook...' : 'Export Excel (7 Sheets)'}</span>
+            </button>
+
+            <button
+              onClick={() => window.print()}
+              className="px-3.5 py-2 text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-700 hover:from-blue-700 hover:to-indigo-800 text-white rounded-xl shadow-sm flex items-center gap-1.5"
+            >
+              <FiPrinter size={13} />
+              <span>Print Official Dossier</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Interactive Filter Controls + Toggle Switches */}
+        <div className="pt-3 border-t border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 no-print">
+          <div>
+            <label className="text-[10px] font-black uppercase text-slate-500 block mb-1">Academic Term</label>
+            <select
+              value={selTerm}
+              onChange={(e) => setSelTerm(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs font-bold bg-white border border-slate-200 rounded-xl text-slate-800"
+            >
+              <option value="ALL">All Terms Combined (2026)</option>
+              {payload.terms.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.term_name} {t.year} {t.is_current ? '(Current)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[10px] font-black uppercase text-slate-500 block mb-1">Form / Grade Level</label>
+            <select
+              value={selForm}
+              onChange={(e) => setSelForm(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs font-bold bg-white border border-slate-200 rounded-xl text-slate-800"
+            >
+              <option value="">All Forms &amp; Grades ({payload.students.length})</option>
+              {payload.forms.map((f) => {
+                const cnt = payload.students.filter((s) => s.form_id === f.id).length;
+                return (
+                  <option key={f.id} value={f.id}>
+                    {f.form_name} ({cnt}) · {f.education_system}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[10px] font-black uppercase text-slate-500 block mb-1">Stream Filter</label>
+            <select
+              value={selStream}
+              onChange={(e) => setSelStream(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs font-bold bg-white border border-slate-200 rounded-xl text-slate-800"
+            >
+              <option value="">All Streams</option>
+              {payload.streams.map((st) => (
+                <option key={st.id} value={st.id}>{st.stream_name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[10px] font-black uppercase text-slate-500 block mb-1">Exam Series</label>
+            <select
+              value={selExamType}
+              onChange={(e) => setSelExamType(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs font-bold bg-white border border-slate-200 rounded-xl text-slate-800"
+            >
+              <option value="ALL">All Weighted Series</option>
+              {examTypeOptions.map((ex) => (
+                <option key={ex} value={ex}>{ex}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-end">
+            <button
+              onClick={() => setShowKpis((v) => !v)}
+              className={`w-full py-1.5 px-3 text-xs font-bold rounded-xl border flex items-center justify-center gap-1.5 ${
+                showKpis ? 'bg-indigo-100 text-indigo-900 border-indigo-200' : 'bg-white text-slate-600 border-slate-200'
+              }`}
+            >
+              {showKpis ? <FiEye size={12} /> : <FiEyeOff size={12} />}
+              <span>KPI HUD: {showKpis ? 'ON' : 'OFF'}</span>
+            </button>
+          </div>
+
+          <div className="flex items-end">
+            <button
+              onClick={() => setShowCharts((v) => !v)}
+              className={`w-full py-1.5 px-3 text-xs font-bold rounded-xl border flex items-center justify-center gap-1.5 ${
+                showCharts ? 'bg-sky-100 text-sky-900 border-sky-200' : 'bg-white text-slate-600 border-slate-200'
+              }`}
+            >
+              <FiBarChart2 size={12} />
+              <span>Charts: {showCharts ? 'ON' : 'OFF'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Lens Switcher Pills */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1 no-print">
+          {[
+            { k: 'master', l: 'Full Master Dossier (All Sections)', badge: `${payload.meta.populatedTablesCount} DB` },
+            { k: 'academics', l: 'Exams, Merit, CBC & JSS', badge: `${computed.totalEntries + payload.cbcAssessments.length}` },
+            { k: 'fees', l: 'Fees & M-Pesa Telemetry', badge: `${payload.feePayments.length} + ${payload.mpesaSummary.totalCount}` },
+            { k: 'finance', l: 'Income, Expenses, Banks & P&L', badge: fmtCompactKES(computed.fin.netAllTimePosition) },
+            { k: 'hr', l: 'Payroll, Staff, Assets & Stores', badge: `${payload.teachers.length + payload.assets.length + payload.storeItems.length}` },
+            { k: 'ops', l: 'Schemes, Welfare & Audit', badge: `${payload.topics.length + payload.auditLog.length}` },
+            { k: 'database', l: 'All Database Tables Explorer', badge: `${payload.tableRegistry.length}` },
+          ].map((pill) => (
+            <button
+              key={pill.k}
+              onClick={() => setActiveLens(pill.k as LensKey)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${
+                activeLens === pill.k
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50/50'
+              }`}
+            >
+              <span>{pill.l}</span>
+              <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-black ${
+                activeLens === pill.k ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+              }`}>
+                {pill.badge}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          2. 12-CARD PASTEL EXECUTIVE KPI HUD RIBBON
+      ════════════════════════════════════════════════════════════════════════ */}
+      {showKpis && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {[
+            {
+              title: 'Student Roll', value: computed.totalStudents,
+              sub: `${computed.genderStats.M.students}M · ${computed.genderStats.F.students}F · ${payload.admissions.length} App`,
+              bg: 'from-indigo-50/90 via-blue-50/40 to-white border-indigo-200/80 text-indigo-900', icon: <FiUsers className="text-indigo-600" />,
+            },
+            {
+              title: '8-4-4 Mean', value: `${computed.schoolAvg.toFixed(1)}% (${computed.meanGrade})`,
+              sub: `${computed.totalEntries} marks · Pass ${computed.passRate.toFixed(0)}%`,
+              bg: 'from-sky-50/90 via-blue-50/40 to-white border-sky-200/80 text-sky-900', icon: <FiAward className="text-sky-600" />,
+            },
+            {
+              title: 'CBC Mastery', value: `${computed.cbcMasteryPct.toFixed(0)}% EE/ME`,
+              sub: `${payload.cbcAssessments.length} scores · ${payload.cbcStudentSubjects.length} reg`,
+              bg: 'from-cyan-50/90 via-teal-50/40 to-white border-cyan-200/80 text-cyan-900', icon: <FiLayers className="text-cyan-600" />,
+            },
+            {
+              title: 'Fee Collections', value: fmtCompactKES(computed.fin.allTimeFees),
+              sub: `Scope: ${fmtCompactKES(computed.fin.totalFees)} · Rem ${fmtCompactKES(computed.fin.totalRemedial)}`,
+              bg: 'from-emerald-50/90 via-green-50/40 to-white border-emerald-200/80 text-emerald-900', icon: <FiDollarSign className="text-emerald-600" />,
+            },
+            {
+              title: 'M-Pesa Gateway', value: `${payload.mpesaSummary.totalCount.toLocaleString()} txns`,
+              sub: `${fmtCompactKES(payload.mpesaSummary.totalAmount)} (${payload.mpesaSummary.completedCount} ok)`,
+              bg: 'from-green-50/90 via-emerald-50/40 to-white border-green-200/80 text-green-900', icon: <FiSmartphone className="text-green-600" />,
+            },
+            {
+              title: 'Income & Surplus', value: fmtCompactKES(computed.fin.netAllTimePosition),
+              sub: `Inc ${fmtCompactKES(computed.fin.otherIncome)} · Exp ${fmtCompactKES(computed.fin.totalExpenses)}`,
+              bg: 'from-blue-50/90 via-indigo-50/40 to-white border-blue-200/80 text-blue-900', icon: <FiTrendingUp className="text-blue-600" />,
+            },
+            {
+              title: 'Staff Payroll', value: fmtCompactKES(computed.payrollTotals.gross),
+              sub: `Net ${fmtCompactKES(computed.payrollTotals.net)} · ${payload.teachers.length}+${payload.supportTeachers.length} staff`,
+              bg: 'from-violet-50/90 via-purple-50/40 to-white border-violet-200/80 text-violet-900', icon: <FiCheckCircle className="text-violet-600" />,
+            },
+            {
+              title: 'Assets & Library', value: fmtCompactKES(computed.assetTotals.currentValue),
+              sub: `${payload.assets.length} asset rows · ${computed.assetTotals.libraryCopies} books`,
+              bg: 'from-amber-50/90 via-yellow-50/40 to-white border-amber-200/80 text-amber-900', icon: <FiPackage className="text-amber-600" />,
+            },
+            {
+              title: 'Store & LPO Debt', value: fmtCompactKES(computed.storeTotals.stockValue),
+              sub: `LPO ${fmtCompactKES(computed.storeTotals.lpoTotal)} · Unpaid ${fmtCompactKES(computed.storeTotals.supplierDebt)}`,
+              bg: 'from-orange-50/90 via-amber-50/40 to-white border-orange-200/80 text-orange-900', icon: <FiBook className="text-orange-600" />,
+            },
+            {
+              title: 'Budget & Banks', value: `${payload.bankAccounts.length} Bank A/Cs`,
+              sub: `${payload.budgetHeads.length} vote heads · eTIMS ${payload.etimsConfig?.vscu_status || 'Active'}`,
+              bg: 'from-slate-50/90 via-indigo-50/40 to-white border-slate-200/80 text-slate-900', icon: <FiShield className="text-slate-600" />,
+            },
+            {
+              title: 'Schemes & Topics', value: `${payload.topics.length} Topics`,
+              sub: `${payload.schemesOfWork.length} schemes · ${payload.schemeLessons.length} lessons`,
+              bg: 'from-teal-50/90 via-cyan-50/40 to-white border-teal-200/80 text-teal-900', icon: <FiSliders className="text-teal-600" />,
+            },
+            {
+              title: 'Welfare & Audit', value: `${payload.disciplineRecords.length + payload.guidanceReferrals.length + payload.clinicVisits.length} Alerts`,
+              sub: `${payload.leaveOuts.length} leave-outs · ${payload.auditLog.length} logs`,
+              bg: 'from-rose-50/90 via-pink-50/40 to-white border-rose-200/80 text-rose-900', icon: <FiAlertTriangle className="text-rose-600" />,
+            },
+          ].map((c) => (
+            <div key={c.title} className={`bg-gradient-to-br ${c.bg} border rounded-2xl p-3 shadow-2xs`}>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] font-black uppercase tracking-wider opacity-75">{c.title}</span>
+                <span className="text-sm">{c.icon}</span>
+              </div>
+              <div className="text-sm sm:text-base font-black tabular-nums leading-tight">{c.value}</div>
+              <div className="text-[10px] font-medium opacity-75 mt-1 truncate">{c.sub}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          3. LENS SECTIONS (SIDE-BY-SIDE MINI REPORTS & GRIDS)
+      ════════════════════════════════════════════════════════════════════════ */}
+      {(activeLens === 'master' || activeLens === 'academics') && (
+        <AcademicAndCbcPairs
+          payload={payload}
+          computed={computed}
+          showCharts={showCharts}
+          onSelectStudent={(s) => setSelectedStudent(s)}
+          onSelectSubject={(sub) => setSelectedSubject(sub)}
+          onOpenGovernanceModal={(t) => setGovernanceTab(t || 'locks')}
+          onAction={handleAction}
+        />
+      )}
+
+      {(activeLens === 'master' || activeLens === 'fees' || activeLens === 'finance' || activeLens === 'hr' || activeLens === 'ops') && (
+        <FinanceAndOpsPairs
+          payload={payload}
+          computed={computed}
+          showCharts={showCharts}
+          activeLens={activeLens}
+          onAction={handleAction}
+          onOpenGovernanceModal={(t) => setGovernanceTab(t || 'locks')}
+          onInspectTable={(tb) => setInspectTableName(tb)}
+        />
+      )}
+
+      {(activeLens === 'master' || activeLens === 'database') && (
+        <AllDatabaseTablesExplorer
+          registry={payload.tableRegistry}
+          mode={payload.meta.mode}
+          onInspectTable={(tb) => setInspectTableName(tb)}
+        />
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          4. OFFICIAL PRINTABLE SIGN-OFF BLOCK
+      ════════════════════════════════════════════════════════════════════════ */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
+        {[
+          { role: 'Director of Studies / Exams', name: 'Academics Office' },
+          { role: 'Senior Bursar / Accounts', name: 'Finance & Payroll Office' },
+          { role: 'The Principal', name: payload.school?.principal_name || 'Principal Signature & Stamp' },
+        ].map((sig) => (
+          <div key={sig.role} className="pt-10 border-t-2 border-slate-800/80">
+            <div className="text-xs font-black text-slate-900 uppercase tracking-wider">{sig.role}</div>
+            <div className="text-[11px] text-slate-600 mt-1">{sig.name}</div>
+            <div className="text-[10px] text-slate-400 mt-1">Sign: _________________ · Date: ___________</div>
+          </div>
+        ))}
+      </div>
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          5. EXECUTIVE DRILL-DOWN & ACTION MODALS
+      ════════════════════════════════════════════════════════════════════════ */}
+      <TableInspectorModal tableName={inspectTableName} onClose={() => setInspectTableName(null)} />
+      <StudentDossierModal
+        student={selectedStudent}
+        payload={payload}
+        selTerm={selTerm === 'ALL' ? '' : selTerm}
+        onClose={() => setSelectedStudent(null)}
+        onAction={handleAction}
+      />
+      <SubjectDetailModal subjectStat={selectedSubject} payload={payload} onClose={() => setSelectedSubject(null)} />
+      <GovernanceActionModal
+        openTab={governanceTab}
+        payload={payload}
+        selTerm={selTerm === 'ALL' ? '' : selTerm}
+        onClose={() => setGovernanceTab(null)}
+        onAction={handleAction}
+      />
+    </div>
+  );
 }
