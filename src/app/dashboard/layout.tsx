@@ -29,8 +29,8 @@ import { supabase, setSchoolSectionOverride } from '@/lib/supabase';
 import { useSyncEngine } from '@/components/SyncEngine';
 import { 
     Search as LucideSearch, 
-    Wifi as LucideWifi, 
-    WifiOff as LucideWifiOff, 
+    Maximize2 as LucideMaximize2,
+    Minimize2 as LucideMinimize2,
     Bell as LucideBell, 
     Settings as LucideSettings, 
     ChevronDown as LucideChevronDown, 
@@ -550,6 +550,37 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const { SyncUI } = useSyncEngine();
     const [dashTheme, setDashTheme] = useState<'sidebar' | 'premier'>('sidebar');
     const [showNewActionMenu, setShowNewActionMenu] = useState(false);
+    const [showUserMenu, setShowUserMenu] = useState(false);
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    const navDropdownRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+        const onDocClick = (e: MouseEvent) => {
+            if (navDropdownRef.current && !navDropdownRef.current.contains(e.target as Node)) {
+                setShowNewActionMenu(false);
+                setShowUserMenu(false);
+            }
+        };
+        document.addEventListener('fullscreenchange', onFs);
+        document.addEventListener('mousedown', onDocClick);
+        return () => {
+            document.removeEventListener('fullscreenchange', onFs);
+            document.removeEventListener('mousedown', onDocClick);
+        };
+    }, []);
+
+    const toggleFullscreen = async () => {
+        try {
+            if (!document.fullscreenElement) {
+                await document.documentElement.requestFullscreen();
+            } else {
+                await document.exitFullscreen();
+            }
+        } catch {
+            // Browser denied fullscreen or already transitioning
+        }
+    };
 
 
     // ── School Section — set from DB on login, NEVER manually toggled ──
@@ -802,7 +833,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <SchoolModeProvider userSection={userSection}>
         <ThemeProvider>
         <LayoutThemeExtras>
-        <div className="min-h-screen flex text-slate-800 max-w-full overflow-x-hidden" style={{ background: 'linear-gradient(180deg, #e7f1fd 0%, #eef5fe 45%, #f4f8ff 100%)', fontFamily: "'Inter', 'Outfit', system-ui, -apple-system, sans-serif" }}>
+        <div className="min-h-screen flex text-slate-800 max-w-full [overflow-x:clip]" style={{ background: 'linear-gradient(180deg, #e7f1fd 0%, #eef5fe 45%, #f4f8ff 100%)', fontFamily: "'Inter', 'Outfit', system-ui, -apple-system, sans-serif" }}>
             <CommandPalette />
             <QuickActionsButton />
             {pageLoading && (
@@ -1005,198 +1036,217 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </aside>
 
             {/* ═══ MAIN CONTENT ═══ */}
-            <main className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ${sidebarCollapsed ? 'lg:ml-[68px]' : 'lg:ml-[258px]'} min-w-0 max-w-full overflow-x-hidden`}>
+            <main className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ${sidebarCollapsed ? 'lg:ml-[68px]' : 'lg:ml-[258px]'} min-w-0 max-w-full [overflow-x:clip]`}>
                 {/* ── Offline banner + premium sync overlay ── */}
                 {SyncUI}
 
-                {/* ── Luminous Organic SVG Silk Aurora Navbar ── */}
-                <div
-                    className="sticky top-0 z-30 px-4 lg:px-6 min-h-[64px] flex items-center relative overflow-hidden shadow-[0_8px_28px_rgba(4,47,80,0.26)]"
-                    style={{
-                        background: 'linear-gradient(108deg, #022c22 0%, #065f46 24%, #0284c7 62%, #1d4ed8 84%, #172554 100%)',
-                    }}
-                >
-                    {/* Flowing organic SVG Aurora wave ribbons matching target mockup */}
-                    <svg
-                        className="absolute inset-0 w-full h-full pointer-events-none select-none"
-                        viewBox="0 0 1440 80"
-                        preserveAspectRatio="none"
-                        aria-hidden="true"
-                    >
-                        <defs>
-                            <linearGradient id="auroraRibbon1" x1="0%" y1="0%" x2="100%" y2="0%">
-                                <stop offset="0%" stopColor="#4ade80" stopOpacity="0.65" />
-                                <stop offset="38%" stopColor="#22c55e" stopOpacity="0.55" />
-                                <stop offset="72%" stopColor="#06b6d4" stopOpacity="0.45" />
-                                <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.3" />
-                            </linearGradient>
-                            <linearGradient id="auroraRibbon2" x1="0%" y1="100%" x2="100%" y2="0%">
-                                <stop offset="0%" stopColor="#10b981" stopOpacity="0.45" />
-                                <stop offset="45%" stopColor="#38bdf8" stopOpacity="0.55" />
-                                <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.35" />
-                            </linearGradient>
-                        </defs>
-                        <path
-                            d="M-40,15 C180,82 340,-18 620,38 C890,92 1140,-10 1480,48 L1480,90 L-40,90 Z"
-                            fill="url(#auroraRibbon1)"
-                        />
-                        <path
-                            d="M-20,68 C260,8 460,88 820,24 C1090,-22 1260,72 1480,18 L1480,0 L-20,0 Z"
-                            fill="url(#auroraRibbon2)"
-                        />
-                    </svg>
-
-                    <header className="relative z-10 w-full flex items-center justify-between gap-3">
-                        {/* Left: Mobile Menu + Crisp White Floating Pill Search Bar */}
-                        <div className="flex items-center gap-3">
-                            <button
-                                onClick={() => setMobileMenuOpen(true)}
-                                className="lg:hidden p-2 rounded-full bg-white/15 border border-white/25 text-white hover:bg-white/25 transition-colors"
-                            >
-                                <LucideMenu size={20} strokeWidth={2.2} />
-                            </button>
+                {/* ── Floating Pearl-White Aurora Wave Navbar (Exact Target Styling, Zero Dropdown Clipping) ── */}
+                <div className="sticky top-2.5 z-[60] mx-3 sm:mx-4 lg:mx-6 mt-2.5 mb-1">
+                    <div className="relative bg-white/95 backdrop-blur-xl rounded-[20px] border border-white shadow-[0_10px_30px_-8px_rgba(15,40,90,0.14),0_2px_6px_rgba(15,23,42,0.05)] px-3.5 sm:px-5 py-2">
+                        {/* Clipped internal Aurora Top/Left Ribbon Wave Backdrop */}
+                        <div className="absolute inset-0 overflow-hidden rounded-[20px] pointer-events-none select-none" aria-hidden="true">
+                            {/* Subtle dotted shimmer along upper-right */}
                             <div
-                                className="hidden sm:flex items-center gap-3 bg-white/95 hover:bg-white border border-white rounded-full px-4 py-2 w-72 sm:w-80 md:w-96 cursor-pointer shadow-[0_6px_22px_rgba(4,40,80,0.18)] transition-all duration-200 group"
-                                onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))}
-                                title="Search (Ctrl+K)"
-                            >
-                                <LucideSearch className="text-slate-500 group-hover:text-emerald-600 transition-colors" size={16} strokeWidth={2.4} />
-                                <span className="text-xs text-slate-500 group-hover:text-slate-700 select-none flex-1 font-medium">Search students, staff, reports...</span>
-                                <span className="text-[10px] text-slate-600 font-mono font-bold bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">Ctrl + K</span>
-                            </div>
+                                className="absolute inset-0 opacity-[0.22]"
+                                style={{
+                                    backgroundImage: 'radial-gradient(circle, #94a3b8 1px, transparent 1px)',
+                                    backgroundSize: '12px 12px',
+                                }}
+                            />
+                            <svg className="absolute inset-0 w-full h-full" viewBox="0 0 1440 80" preserveAspectRatio="none">
+                                <defs>
+                                    <linearGradient id="navAuroraTop" x1="0%" y1="0%" x2="100%" y2="0%">
+                                        <stop offset="0%" stopColor="#16a34a" />
+                                        <stop offset="10%" stopColor="#047857" />
+                                        <stop offset="28%" stopColor="#071e4e" />
+                                        <stop offset="56%" stopColor="#082864" />
+                                        <stop offset="76%" stopColor="#10b981" />
+                                        <stop offset="92%" stopColor="#4ade80" stopOpacity="0.85" />
+                                        <stop offset="100%" stopColor="#4ade80" stopOpacity="0" />
+                                    </linearGradient>
+                                    <linearGradient id="navAuroraGlow" x1="0%" y1="100%" x2="100%" y2="0%">
+                                        <stop offset="0%" stopColor="#22c55e" stopOpacity="0.95" />
+                                        <stop offset="45%" stopColor="#0284c7" stopOpacity="0.6" />
+                                        <stop offset="100%" stopColor="#22c55e" stopOpacity="0" />
+                                    </linearGradient>
+                                </defs>
+                                {/* Flowing top-edge aurora crown + left swoosh matching screenshot */}
+                                <path
+                                    d="M0,0 L1320,0 C1180,14 980,26 830,13 C670,-1 520,24 310,13 C120,3 65,45 48,80 L0,80 Z"
+                                    fill="url(#navAuroraTop)"
+                                />
+                                {/* Secondary bright mint glow highlight */}
+                                <path
+                                    d="M0,55 C24,25 76,6 185,12 C105,20 75,52 56,80 L0,80 Z"
+                                    fill="url(#navAuroraGlow)"
+                                />
+                            </svg>
                         </div>
 
-                        {/* Right Controls: Glowing Emerald Wifi, Frosted Bell (3), Frosted Settings, Glass User Pill, Emerald + New Action */}
-                        <div className="flex items-center gap-2 sm:gap-2.5">
-                            {/* Glowing Emerald Wifi Orb */}
-                            <div
-                                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center border transition-all hover:scale-105 ${
-                                    isOffline
-                                        ? 'bg-amber-500/90 text-white border-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.55)]'
-                                        : 'bg-emerald-500/90 text-white border-emerald-200/70 shadow-[0_0_18px_rgba(16,185,129,0.65)]'
-                                }`}
-                                title={isOffline ? 'Offline' : 'Online & Connected'}
-                            >
-                                {isOffline ? <LucideWifiOff size={16} strokeWidth={2.4} /> : <LucideWifi size={16} strokeWidth={2.4} />}
+                        <header className="relative z-10 flex items-center justify-between gap-2.5 sm:gap-3 pt-1">
+                            {/* Left: Mobile Menu + Pearl-Recessed Pill Search Bar */}
+                            <div className="flex items-center gap-2.5">
+                                <button
+                                    onClick={() => setMobileMenuOpen(true)}
+                                    className="lg:hidden p-2 rounded-full bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200 transition-colors"
+                                    title="Open Menu"
+                                >
+                                    <LucideMenu size={19} strokeWidth={2.2} />
+                                </button>
+                                <div
+                                    className="hidden sm:flex items-center gap-3 bg-[#f5f8fd] hover:bg-white border border-slate-200/90 rounded-full px-4 py-1.5 w-64 md:w-80 lg:w-96 cursor-pointer shadow-[inset_0_1px_2px_rgba(15,23,42,0.03),0_2px_8px_rgba(30,64,175,0.06)] transition-all duration-200 group"
+                                    onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))}
+                                    title="Search (Ctrl+K)"
+                                >
+                                    <LucideSearch className="text-slate-500 group-hover:text-emerald-600 transition-colors shrink-0" size={15} strokeWidth={2.4} />
+                                    <span className="text-xs text-slate-500 group-hover:text-slate-700 select-none flex-1 font-medium truncate">Search students, staff, reports...</span>
+                                    <span className="text-[10px] text-slate-600 font-mono font-bold bg-white px-2.5 py-0.5 rounded-full border border-slate-200/90 shadow-2xs shrink-0">Ctrl + K</span>
+                                </div>
                             </div>
 
-                            {/* Frosted Glass Notification Bell */}
-                            <Link
-                                href="/dashboard/notifications"
-                                className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 text-white flex items-center justify-center shadow-sm hover:scale-105 transition-all"
-                                title="Notifications"
-                            >
-                                <LucideBell size={16} strokeWidth={2.2} />
-                                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-gradient-to-tr from-rose-500 to-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center shadow-[0_2px_6px_rgba(239,68,68,0.5)]">
-                                    3
-                                </span>
-                            </Link>
-
-                            {/* Frosted Glass Settings Button */}
-                            <Link
-                                href="/dashboard/settings"
-                                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 text-white flex items-center justify-center shadow-sm hover:scale-105 transition-all"
-                                title="Settings"
-                            >
-                                <LucideSettings size={16} strokeWidth={2.2} />
-                            </Link>
-
-                            {/* Glass User Profile Pill */}
-                            {user && (
-                                <div className="relative group">
-                                    <button
-                                        className="flex items-center gap-2.5 bg-slate-900/35 hover:bg-slate-900/45 backdrop-blur-md border border-white/25 rounded-full pl-1.5 pr-3.5 py-1 shadow-md transition-all cursor-pointer"
-                                        title={`${user.full_name} — ${user.role}`}
-                                    >
-                                        <div
-                                            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-white shadow-[0_2px_8px_rgba(37,99,235,0.45)] flex-shrink-0 ring-1 ring-white/30"
-                                            style={{ background: 'linear-gradient(135deg,#2563eb 0%,#1d4ed8 100%)' }}
-                                        >
-                                            <LucideUser size={14} strokeWidth={2.5} />
-                                        </div>
-                                        <div className="hidden md:block text-left leading-tight">
-                                            <p className="text-[11.5px] font-black text-white tracking-tight leading-none uppercase">{user.full_name}</p>
-                                            <p className="text-[10px] text-emerald-200 font-semibold capitalize leading-none mt-1">{user.role || 'Admin'}</p>
-                                        </div>
-                                        <LucideChevronDown size={13} strokeWidth={2.4} className="text-white/80 hidden md:block" />
-                                    </button>
-
-                                    {/* Dropdown Menu */}
-                                    <div className="absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl shadow-2xl border border-slate-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 z-50 overflow-hidden">
-                                        <div className="px-4 py-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-blue-700 text-white">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center text-white font-black text-base shadow-sm">
-                                                    <LucideUser size={18} strokeWidth={2.5} />
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <p className="font-bold text-sm truncate">{user.full_name}</p>
-                                                    <p className="text-emerald-100 text-xs truncate">@{user.username}</p>
-                                                    <span className="inline-block mt-0.5 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 bg-white/20 rounded-full">{user.role}</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="p-2 space-y-0.5">
-                                            <Link href="/dashboard/settings" className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors text-xs font-semibold">
-                                                <LucideUser size={14} strokeWidth={2} /> My Profile
-                                            </Link>
-                                            <Link href="/dashboard/settings" className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors text-xs font-semibold">
-                                                <LucideKey size={14} strokeWidth={2} /> Change Password
-                                            </Link>
-                                            <Link href="/dashboard/audit" className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors text-xs font-semibold">
-                                                <LucideShield size={14} strokeWidth={2} /> Audit Log
-                                            </Link>
-                                            <hr className="my-1 border-slate-100" />
-                                            <button onClick={handleLogout} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 transition-colors text-xs font-bold">
-                                                <LucideLogOut size={14} strokeWidth={2} /> Sign Out
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Vibrant Glowing Emerald + New Action Button */}
-                            <div className="relative">
+                            {/* Right Controls Exact Order: Maximise -> Bell -> Settings -> Divider -> + New Action -> Admin Profile (Far Right) */}
+                            <div ref={navDropdownRef} className="flex items-center gap-2">
+                                {/* Maximise / Fullscreen Orb */}
                                 <button
                                     type="button"
-                                    onClick={() => setShowNewActionMenu(!showNewActionMenu)}
-                                    className="flex items-center gap-1.5 text-white font-bold text-xs px-4 py-2 rounded-full border border-emerald-200/40 shadow-[0_6px_20px_rgba(16,185,129,0.45)] hover:shadow-[0_8px_24px_rgba(16,185,129,0.6)] hover:scale-[1.02] active:scale-95 transition-all duration-200"
-                                    style={{ background: 'linear-gradient(135deg, #22c55e 0%, #059669 100%)' }}
+                                    onClick={toggleFullscreen}
+                                    className="w-9 h-9 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/90 text-emerald-700 flex items-center justify-center shadow-[0_2px_8px_rgba(16,185,129,0.16)] hover:scale-105 transition-all"
+                                    title={isFullscreen ? 'Exit Fullscreen' : 'Maximise Screen'}
                                 >
-                                    <LucidePlus size={15} strokeWidth={2.8} />
-                                    <span className="font-bold tracking-wide">New Action</span>
-                                    <LucideChevronDown size={13} strokeWidth={2.4} className={`transition-transform duration-200 ${showNewActionMenu ? 'rotate-180' : ''}`} />
+                                    {isFullscreen ? <LucideMinimize2 size={15} strokeWidth={2.3} /> : <LucideMaximize2 size={15} strokeWidth={2.3} />}
                                 </button>
 
-                                {/* Dropdown Menu */}
-                                {showNewActionMenu && (
-                                    <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-slate-100 p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider px-3 py-1.5">Quick Shortcuts</p>
-                                        <Link href="/dashboard/fees/collect" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
-                                            <LucideCreditCard size={15} strokeWidth={2} className="text-emerald-600" /> Collect Fee Payment
-                                        </Link>
-                                        <Link href="/dashboard/students/admissions" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">
-                                            <LucideUserPlus size={15} strokeWidth={2} className="text-blue-600" /> Register New Student
-                                        </Link>
-                                        <Link href="/dashboard/exams/marks" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-700 transition-colors">
-                                            <LucideFileText size={15} strokeWidth={2} className="text-amber-600" /> Enter Exam Marks
-                                        </Link>
-                                        <Link href="/dashboard/expenses" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                                            <LucideDollarSign size={15} strokeWidth={2} className="text-red-500" /> Add School Expense
-                                        </Link>
-                                        <Link href="/dashboard/fees/bulk-reminders" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-700 transition-colors">
-                                            <LucideMessageSquare size={15} strokeWidth={2} className="text-purple-600" /> Broadcast Bulk SMS
-                                        </Link>
+                                {/* White Glossy Notification Bell */}
+                                <Link
+                                    href="/dashboard/notifications"
+                                    className="relative w-9 h-9 rounded-full bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-600 hover:text-blue-600 flex items-center justify-center shadow-[0_2px_8px_rgba(15,23,42,0.06)] hover:scale-105 transition-all"
+                                    title="Notifications"
+                                >
+                                    <LucideBell size={16} strokeWidth={2.2} />
+                                    <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-gradient-to-tr from-rose-500 to-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center shadow-[0_2px_6px_rgba(239,68,68,0.45)]">
+                                        3
+                                    </span>
+                                </Link>
+
+                                {/* White Glossy Settings Button */}
+                                <Link
+                                    href="/dashboard/settings"
+                                    className="w-9 h-9 rounded-full bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-600 hover:text-blue-600 flex items-center justify-center shadow-[0_2px_8px_rgba(15,23,42,0.06)] hover:scale-105 transition-all"
+                                    title="Settings"
+                                >
+                                    <LucideSettings size={16} strokeWidth={2.2} />
+                                </Link>
+
+                                {/* Subtle Vertical Divider */}
+                                <div className="hidden sm:block h-6 w-[1px] bg-slate-200/90 mx-0.5" />
+
+                                {/* + New Action SECOND (Left of Admin, Vibrant Blue-to-Emerald Pill Gradient matching reference) */}
+                                <div className="relative z-[100]">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setShowNewActionMenu((v) => !v);
+                                            setShowUserMenu(false);
+                                        }}
+                                        className="flex items-center gap-1.5 text-white font-bold text-xs px-4 py-2 rounded-full border border-emerald-300/40 shadow-[0_6px_18px_rgba(5,150,105,0.3)] hover:shadow-[0_8px_24px_rgba(5,150,105,0.42)] hover:scale-[1.02] active:scale-95 transition-all duration-200 whitespace-nowrap"
+                                        style={{ background: 'linear-gradient(95deg, #1d4ed8 0%, #059669 58%, #16a34a 100%)' }}
+                                    >
+                                        <LucidePlus size={15} strokeWidth={2.8} />
+                                        <span className="font-bold tracking-wide">New Action</span>
+                                        <LucideChevronDown size={13} strokeWidth={2.4} className={`transition-transform duration-200 ${showNewActionMenu ? 'rotate-180' : ''}`} />
+                                    </button>
+
+                                    {/* Unclipped Dropdown Menu */}
+                                    {showNewActionMenu && (
+                                        <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 z-[120]">
+                                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider px-3 py-1.5">Quick Shortcuts</p>
+                                            <Link href="/dashboard/fees/collect" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+                                                <LucideCreditCard size={15} strokeWidth={2} className="text-emerald-600" /> Collect Fee Payment
+                                            </Link>
+                                            <Link href="/dashboard/students/admissions" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">
+                                                <LucideUserPlus size={15} strokeWidth={2} className="text-blue-600" /> Register New Student
+                                            </Link>
+                                            <Link href="/dashboard/exams/marks" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-700 transition-colors">
+                                                <LucideFileText size={15} strokeWidth={2} className="text-amber-600" /> Enter Exam Marks
+                                            </Link>
+                                            <Link href="/dashboard/expenses" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
+                                                <LucideDollarSign size={15} strokeWidth={2} className="text-red-500" /> Add School Expense
+                                            </Link>
+                                            <Link href="/dashboard/fees/bulk-reminders" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-700 transition-colors">
+                                                <LucideMessageSquare size={15} strokeWidth={2} className="text-purple-600" /> Broadcast Bulk SMS
+                                            </Link>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Admin User Profile Pill ON FAR RIGHT (Crisp White Pearl Capsule matching reference) */}
+                                {user && (
+                                    <div className="relative z-[100]">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setShowUserMenu((v) => !v);
+                                                setShowNewActionMenu(false);
+                                            }}
+                                            className="flex items-center gap-2 bg-white hover:bg-slate-50 border border-slate-200/90 rounded-full pl-1 pr-3 py-1 shadow-[0_2px_10px_rgba(30,58,138,0.08)] hover:border-blue-300 transition-all cursor-pointer"
+                                            title={`${user.full_name} — ${user.role}`}
+                                        >
+                                            <div
+                                                className="w-7 h-7 rounded-full flex items-center justify-center text-white shadow-[0_2px_8px_rgba(37,99,235,0.4)] flex-shrink-0"
+                                                style={{ background: 'linear-gradient(135deg,#2563eb 0%,#1d4ed8 100%)' }}
+                                            >
+                                                <LucideUser size={14} strokeWidth={2.5} />
+                                            </div>
+                                            <div className="hidden md:block text-left leading-tight">
+                                                <p className="text-[11px] font-black text-slate-900 tracking-tight leading-none uppercase">{user.full_name}</p>
+                                                <p className="text-[9.5px] text-slate-500 font-semibold capitalize leading-none mt-0.5">{user.role || 'Admin'}</p>
+                                            </div>
+                                            <LucideChevronDown size={13} strokeWidth={2.4} className={`text-slate-500 hidden md:block transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`} />
+                                        </button>
+
+                                        {/* Unclipped User Dropdown Menu */}
+                                        {showUserMenu && (
+                                            <div className="absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl shadow-2xl border border-slate-200 z-[120] overflow-hidden">
+                                                <div className="px-4 py-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-blue-700 text-white">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center text-white font-black text-base shadow-sm">
+                                                            <LucideUser size={18} strokeWidth={2.5} />
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <p className="font-bold text-sm truncate">{user.full_name}</p>
+                                                            <p className="text-emerald-100 text-xs truncate">@{user.username}</p>
+                                                            <span className="inline-block mt-0.5 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 bg-white/20 rounded-full">{user.role}</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div className="p-2 space-y-0.5">
+                                                    <Link href="/dashboard/settings" onClick={() => setShowUserMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors text-xs font-semibold">
+                                                        <LucideUser size={14} strokeWidth={2} /> My Profile
+                                                    </Link>
+                                                    <Link href="/dashboard/settings" onClick={() => setShowUserMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors text-xs font-semibold">
+                                                        <LucideKey size={14} strokeWidth={2} /> Change Password
+                                                    </Link>
+                                                    <Link href="/dashboard/audit" onClick={() => setShowUserMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors text-xs font-semibold">
+                                                        <LucideShield size={14} strokeWidth={2} /> Audit Log
+                                                    </Link>
+                                                    <hr className="my-1 border-slate-100" />
+                                                    <button onClick={handleLogout} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 transition-colors text-xs font-bold">
+                                                        <LucideLogOut size={14} strokeWidth={2} /> Sign Out
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>
-                        </div>
-                    </header>
+                        </header>
+                    </div>
                 </div>
 
                 {/* 🔴 LIVE: Supabase Realtime — fee payments, attendance, discipline */}
                 <RealtimeProvider />
                 {/* Page Content */}
-                <div className="px-3 sm:px-4 lg:px-6 pt-4 pb-6 flex-1 min-w-0 max-w-full overflow-x-hidden">
+                <div className="px-3 sm:px-4 lg:px-6 pt-3 pb-6 flex-1 min-w-0 max-w-full [overflow-x:clip]">
                     <SingleRecordFocusGate>{children}</SingleRecordFocusGate>
                 </div>
             </main>
