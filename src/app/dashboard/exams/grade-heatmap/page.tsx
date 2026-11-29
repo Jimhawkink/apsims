@@ -40,6 +40,7 @@ import { GradeHeatmapUI, HeatmapTabId } from '@/components/exams/grade-heatmap/G
 import {
   ULTRA_HERO_CARD_CLS,
   ULTRA_ACTION_TRAY_CLS,
+  ULTRA_FILTER_SHELF_CLS,
   ULTRA_FILTER_SELECT_CLS,
   ULTRA_PILL_BTN_SECONDARY,
   ULTRA_PILL_BTN_CSV,
@@ -325,75 +326,78 @@ export default function GradeHeatmapPage() {
           </div>
 
           <div className={ULTRA_ACTION_TRAY_CLS}>
-            {/* 3-Way Curriculum Selector */}
-            <div className="flex items-center gap-1 bg-white p-0.5 rounded-full border border-slate-200 shadow-xs">
-              {[
-                { k: 'dual', l: 'Dual View', icon: <Layers size={12} /> },
-                { k: '844', l: '8-4-4 KCSE', icon: <BookOpen size={12} /> },
-                { k: 'cbc', l: 'CBC MoE', icon: <Compass size={12} /> },
-              ].map((m) => (
-                <button
-                  key={m.k}
-                  onClick={() => {
-                    setCurriculum(m.k as CurriculumMode);
-                    if (m.k === 'cbc' && activeTab === 'charts') setActiveTab('cbc');
-                  }}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition ${
-                    curriculum === m.k
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  {m.icon}
-                  <span>{m.l}</span>
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {/* 3-Way Curriculum Selector */}
+              <div className="flex items-center gap-1 bg-white p-0.5 rounded-full border border-slate-200 shadow-xs">
+                {[
+                  { k: 'dual', l: 'Dual View', icon: <Layers size={12} /> },
+                  { k: '844', l: '8-4-4 KCSE', icon: <BookOpen size={12} /> },
+                  { k: 'cbc', l: 'CBC MoE', icon: <Compass size={12} /> },
+                ].map((m) => (
+                  <button
+                    key={m.k}
+                    onClick={() => {
+                      setCurriculum(m.k as CurriculumMode);
+                      if (m.k === 'cbc' && activeTab === 'charts') setActiveTab('cbc');
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition ${
+                      curriculum === m.k
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {m.icon}
+                    <span>{m.l}</span>
+                  </button>
+                ))}
+              </div>
+              <Link
+                href="/dashboard/exams/analytics-hub"
+                className="px-3.5 py-1.5 rounded-full bg-purple-50/90 border border-purple-200/90 text-purple-700 hover:bg-purple-100/70 text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-all"
+              >
+                <span>Analytics Hub</span>
+                <ExternalLink size={11} />
+              </Link>
+              <button
+                onClick={() => loadAll(true)}
+                disabled={refreshing}
+                className={ULTRA_PILL_BTN_SECONDARY}
+              >
+                <RefreshCw size={13} className={refreshing ? 'animate-spin text-blue-600' : 'text-blue-600'} />
+                <span>Sync</span>
+              </button>
             </div>
-
-            <Link
-              href="/dashboard/exams/analytics-hub"
-              className="px-3.5 py-1.5 rounded-full bg-white border border-purple-200 text-purple-700 hover:bg-purple-50 text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-all"
-            >
-              <span>Analytics Hub</span>
-              <ExternalLink size={11} />
-            </Link>
-            <button
-              onClick={() => loadAll(true)}
-              disabled={refreshing}
-              className={ULTRA_PILL_BTN_SECONDARY}
-            >
-              <RefreshCw size={13} className={refreshing ? 'animate-spin text-indigo-600' : 'text-indigo-600'} />
-              <span>Sync</span>
-            </button>
-            <button
-              onClick={handleExportCsv}
-              className={ULTRA_PILL_BTN_CSV}
-            >
-              <FileText size={12} />
-              <span>CSV</span>
-            </button>
-            <button
-              onClick={() => window.print()}
-              className={ULTRA_PILL_BTN_PRINT}
-            >
-              <Printer size={13} />
-              <span>Print</span>
-            </button>
-            <button
-              onClick={handleExportUltraExcel}
-              disabled={exportingExcel}
-              className={ULTRA_PILL_BTN_EXCEL}
-            >
-              <FileSpreadsheet size={13} />
-              <span>{exportingExcel ? 'Building...' : 'Ultra Excel (4 Sheets)'}</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <button
+                onClick={handleExportCsv}
+                className={ULTRA_PILL_BTN_CSV}
+              >
+                <FileText size={12} />
+                <span>CSV</span>
+              </button>
+              <button
+                onClick={() => window.print()}
+                className={ULTRA_PILL_BTN_PRINT}
+              >
+                <Printer size={13} />
+                <span>Print</span>
+              </button>
+              <button
+                onClick={handleExportUltraExcel}
+                disabled={exportingExcel}
+                className={ULTRA_PILL_BTN_EXCEL}
+              >
+                <FileSpreadsheet size={13} />
+                <span>{exportingExcel ? 'Building...' : 'Ultra Excel (4 Sheets)'}</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* 6 Live Schema-Safe Filter Controls */}
-        <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 no-print">
+        {/* 6 Live Schema-Safe Filter Controls on Recessed Ice-Blue Shelf */}
+        <div className={`${ULTRA_FILTER_SHELF_CLS} grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5`}>
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Academic Term</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Academic Term</label>
             <select
               value={selTerm}
               onChange={(e) => setSelTerm(e.target.value)}
@@ -409,7 +413,7 @@ export default function GradeHeatmapPage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Form / Grade Level</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Form / Grade Level</label>
             <select
               value={selForm}
               onChange={(e) => setSelForm(e.target.value)}
@@ -425,7 +429,7 @@ export default function GradeHeatmapPage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Stream Filter</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Stream Filter</label>
             <select
               value={selStream}
               onChange={(e) => setSelStream(e.target.value)}
@@ -439,7 +443,7 @@ export default function GradeHeatmapPage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Exam Series</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Exam Series</label>
             <select
               value={selExamType}
               onChange={(e) => setSelExamType(e.target.value)}
@@ -453,7 +457,7 @@ export default function GradeHeatmapPage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Department</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Department</label>
             <select
               value={selDepartment}
               onChange={(e) => setSelDepartment(e.target.value)}
@@ -467,14 +471,14 @@ export default function GradeHeatmapPage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Search Subject / Teacher</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Search Subject / Teacher</label>
             <div className="relative">
-              <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search size={12} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter subjects..."
-                className="w-full pl-8 pr-3 py-2 text-xs font-bold bg-slate-50/85 hover:bg-white border border-slate-200/85 rounded-xl text-slate-800 shadow-[0_2px_6px_rgba(15,23,42,0.03)] focus:outline-none focus:border-indigo-400"
+                className="w-full pl-8 pr-3.5 py-2 text-xs font-bold bg-white border border-slate-200/90 rounded-full text-slate-800 shadow-[0_2px_8px_rgba(30,58,138,0.05)] focus:outline-none focus:border-emerald-500"
               />
             </div>
           </div>

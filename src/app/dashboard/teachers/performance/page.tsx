@@ -38,6 +38,7 @@ import {
   UltraCompactCard,
   ULTRA_HERO_CARD_CLS,
   ULTRA_ACTION_TRAY_CLS,
+  ULTRA_FILTER_SHELF_CLS,
   ULTRA_FILTER_SELECT_CLS,
   ULTRA_PILL_BTN_SECONDARY,
   ULTRA_PILL_BTN_CSV,
@@ -351,43 +352,47 @@ export default function TeacherPerformancePage() {
           </div>
 
           <div className={ULTRA_ACTION_TRAY_CLS}>
-            <button
-              onClick={() => loadAll(true)}
-              disabled={refreshing}
-              className={ULTRA_PILL_BTN_SECONDARY}
-            >
-              <RefreshCw size={13} className={refreshing ? 'animate-spin text-indigo-600' : 'text-indigo-600'} />
-              <span>Sync DB</span>
-            </button>
-            <button
-              onClick={exportCleanCsv}
-              className={ULTRA_PILL_BTN_CSV}
-            >
-              <FileText size={13} />
-              <span>CSV</span>
-            </button>
-            <button
-              onClick={() => window.print()}
-              className={ULTRA_PILL_BTN_PRINT}
-            >
-              <Printer size={13} />
-              <span>Print Report</span>
-            </button>
-            <button
-              onClick={exportUltraExcel}
-              disabled={exportingExcel}
-              className={ULTRA_PILL_BTN_EXCEL}
-            >
-              <FileSpreadsheet size={13} />
-              <span>{exportingExcel ? 'Building...' : 'Ultra Excel (4 Sheets)'}</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <button
+                onClick={() => loadAll(true)}
+                disabled={refreshing}
+                className={ULTRA_PILL_BTN_SECONDARY}
+              >
+                <RefreshCw size={13} className={refreshing ? 'animate-spin text-blue-600' : 'text-blue-600'} />
+                <span>Sync DB</span>
+              </button>
+              <button
+                onClick={exportCleanCsv}
+                className={ULTRA_PILL_BTN_CSV}
+              >
+                <FileText size={13} />
+                <span>CSV</span>
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <button
+                onClick={() => window.print()}
+                className={ULTRA_PILL_BTN_PRINT}
+              >
+                <Printer size={13} />
+                <span>Print Report</span>
+              </button>
+              <button
+                onClick={exportUltraExcel}
+                disabled={exportingExcel}
+                className={ULTRA_PILL_BTN_EXCEL}
+              >
+                <FileSpreadsheet size={13} />
+                <span>{exportingExcel ? 'Building...' : 'Ultra Excel (4 Sheets)'}</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Multi-Scope Live Filters */}
-        <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 no-print">
+        {/* Multi-Scope Live Filters on Soft Ice-Blue Shelf */}
+        <div className={`${ULTRA_FILTER_SHELF_CLS} grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5`}>
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Academic Term</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Academic Term</label>
             <select value={selTerm} onChange={(e) => setSelTerm(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="ALL">All Terms Combined</option>
               {payload.terms.map((t) => (
@@ -397,7 +402,7 @@ export default function TeacherPerformancePage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Form / Grade</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Form / Grade</label>
             <select value={selForm} onChange={(e) => setSelForm(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="">All Forms &amp; Grades</option>
               {payload.forms.map((f) => (
@@ -407,7 +412,7 @@ export default function TeacherPerformancePage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Stream Filter</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Stream Filter</label>
             <select value={selStream} onChange={(e) => setSelStream(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="">All Streams</option>
               {payload.streams.map((st) => (
@@ -417,7 +422,7 @@ export default function TeacherPerformancePage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Exam Series</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Exam Series</label>
             <select value={selExamType} onChange={(e) => setSelExamType(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="ALL">All Weighted Series</option>
               {examTypeOptions.map((ex) => (
@@ -429,8 +434,8 @@ export default function TeacherPerformancePage() {
           <div className="flex items-end">
             <button
               onClick={() => setShowCharts((v) => !v)}
-              className={`w-full py-2 px-3 text-xs font-bold rounded-xl border inline-flex items-center justify-center gap-1.5 transition-all ${
-                showCharts ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-slate-50 border-slate-200 text-slate-600'
+              className={`w-full py-2 px-3.5 text-xs font-bold rounded-full border inline-flex items-center justify-center gap-1.5 shadow-[0_2px_8px_rgba(30,58,138,0.05)] transition-all ${
+                showCharts ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600'
               }`}
             >
               {showCharts ? <Eye size={13} /> : <EyeOff size={13} />}

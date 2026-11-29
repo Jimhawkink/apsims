@@ -802,7 +802,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <SchoolModeProvider userSection={userSection}>
         <ThemeProvider>
         <LayoutThemeExtras>
-        <div className="min-h-screen flex text-slate-800 max-w-full overflow-x-hidden" style={{ background: 'linear-gradient(180deg, #edf3fb 0%, #e9f0f9 50%, #edf3fb 100%)', fontFamily: "'Inter', 'Outfit', system-ui, -apple-system, sans-serif" }}>
+        <div className="min-h-screen flex text-slate-800 max-w-full overflow-x-hidden" style={{ background: 'linear-gradient(180deg, #e7f1fd 0%, #eef5fe 45%, #f4f8ff 100%)', fontFamily: "'Inter', 'Outfit', system-ui, -apple-system, sans-serif" }}>
             <CommandPalette />
             <QuickActionsButton />
             {pageLoading && (
@@ -839,13 +839,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     ${sidebarCollapsed ? 'w-[68px]' : 'w-[258px]'}
                     ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
                 `}
-                style={{ background: 'linear-gradient(180deg, #06183d 0%, #091f4d 52%, #06173a 100%)' }}
+                style={{ background: 'linear-gradient(180deg, #041d29 0%, #071b45 14%, #06183d 65%, #041130 100%)' }}
             >
-                {/* Logo Header */}
+                {/* Logo Header aligned cleanly with Aurora Navbar height */}
                 <div className={`relative flex items-center min-h-[64px] py-2 border-b border-white/10 ${sidebarCollapsed ? 'justify-center px-2' : 'px-3'}`}>
-
                     {/* School icon */}
-                    <div className="flex-shrink-0 w-9 h-9 rounded-xl overflow-hidden shadow-[0_4px_14px_rgba(16,185,129,0.3)] ring-1 ring-white/25">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-xl overflow-hidden shadow-[0_4px_16px_rgba(34,197,94,0.38)] ring-1 ring-emerald-300/35">
                         <img src="/school-icon.jpg" alt="School" className="w-full h-full object-cover" />
                     </div>
 
@@ -869,23 +868,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         </div>
                     )}
 
-                    {/* Round pill chevron */}
+                    {/* Collapse toggle when expanded */}
                     {!sidebarCollapsed && (
                         <button
                             onClick={() => setSidebarCollapsed(true)}
                             title="Collapse sidebar"
-                            className="hidden lg:flex flex-shrink-0 ml-1 items-center justify-center w-6 h-6 rounded-full bg-white/10 hover:bg-emerald-500/30 border border-white/15 hover:border-emerald-400/50 transition-all text-slate-300 hover:text-white shadow-sm"
+                            className="hidden lg:flex flex-shrink-0 ml-1 items-center justify-center w-6 h-6 rounded-full bg-white/10 hover:bg-emerald-500/35 border border-white/15 hover:border-emerald-400/60 transition-all text-slate-300 hover:text-white shadow-sm"
                         >
                             <FiChevronLeft size={13} />
-                        </button>
-                    )}
-                    {sidebarCollapsed && (
-                        <button
-                            onClick={() => setSidebarCollapsed(false)}
-                            title="Expand sidebar"
-                            className="hidden lg:flex absolute -right-3.5 top-1/2 -translate-y-1/2 items-center justify-center w-7 h-7 rounded-full bg-[#091f4d] border border-emerald-400/40 hover:border-emerald-300 hover:bg-emerald-600 shadow-md transition-all text-emerald-300 hover:text-white z-10"
-                        >
-                            <FiChevronRight size={14} />
                         </button>
                     )}
 
@@ -893,6 +883,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         <FiX size={20} />
                     </button>
                 </div>
+
+                {/* Expand button kept cleanly inside collapsed rail below Aurora bar */}
+                {sidebarCollapsed && (
+                    <div className="hidden lg:flex justify-center pt-2">
+                        <button
+                            onClick={() => setSidebarCollapsed(false)}
+                            title="Expand sidebar"
+                            className="flex items-center justify-center w-8 h-6 rounded-lg bg-white/10 hover:bg-emerald-500/80 border border-white/15 text-slate-300 hover:text-white transition-all"
+                        >
+                            <FiChevronRight size={13} />
+                        </button>
+                    </div>
+                )}
 
                 {/* Navigation */}
                 <nav className="flex-1 overflow-y-auto overflow-x-hidden sidebar-scroll py-3 px-2.5 space-y-0.5" style={{ WebkitOverflowScrolling: 'touch' }}>
@@ -1006,15 +1009,44 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 {/* ── Offline banner + premium sync overlay ── */}
                 {SyncUI}
 
-                {/* ── Luminous Emerald-Teal-Blue Aurora Header Bar ── */}
+                {/* ── Luminous Organic SVG Silk Aurora Navbar ── */}
                 <div
-                    className="sticky top-0 z-30 px-4 lg:px-6 py-2.5 relative overflow-visible shadow-[0_6px_26px_rgba(6,78,120,0.22)]"
+                    className="sticky top-0 z-30 px-4 lg:px-6 min-h-[64px] flex items-center relative overflow-hidden shadow-[0_8px_28px_rgba(4,47,80,0.26)]"
                     style={{
-                        background:
-                            'radial-gradient(ellipse at 14% 30%, rgba(74, 222, 128, 0.55) 0%, transparent 45%), radial-gradient(ellipse at 65% 80%, rgba(56, 189, 248, 0.5) 0%, transparent 50%), linear-gradient(110deg, #064e3b 0%, #059669 28%, #0284c7 68%, #1d4ed8 100%)',
+                        background: 'linear-gradient(108deg, #022c22 0%, #065f46 24%, #0284c7 62%, #1d4ed8 84%, #172554 100%)',
                     }}
                 >
-                    <header className="flex items-center justify-between gap-3">
+                    {/* Flowing organic SVG Aurora wave ribbons matching target mockup */}
+                    <svg
+                        className="absolute inset-0 w-full h-full pointer-events-none select-none"
+                        viewBox="0 0 1440 80"
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                    >
+                        <defs>
+                            <linearGradient id="auroraRibbon1" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stopColor="#4ade80" stopOpacity="0.65" />
+                                <stop offset="38%" stopColor="#22c55e" stopOpacity="0.55" />
+                                <stop offset="72%" stopColor="#06b6d4" stopOpacity="0.45" />
+                                <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.3" />
+                            </linearGradient>
+                            <linearGradient id="auroraRibbon2" x1="0%" y1="100%" x2="100%" y2="0%">
+                                <stop offset="0%" stopColor="#10b981" stopOpacity="0.45" />
+                                <stop offset="45%" stopColor="#38bdf8" stopOpacity="0.55" />
+                                <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.35" />
+                            </linearGradient>
+                        </defs>
+                        <path
+                            d="M-40,15 C180,82 340,-18 620,38 C890,92 1140,-10 1480,48 L1480,90 L-40,90 Z"
+                            fill="url(#auroraRibbon1)"
+                        />
+                        <path
+                            d="M-20,68 C260,8 460,88 820,24 C1090,-22 1260,72 1480,18 L1480,0 L-20,0 Z"
+                            fill="url(#auroraRibbon2)"
+                        />
+                    </svg>
+
+                    <header className="relative z-10 w-full flex items-center justify-between gap-3">
                         {/* Left: Mobile Menu + Crisp White Floating Pill Search Bar */}
                         <div className="flex items-center gap-3">
                             <button

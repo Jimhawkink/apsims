@@ -46,6 +46,7 @@ import {
   UltraCompactCard,
   ULTRA_HERO_CARD_CLS,
   ULTRA_ACTION_TRAY_CLS,
+  ULTRA_FILTER_SHELF_CLS,
   ULTRA_FILTER_SELECT_CLS,
   ULTRA_PILL_BTN_SECONDARY,
   ULTRA_PILL_BTN_CSV,
@@ -313,50 +314,54 @@ export default function AnalyticsHubPage() {
           </div>
 
           <div className={ULTRA_ACTION_TRAY_CLS}>
-            <Link
-              href="/dashboard/teachers/performance"
-              className="px-3.5 py-1.5 rounded-full bg-white border border-purple-200 text-purple-700 hover:bg-purple-50 text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-all"
-            >
-              <span>Teacher Analytics</span>
-              <ExternalLink size={11} />
-            </Link>
-            <button
-              onClick={() => loadAll(true)}
-              disabled={refreshing}
-              className={ULTRA_PILL_BTN_SECONDARY}
-            >
-              <RefreshCw size={13} className={refreshing ? 'animate-spin text-indigo-600' : 'text-indigo-600'} />
-              <span>Sync DB</span>
-            </button>
-            <button
-              onClick={handleExportCleanCsv}
-              className={ULTRA_PILL_BTN_CSV}
-            >
-              <FileText size={12} />
-              <span>CSV</span>
-            </button>
-            <button
-              onClick={() => window.print()}
-              className={ULTRA_PILL_BTN_PRINT}
-            >
-              <Printer size={13} />
-              <span>Print</span>
-            </button>
-            <button
-              onClick={handleExportUltraExcel}
-              disabled={exportingExcel}
-              className={ULTRA_PILL_BTN_EXCEL}
-            >
-              <FileSpreadsheet size={13} />
-              <span>{exportingExcel ? 'Building...' : 'Ultra Excel (5 Sheets)'}</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <Link
+                href="/dashboard/teachers/performance"
+                className="px-3.5 py-1.5 rounded-full bg-purple-50/90 border border-purple-200/90 text-purple-700 hover:bg-purple-100/70 text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-all"
+              >
+                <span>Teacher Analytics</span>
+                <ExternalLink size={11} />
+              </Link>
+              <button
+                onClick={() => loadAll(true)}
+                disabled={refreshing}
+                className={ULTRA_PILL_BTN_SECONDARY}
+              >
+                <RefreshCw size={13} className={refreshing ? 'animate-spin text-blue-600' : 'text-blue-600'} />
+                <span>Sync DB</span>
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <button
+                onClick={handleExportCleanCsv}
+                className={ULTRA_PILL_BTN_CSV}
+              >
+                <FileText size={12} />
+                <span>CSV</span>
+              </button>
+              <button
+                onClick={() => window.print()}
+                className={ULTRA_PILL_BTN_PRINT}
+              >
+                <Printer size={13} />
+                <span>Print</span>
+              </button>
+              <button
+                onClick={handleExportUltraExcel}
+                disabled={exportingExcel}
+                className={ULTRA_PILL_BTN_EXCEL}
+              >
+                <FileSpreadsheet size={13} />
+                <span>{exportingExcel ? 'Building...' : 'Ultra Excel (5 Sheets)'}</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Multi-Dimensional Filter Controls */}
-        <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 no-print">
+        {/* Multi-Dimensional Filter Controls on Soft Ice-Blue Shelf */}
+        <div className={`${ULTRA_FILTER_SHELF_CLS} grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5`}>
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Academic Term</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Academic Term</label>
             <select value={selTerm} onChange={(e) => setSelTerm(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="ALL">All Terms Combined</option>
               {payload.terms.map((t) => (
@@ -365,7 +370,7 @@ export default function AnalyticsHubPage() {
             </select>
           </div>
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Form / Grade Level</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Form / Grade Level</label>
             <select value={selForm} onChange={(e) => setSelForm(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="">All Forms &amp; Grades ({payload.students.length})</option>
               {payload.forms.map((f) => (
@@ -374,7 +379,7 @@ export default function AnalyticsHubPage() {
             </select>
           </div>
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Stream Filter</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Stream Filter</label>
             <select value={selStream} onChange={(e) => setSelStream(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="">All Streams</option>
               {payload.streams.map((st) => (
@@ -383,7 +388,7 @@ export default function AnalyticsHubPage() {
             </select>
           </div>
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Exam Series</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Exam Series</label>
             <select value={selExamType} onChange={(e) => setSelExamType(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="ALL">All Weighted Series</option>
               {examTypeOptions.map((ex) => (
@@ -392,7 +397,7 @@ export default function AnalyticsHubPage() {
             </select>
           </div>
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Subject Focus</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1 pl-2">Subject Focus</label>
             <select value={selSubject} onChange={(e) => setSelSubject(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="">All Subjects ({payload.subjects.length})</option>
               {payload.subjects.map((sb) => (
