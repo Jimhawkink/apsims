@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { GRADE_ORDER } from '@/lib/knec-grading';
 import { GRADE_PALETTE } from '@/components/exams/principal-report/types';
+import { UltraCompactCard, UltraCompactCardSpec, MiniAreaSpark } from '@/components/exams/shared/UltraCompactCard';
 import {
   CBC_META,
   CBC_ORDER,
@@ -41,109 +42,8 @@ import {
 export type HeatmapTabId = 'heatmap' | 'ultra_cards' | 'charts' | 'cohorts' | 'cbc' | 'rankings';
 export type CellDisplayMode = 'count' | 'pct' | 'both';
 
-interface UltraCardSpec {
-  id: string;
-  label: string;
-  value: string;
-  sub: string;
-  accentHex: string;
-  gradientCss: string;
-  icon: React.ReactNode;
-  trendText?: string;
-  trendUp?: boolean;
-  progress?: number;
-  sparkData?: number[];
-}
-
-function SvgSparkline({ data, color, idSuffix }: { data: number[]; color: string; idSuffix: string }) {
-  const safe = data.length >= 2 ? data : [data[0] || 50, data[0] || 50];
-  const min = Math.min(...safe);
-  const max = Math.max(...safe);
-  const span = max - min || 1;
-  const w = 120;
-  const h = 30;
-  const pts = safe
-    .map((v, i) => {
-      const x = (i / (safe.length - 1)) * w;
-      const y = h - 3 - ((v - min) / span) * (h - 6);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
-  const area = `0,${h} ${pts} ${w},${h}`;
-  const gradId = `gh-spark-${idSuffix.replace(/[^a-zA-Z0-9]/g, '')}`;
-
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-7 mt-2 overflow-visible">
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-          <stop offset="100%" stopColor={color} stopOpacity="0.0" />
-        </linearGradient>
-      </defs>
-      <polygon points={area} fill={`url(#${gradId})`} />
-      <polyline points={pts} fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-export function UltraMetricCard({ spec }: { spec: UltraCardSpec }) {
-  return (
-    <div className="group relative overflow-hidden rounded-2xl bg-white border border-slate-200/85 p-4 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
-      {/* Top 3.5px accent ribbon */}
-      <div className="absolute top-0 left-0 right-0 h-[3.5px]" style={{ background: spec.gradientCss }} />
-      {/* Subtle ambient corner glow */}
-      <div
-        className="absolute -top-9 -right-9 w-24 h-24 rounded-full opacity-[0.07] pointer-events-none"
-        style={{ background: spec.accentHex }}
-      />
-
-      <div className="flex items-start justify-between gap-2 mb-2.5">
-        <div
-          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs"
-          style={{ background: `${spec.accentHex}18`, color: spec.accentHex }}
-        >
-          {spec.icon}
-        </div>
-        {spec.trendText && (
-          <span
-            className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-              spec.trendUp === undefined
-                ? 'bg-slate-50 text-slate-600 border-slate-200'
-                : spec.trendUp
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-rose-50 text-rose-700 border-rose-200'
-            }`}
-          >
-            {spec.trendUp !== undefined && (spec.trendUp ? '▲ ' : '▼ ')}
-            {spec.trendText}
-          </span>
-        )}
-      </div>
-
-      <p className="text-[10.5px] font-bold text-slate-500 uppercase tracking-wider truncate">{spec.label}</p>
-      <p className="text-xl sm:text-[22px] font-black text-slate-900 tabular-nums leading-tight mt-0.5 truncate">
-        {spec.value}
-      </p>
-      <p className="text-[11px] text-slate-500 mt-0.5 truncate">{spec.sub}</p>
-
-      {spec.progress !== undefined && (
-        <div className="mt-2.5">
-          <div className="flex justify-between text-[10px] text-slate-500 mb-1">
-            <span>Attainment</span>
-            <span className="font-bold text-slate-700 tabular-nums">{spec.progress}%</span>
-          </div>
-          <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-700"
-              style={{ width: `${Math.min(100, Math.max(0, spec.progress))}%`, background: spec.gradientCss }}
-            />
-          </div>
-        </div>
-      )}
-
-      {spec.sparkData && <SvgSparkline data={spec.sparkData} color={spec.accentHex} idSuffix={spec.id} />}
-    </div>
-  );
+export function UltraMetricCard({ spec }: { spec: UltraCompactCardSpec }) {
+  return <UltraCompactCard spec={spec} />;
 }
 
 function GradePill({ g }: { g: string }) {
@@ -200,7 +100,7 @@ export function GradeHeatmapUI({
   };
 
   // 8 Ultra KPI Cards dynamically built around curriculum mode
-  const ultraKpis = useMemo<UltraCardSpec[]>(() => {
+  const ultraKpis = useMemo<UltraCompactCardSpec[]>(() => {
     const sparkSchool = intel.seriesOlsTrajectory.actualMeans.length >= 2
       ? intel.seriesOlsTrajectory.actualMeans
       : [intel.schoolStats844.q1, intel.schoolStats844.median, intel.schoolStats844.mean, intel.schoolStats844.q3];
@@ -212,7 +112,7 @@ export function GradeHeatmapUI({
       intel.cbc.rubricCounts.EE,
     ];
 
-    const cards: UltraCardSpec[] = [
+    const cards: UltraCompactCardSpec[] = [
       {
         id: 'total-marks',
         label: curriculum === 'cbc' ? 'CBC Assessments' : 'Analyzed Exam Marks',
@@ -1426,7 +1326,7 @@ function SubjectUltraCard844({ s, onInspect }: { s: SubjectHeatmapRow844; onInsp
         <div><div className="text-slate-400">SD</div><div className="font-black text-slate-800">{s.stats.stdDev.toFixed(1)}</div></div>
       </div>
 
-      <SvgSparkline data={s.examSeriesSpark} color={accent} idSuffix={`sub-${s.subjectId}`} />
+      <MiniAreaSpark data={s.examSeriesSpark} color={accent} idSuffix={`sub-${s.subjectId}`} />
     </div>
   );
 }
@@ -1474,7 +1374,7 @@ function CbcAreaUltraCard({ a, onInspect }: { a: CbcSubjectHeatmapRow; onInspect
         <div className="rounded-lg py-1 bg-rose-50 text-rose-700">BE {a.rubricCounts.BE}</div>
       </div>
 
-      <SvgSparkline data={a.spark} color={accent} idSuffix={`cbc-${a.key}`} />
+      <MiniAreaSpark data={a.spark} color={accent} idSuffix={`cbc-${a.key}`} />
     </div>
   );
 }

@@ -34,6 +34,7 @@ import {
 } from '@/components/exams/principal-report/AnalyticsMathEngine';
 import { TeacherAndComparativeWorkbench } from '@/components/exams/principal-report/TeacherAndComparativeWorkbench';
 import { TableInspectorModal } from '@/components/exams/principal-report/DatabaseExplorerAndModals';
+import { UltraCompactCard } from '@/components/exams/shared/UltraCompactCard';
 
 type PerfTab = 'suite' | 'math' | 'league' | 'podium';
 
@@ -431,24 +432,114 @@ export default function TeacherPerformancePage() {
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════════
-          2. 8-CARD BRIGHT FACULTY & BENCHMARK KPI HUD
+          2. 8-CARD SIZABLE ULTRA FACULTY & BENCHMARK DECK
       ══════════════════════════════════════════════════════════════════════ */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {[
-          { label: 'Faculty Staff', val: teacherProfiles.length, sub: `${summary.scoredCount} evaluated`, cls: 'from-cyan-500 to-sky-600' },
-          { label: 'Avg Index', val: `${summary.avgComp}/100`, sub: 'Composite rating', cls: 'from-indigo-500 to-violet-600' },
-          { label: 'School Mean', val: `${computed.schoolAvg.toFixed(1)}%`, sub: `Grade ${computed.meanGrade} (Nat ${NATIONAL_MEAN}%)`, cls: computed.schoolAvg >= NATIONAL_MEAN ? 'from-emerald-500 to-teal-600' : 'from-amber-500 to-orange-600' },
-          { label: 'Pass Rate', val: `${computed.passRate.toFixed(1)}%`, sub: `${computed.passCount} pass entries`, cls: 'from-blue-500 to-indigo-600' },
-          { label: 'OLS Trend', val: `${comparative.examSeriesTrajectory.regression.slope >= 0 ? '+' : ''}${comparative.examSeriesTrajectory.regression.slope.toFixed(2)}`, sub: `Forecast ${comparative.examSeriesTrajectory.forecastPoint}%`, cls: 'from-purple-500 to-fuchsia-600' },
-          { label: 'Top Tier', val: summary.exemplar, sub: `${summary.rising} positive slope`, cls: 'from-emerald-600 to-green-600' },
-          { label: 'CPD Logged', val: `${summary.totalCpd}h`, sub: `${summary.totalLeave}d leave · ${summary.onLeave} out`, cls: 'from-teal-500 to-cyan-600' },
-          { label: 'Needs Coaching', val: summary.atRisk, sub: 'Index < 45 flag', cls: summary.atRisk > 0 ? 'from-rose-500 to-pink-600' : 'from-slate-500 to-slate-600' },
-        ].map((k) => (
-          <div key={k.label} className={`rounded-xl bg-gradient-to-br ${k.cls} text-white p-2.5 shadow-sm`}>
-            <div className="text-[10px] font-bold uppercase opacity-85 truncate">{k.label}</div>
-            <div className="text-base sm:text-lg font-black tabular-nums leading-tight mt-0.5">{k.val}</div>
-            <div className="text-[10px] opacity-85 truncate mt-0.5">{k.sub}</div>
-          </div>
+          {
+            id: 'tp-staff',
+            label: 'Faculty Staff',
+            value: teacherProfiles.length,
+            sub: `${summary.scoredCount} evaluated`,
+            accentHex: '#0891b2',
+            gradientCss: 'linear-gradient(135deg, #0891b2, #38bdf8)',
+            icon: <Users size={15} />,
+            trendText: 'Teaching',
+            trendUp: true,
+            progress: teacherProfiles.length ? Math.round((summary.scoredCount / teacherProfiles.length) * 100) : 0,
+          },
+          {
+            id: 'tp-index',
+            label: 'Avg Index',
+            value: `${summary.avgComp}/100`,
+            sub: 'Composite rating',
+            accentHex: '#4f46e5',
+            gradientCss: 'linear-gradient(135deg, #4f46e5, #8b5cf6)',
+            icon: <Activity size={15} />,
+            trendText: 'Weighted',
+            trendUp: summary.avgComp >= 55,
+            progress: summary.avgComp,
+          },
+          {
+            id: 'tp-mean',
+            label: 'School Mean',
+            value: `${computed.schoolAvg.toFixed(1)}%`,
+            sub: `Grade ${computed.meanGrade} (Nat ${NATIONAL_MEAN}%)`,
+            accentHex: computed.schoolAvg >= NATIONAL_MEAN ? '#059669' : '#d97706',
+            gradientCss:
+              computed.schoolAvg >= NATIONAL_MEAN
+                ? 'linear-gradient(135deg, #059669, #34d399)'
+                : 'linear-gradient(135deg, #d97706, #fbbf24)',
+            icon: <Award size={15} />,
+            trendText: `Gr ${computed.meanGrade}`,
+            trendUp: computed.schoolAvg >= NATIONAL_MEAN,
+            sparkData: comparative.examSeriesTrajectory.actualMeans,
+          },
+          {
+            id: 'tp-pass',
+            label: 'Pass Rate',
+            value: `${computed.passRate.toFixed(1)}%`,
+            sub: `${computed.passCount} pass entries`,
+            accentHex: '#2563eb',
+            gradientCss: 'linear-gradient(135deg, #2563eb, #60a5fa)',
+            icon: <CheckCircle2 size={15} />,
+            trendText: '≥50% Score',
+            trendUp: computed.passRate >= 50,
+            progress: Math.round(computed.passRate),
+          },
+          {
+            id: 'tp-ols',
+            label: 'OLS Trend',
+            value: `${comparative.examSeriesTrajectory.regression.slope >= 0 ? '+' : ''}${comparative.examSeriesTrajectory.regression.slope.toFixed(2)}`,
+            sub: `Forecast ${comparative.examSeriesTrajectory.forecastPoint}%`,
+            accentHex: '#9333ea',
+            gradientCss: 'linear-gradient(135deg, #9333ea, #e879f9)',
+            icon: <TrendingUp size={15} />,
+            trendText: `${comparative.examSeriesTrajectory.forecastPoint}% Next`,
+            trendUp: comparative.examSeriesTrajectory.regression.slope >= 0,
+            sparkData: comparative.examSeriesTrajectory.actualMeans,
+          },
+          {
+            id: 'tp-top',
+            label: 'Top Tier',
+            value: summary.exemplar,
+            sub: `${summary.rising} positive slope`,
+            accentHex: '#10b981',
+            gradientCss: 'linear-gradient(135deg, #059669, #22c55e)',
+            icon: <Sparkles size={15} />,
+            trendText: 'Exemplar',
+            trendUp: true,
+            progress: summary.scoredCount ? Math.round((summary.exemplar / summary.scoredCount) * 100) : 0,
+          },
+          {
+            id: 'tp-cpd',
+            label: 'CPD Logged',
+            value: `${summary.totalCpd}h`,
+            sub: `${summary.totalLeave}d leave · ${summary.onLeave} out`,
+            accentHex: '#0d9488',
+            gradientCss: 'linear-gradient(135deg, #0d9488, #2dd4bf)',
+            icon: <BookOpen size={15} />,
+            trendText: `${summary.onLeave} out now`,
+            trendUp: summary.onLeave === 0,
+            progress: Math.min(100, summary.totalCpd),
+          },
+          {
+            id: 'tp-coach',
+            label: 'Needs Coaching',
+            value: summary.atRisk,
+            sub: 'Index < 45 flag',
+            accentHex: summary.atRisk > 0 ? '#e11d48' : '#64748b',
+            gradientCss:
+              summary.atRisk > 0
+                ? 'linear-gradient(135deg, #e11d48, #fb7185)'
+                : 'linear-gradient(135deg, #64748b, #94a3b8)',
+            icon: <AlertTriangle size={15} />,
+            trendText: summary.atRisk > 0 ? 'Attention' : 'Clear',
+            trendUp: summary.atRisk === 0,
+            sparkData: [summary.exemplar, summary.scoredCount - summary.atRisk, summary.atRisk],
+          },
+        ].map((spec) => (
+          <UltraCompactCard key={spec.id} spec={spec} />
         ))}
       </div>
 

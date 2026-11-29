@@ -30,6 +30,11 @@ import {
   ShieldAlert,
   TrendingUp,
   ExternalLink,
+  Users,
+  CheckCircle2,
+  Layers,
+  Compass,
+  AlertTriangle,
 } from 'lucide-react';
 import { GRADE_ORDER } from '@/lib/knec-grading';
 import { PrincipalReportPayload } from '@/components/exams/principal-report/types';
@@ -37,6 +42,7 @@ import { fetchClientPrincipalFallback } from '@/components/exams/principal-repor
 import { buildDualCurriculumIntelligence } from '@/components/exams/analytics-hub/ExamIntelligenceEngine';
 import { DualCurriculumAnalyticsSuite, HubMainTab } from '@/components/exams/analytics-hub/DualCurriculumAnalyticsSuite';
 import { StudentDossierModal, TableInspectorModal } from '@/components/exams/principal-report/DatabaseExplorerAndModals';
+import { UltraCompactCard } from '@/components/exams/shared/UltraCompactCard';
 
 ChartJS.register(
   CategoryScale,
@@ -389,26 +395,145 @@ export default function AnalyticsHubPage() {
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════════
-          2. 10-CARD DUAL CURRICULUM BRIGHT KPI HUD
+          2. 10-CARD SIZABLE ULTRA TELEMETRY DECK
       ══════════════════════════════════════════════════════════════════════ */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
         {[
-          { label: 'Active Roll', val: intel.totalStudents, sub: `${intel.activeMarksCount.toLocaleString()} exam marks`, cls: 'from-blue-500 to-indigo-600' },
-          { label: '8-4-4 Mean', val: `${intel.schoolStats.mean.toFixed(1)}% (${intel.meanGrade})`, sub: `${intel.meanPoints12.toFixed(2)} / 12 pts · Med ${intel.schoolStats.median.toFixed(0)}%`, cls: 'from-indigo-600 to-violet-600' },
-          { label: 'Pass Rate (≥50%)', val: `${intel.schoolStats.passRate.toFixed(1)}%`, sub: `Excellence (≥75%): ${intel.schoolStats.excellenceRate.toFixed(0)}%`, cls: 'from-emerald-500 to-teal-600' },
-          { label: 'KUCCPS C+ Direct', val: `${intel.kuccpsTiers.degreeQualified} (${intel.kuccpsTiers.degreeRatePct}%)`, sub: `Diploma C/C-: ${intel.kuccpsTiers.diplomaQualified}`, cls: 'from-green-500 to-emerald-600' },
-          { label: 'CBC Mastery (EE+ME)', val: `${intel.cbc.masteryPct.toFixed(1)}%`, sub: `${intel.cbc.rubricCounts.EE} EE · ${intel.cbc.rubricCounts.ME} ME · ${intel.cbc.rubricCounts.BE} BE`, cls: 'from-cyan-500 to-sky-600' },
-          { label: 'OLS Linear Forecast', val: `${intel.comparative.examSeriesTrajectory.forecastPoint}%`, sub: `Slope ${intel.comparative.examSeriesTrajectory.regression.slope >= 0 ? '+' : ''}${intel.comparative.examSeriesTrajectory.regression.slope.toFixed(2)} pts/exam`, cls: 'from-purple-500 to-fuchsia-600' },
-          { label: 'JSS / KPSEA / SBA', val: `${intel.cbc.jssStats.marksCount + intel.cbc.jssStats.kpseaCount + intel.cbc.jssStats.sbaScoresCount}`, sub: `${intel.cbc.jssStats.sbaEvidenceCount} SBA portfolio files`, cls: 'from-teal-500 to-emerald-600' },
-          { label: 'Marks Completion', val: `${intel.overallCompletionPct}%`, sub: `${intel.marksCompletion.length} subject checklists`, cls: 'from-sky-500 to-blue-600' },
-          { label: 'Integrity Index', val: `${intel.integrityScore}/100`, sub: `${intel.anomalies.length} Z-score outliers`, cls: intel.anomalies.length > 5 ? 'from-rose-500 to-pink-600' : 'from-amber-500 to-orange-500' },
-          { label: 'At-Risk & Flags', val: `${intel.atRiskStudents.length + intel.cbc.activeFlags.length}`, sub: `${intel.atRiskStudents.length} 8-4-4 · ${intel.cbc.activeFlags.length} CBC flags`, cls: 'from-rose-500 to-red-600' },
-        ].map((k) => (
-          <div key={k.label} className={`rounded-xl bg-gradient-to-br ${k.cls} text-white p-3 shadow-sm`}>
-            <div className="text-[10px] font-bold uppercase opacity-85 truncate">{k.label}</div>
-            <div className="text-base sm:text-lg font-black tabular-nums leading-tight mt-0.5">{k.val}</div>
-            <div className="text-[10px] opacity-85 truncate mt-0.5">{k.sub}</div>
-          </div>
+          {
+            id: 'hub-roll',
+            label: 'Active Roll',
+            value: intel.totalStudents,
+            sub: `${intel.activeMarksCount.toLocaleString()} exam marks`,
+            accentHex: '#2563eb',
+            gradientCss: 'linear-gradient(135deg, #2563eb, #60a5fa)',
+            icon: <Users size={15} />,
+            trendText: 'Live Roll',
+            trendUp: true,
+            sparkData: [intel.totalStudents * 0.85, intel.totalStudents * 0.92, intel.totalStudents],
+          },
+          {
+            id: 'hub-mean',
+            label: '8-4-4 Mean',
+            value: `${intel.schoolStats.mean.toFixed(1)}% (${intel.meanGrade})`,
+            sub: `${intel.meanPoints12.toFixed(2)} / 12 pts · Med ${intel.schoolStats.median.toFixed(0)}%`,
+            accentHex: '#4f46e5',
+            gradientCss: 'linear-gradient(135deg, #4f46e5, #8b5cf6)',
+            icon: <Award size={15} />,
+            trendText: `${intel.meanPoints12.toFixed(1)} pts`,
+            trendUp: intel.schoolStats.mean >= 50,
+            progress: Math.round(intel.schoolStats.mean),
+          },
+          {
+            id: 'hub-pass',
+            label: 'Pass Rate (≥50%)',
+            value: `${intel.schoolStats.passRate.toFixed(1)}%`,
+            sub: `Excellence (≥75%): ${intel.schoolStats.excellenceRate.toFixed(0)}%`,
+            accentHex: '#059669',
+            gradientCss: 'linear-gradient(135deg, #059669, #34d399)',
+            icon: <CheckCircle2 size={15} />,
+            trendText: `Exc ${intel.schoolStats.excellenceRate.toFixed(0)}%`,
+            trendUp: intel.schoolStats.passRate >= 50,
+            progress: Math.round(intel.schoolStats.passRate),
+          },
+          {
+            id: 'hub-kuccps',
+            label: 'KUCCPS C+ Direct',
+            value: `${intel.kuccpsTiers.degreeQualified} (${intel.kuccpsTiers.degreeRatePct}%)`,
+            sub: `Diploma C/C-: ${intel.kuccpsTiers.diplomaQualified}`,
+            accentHex: '#10b981',
+            gradientCss: 'linear-gradient(135deg, #10b981, #14b8a6)',
+            icon: <GraduationCap size={15} />,
+            trendText: 'Degree Ready',
+            trendUp: intel.kuccpsTiers.degreeRatePct >= 40,
+            progress: Math.round(intel.kuccpsTiers.degreeRatePct),
+          },
+          {
+            id: 'hub-cbc',
+            label: 'CBC Mastery (EE+ME)',
+            value: `${intel.cbc.masteryPct.toFixed(1)}%`,
+            sub: `${intel.cbc.rubricCounts.EE} EE · ${intel.cbc.rubricCounts.ME} ME · ${intel.cbc.rubricCounts.BE} BE`,
+            accentHex: '#0891b2',
+            gradientCss: 'linear-gradient(135deg, #0891b2, #22d3ee)',
+            icon: <Compass size={15} />,
+            trendText: 'MoE Scale',
+            trendUp: intel.cbc.masteryPct >= 60,
+            sparkData: [
+              intel.cbc.rubricCounts.BE,
+              intel.cbc.rubricCounts.AE,
+              intel.cbc.rubricCounts.ME,
+              intel.cbc.rubricCounts.EE,
+            ],
+          },
+          {
+            id: 'hub-ols',
+            label: 'OLS Linear Forecast',
+            value: `${intel.comparative.examSeriesTrajectory.forecastPoint}%`,
+            sub: `Slope ${intel.comparative.examSeriesTrajectory.regression.slope >= 0 ? '+' : ''}${intel.comparative.examSeriesTrajectory.regression.slope.toFixed(2)} pts/exam`,
+            accentHex: '#9333ea',
+            gradientCss: 'linear-gradient(135deg, #9333ea, #e879f9)',
+            icon: <TrendingUp size={15} />,
+            trendText: `R² ${intel.comparative.examSeriesTrajectory.regression.r2.toFixed(2)}`,
+            trendUp: intel.comparative.examSeriesTrajectory.regression.slope >= 0,
+            sparkData: intel.comparative.examSeriesTrajectory.actualMeans,
+          },
+          {
+            id: 'hub-jss',
+            label: 'JSS / KPSEA / SBA',
+            value: intel.cbc.jssStats.marksCount + intel.cbc.jssStats.kpseaCount + intel.cbc.jssStats.sbaScoresCount,
+            sub: `${intel.cbc.jssStats.sbaEvidenceCount} SBA portfolio files`,
+            accentHex: '#0d9488',
+            gradientCss: 'linear-gradient(135deg, #0d9488, #2dd4bf)',
+            icon: <Layers size={15} />,
+            trendText: `${intel.cbc.jssStats.kpseaCount} KPSEA`,
+            trendUp: true,
+            sparkData: [
+              intel.cbc.jssStats.marksCount,
+              intel.cbc.jssStats.kpseaCount,
+              intel.cbc.jssStats.sbaScoresCount,
+              intel.cbc.jssStats.sbaEvidenceCount,
+            ],
+          },
+          {
+            id: 'hub-completion',
+            label: 'Marks Completion',
+            value: `${intel.overallCompletionPct}%`,
+            sub: `${intel.marksCompletion.length} subject checklists`,
+            accentHex: '#0284c7',
+            gradientCss: 'linear-gradient(135deg, #0284c7, #38bdf8)',
+            icon: <BarChart3 size={15} />,
+            trendText: intel.overallCompletionPct >= 85 ? 'On Track' : 'Pending',
+            trendUp: intel.overallCompletionPct >= 75,
+            progress: Math.round(intel.overallCompletionPct),
+          },
+          {
+            id: 'hub-integrity',
+            label: 'Integrity Index',
+            value: `${intel.integrityScore}/100`,
+            sub: `${intel.anomalies.length} Z-score outliers`,
+            accentHex: intel.anomalies.length > 5 ? '#e11d48' : '#d97706',
+            gradientCss:
+              intel.anomalies.length > 5
+                ? 'linear-gradient(135deg, #e11d48, #fb7185)'
+                : 'linear-gradient(135deg, #d97706, #fbbf24)',
+            icon: <ShieldAlert size={15} />,
+            trendText: `${intel.anomalies.length} Z-Flags`,
+            trendUp: intel.anomalies.length <= 5,
+            progress: Math.round(intel.integrityScore),
+          },
+          {
+            id: 'hub-risk',
+            label: 'At-Risk & Flags',
+            value: intel.atRiskStudents.length + intel.cbc.activeFlags.length,
+            sub: `${intel.atRiskStudents.length} 8-4-4 · ${intel.cbc.activeFlags.length} CBC flags`,
+            accentHex: '#dc2626',
+            gradientCss: 'linear-gradient(135deg, #dc2626, #f87171)',
+            icon: <AlertTriangle size={15} />,
+            trendText: 'Intervention',
+            trendUp: false,
+            sparkData: [intel.atRiskStudents.length, intel.cbc.activeFlags.length],
+          },
+        ].map((spec) => (
+          <UltraCompactCard key={spec.id} spec={spec} />
         ))}
       </div>
 
