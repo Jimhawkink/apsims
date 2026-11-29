@@ -34,7 +34,16 @@ import {
 } from '@/components/exams/principal-report/AnalyticsMathEngine';
 import { TeacherAndComparativeWorkbench } from '@/components/exams/principal-report/TeacherAndComparativeWorkbench';
 import { TableInspectorModal } from '@/components/exams/principal-report/DatabaseExplorerAndModals';
-import { UltraCompactCard } from '@/components/exams/shared/UltraCompactCard';
+import {
+  UltraCompactCard,
+  ULTRA_HERO_CARD_CLS,
+  ULTRA_ACTION_TRAY_CLS,
+  ULTRA_FILTER_SELECT_CLS,
+  ULTRA_PILL_BTN_SECONDARY,
+  ULTRA_PILL_BTN_CSV,
+  ULTRA_PILL_BTN_PRINT,
+  ULTRA_PILL_BTN_EXCEL,
+} from '@/components/exams/shared/UltraCompactCard';
 
 type PerfTab = 'suite' | 'math' | 'league' | 'podium';
 
@@ -316,18 +325,18 @@ export default function TeacherPerformancePage() {
       {/* ══════════════════════════════════════════════════════════════════════
           1. EXECUTIVE HERO COMMAND BAR & GLOBAL SCOPE FILTERS
       ══════════════════════════════════════════════════════════════════════ */}
-      <div className="bg-gradient-to-r from-white via-indigo-50/80 to-cyan-50/70 rounded-2xl border border-indigo-200 shadow-sm p-4 space-y-3">
+      <div className={ULTRA_HERO_CARD_CLS}>
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-600 to-cyan-500 text-white flex items-center justify-center shadow-md shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-600 to-cyan-500 text-white flex items-center justify-center shadow-[0_6px_18px_rgba(37,99,235,0.32)] shrink-0">
               <BarChart3 size={21} />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-bold uppercase tracking-wider">
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px] font-bold uppercase tracking-wider">
                   Teacher &amp; Academic Performance Command Suite
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
                   ● {teacherProfiles.length} Staff · {computed.totalEntries.toLocaleString()} Marks · {comparative.classStreamRows.length} Streams
                 </span>
               </div>
@@ -335,51 +344,51 @@ export default function TeacherPerformancePage() {
                 <span>Teacher Value-Added, OLS Linear Regression &amp; Institutional Comparative Analytics</span>
                 <Sparkles size={16} className="text-amber-500" />
               </h1>
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-slate-500">
                 Deep live analytics across Teachers, Subjects, Class Streams, Grade Levels, Curriculum Systems, OLS Linear Trends, Appraisals &amp; Historical KCSE
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 no-print">
+          <div className={ULTRA_ACTION_TRAY_CLS}>
             <button
               onClick={() => loadAll(true)}
               disabled={refreshing}
-              className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+              className={ULTRA_PILL_BTN_SECONDARY}
             >
               <RefreshCw size={13} className={refreshing ? 'animate-spin text-indigo-600' : 'text-indigo-600'} />
               <span>Sync DB</span>
             </button>
             <button
-              onClick={exportUltraExcel}
-              disabled={exportingExcel}
-              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm disabled:opacity-60"
-            >
-              <FileSpreadsheet size={13} />
-              <span>{exportingExcel ? 'Building...' : 'Ultra Excel (4 Sheets)'}</span>
-            </button>
-            <button
               onClick={exportCleanCsv}
-              className="px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-xs font-bold inline-flex items-center gap-1"
+              className={ULTRA_PILL_BTN_CSV}
             >
               <FileText size={13} />
               <span>CSV</span>
             </button>
             <button
               onClick={() => window.print()}
-              className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+              className={ULTRA_PILL_BTN_PRINT}
             >
               <Printer size={13} />
               <span>Print Report</span>
+            </button>
+            <button
+              onClick={exportUltraExcel}
+              disabled={exportingExcel}
+              className={ULTRA_PILL_BTN_EXCEL}
+            >
+              <FileSpreadsheet size={13} />
+              <span>{exportingExcel ? 'Building...' : 'Ultra Excel (4 Sheets)'}</span>
             </button>
           </div>
         </div>
 
         {/* Multi-Scope Live Filters */}
-        <div className="pt-2.5 border-t border-indigo-100 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 no-print">
+        <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 no-print">
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-500 block mb-0.5">Academic Term</label>
-            <select value={selTerm} onChange={(e) => setSelTerm(e.target.value)} className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg">
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Academic Term</label>
+            <select value={selTerm} onChange={(e) => setSelTerm(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="ALL">All Terms Combined</option>
               {payload.terms.map((t) => (
                 <option key={t.id} value={t.id}>{t.term_name} {t.year}</option>
@@ -388,8 +397,8 @@ export default function TeacherPerformancePage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-500 block mb-0.5">Form / Grade</label>
-            <select value={selForm} onChange={(e) => setSelForm(e.target.value)} className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg">
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Form / Grade</label>
+            <select value={selForm} onChange={(e) => setSelForm(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="">All Forms &amp; Grades</option>
               {payload.forms.map((f) => (
                 <option key={f.id} value={f.id}>{f.form_name}</option>
@@ -398,8 +407,8 @@ export default function TeacherPerformancePage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-500 block mb-0.5">Stream Filter</label>
-            <select value={selStream} onChange={(e) => setSelStream(e.target.value)} className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg">
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Stream Filter</label>
+            <select value={selStream} onChange={(e) => setSelStream(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="">All Streams</option>
               {payload.streams.map((st) => (
                 <option key={st.id} value={st.id}>{st.stream_name}</option>
@@ -408,8 +417,8 @@ export default function TeacherPerformancePage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-500 block mb-0.5">Exam Series</label>
-            <select value={selExamType} onChange={(e) => setSelExamType(e.target.value)} className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg">
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Exam Series</label>
+            <select value={selExamType} onChange={(e) => setSelExamType(e.target.value)} className={ULTRA_FILTER_SELECT_CLS}>
               <option value="ALL">All Weighted Series</option>
               {examTypeOptions.map((ex) => (
                 <option key={ex} value={ex}>{ex}</option>
@@ -420,8 +429,8 @@ export default function TeacherPerformancePage() {
           <div className="flex items-end">
             <button
               onClick={() => setShowCharts((v) => !v)}
-              className={`w-full py-1.5 px-3 text-xs font-bold rounded-lg border inline-flex items-center justify-center gap-1.5 ${
-                showCharts ? 'bg-indigo-100 border-indigo-300 text-indigo-800' : 'bg-white border-slate-200 text-slate-600'
+              className={`w-full py-2 px-3 text-xs font-bold rounded-xl border inline-flex items-center justify-center gap-1.5 transition-all ${
+                showCharts ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-slate-50 border-slate-200 text-slate-600'
               }`}
             >
               {showCharts ? <Eye size={13} /> : <EyeOff size={13} />}

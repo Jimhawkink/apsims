@@ -823,26 +823,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 @keyframes loadglow { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 0; } }
                 .sidebar-scroll::-webkit-scrollbar { width: 4px; }
                 .sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
-                .sidebar-scroll::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 4px; }
-                .sidebar-scroll::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+                .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 4px; }
+                .sidebar-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.32); }
             `}</style>
             
             {mobileMenuOpen && (
-                <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-40 lg:hidden" onClick={() => setMobileMenuOpen(false)} />
+                <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40 lg:hidden" onClick={() => setMobileMenuOpen(false)} />
             )}
 
-            {/* ═══ LIGHT THEME SIDEBAR ═══ */}
-            <aside className={`
-                fixed top-0 left-0 h-full z-50 bg-white border-r border-gray-200 shadow-sm
-                transition-all duration-300 ease-in-out flex flex-col
-                ${sidebarCollapsed ? 'w-[68px]' : 'w-[260px]'}
-                ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
-            `}>
+            {/* ═══ DEEP ROYAL NAVY AURORA SIDEBAR ═══ */}
+            <aside
+                className={`
+                    fixed top-0 left-0 h-full z-50 border-r border-white/10 shadow-[4px_0_26px_rgba(4,16,46,0.28)]
+                    transition-all duration-300 ease-in-out flex flex-col
+                    ${sidebarCollapsed ? 'w-[68px]' : 'w-[258px]'}
+                    ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+                `}
+                style={{ background: 'linear-gradient(180deg, #06183d 0%, #091f4d 52%, #06173a 100%)' }}
+            >
                 {/* Logo Header */}
-                <div className={`relative flex items-center min-h-[64px] py-2 border-b border-gray-100 ${sidebarCollapsed ? 'justify-center px-2' : 'px-3'}`}>
+                <div className={`relative flex items-center min-h-[64px] py-2 border-b border-white/10 ${sidebarCollapsed ? 'justify-center px-2' : 'px-3'}`}>
 
                     {/* School icon */}
-                    <div className={`flex-shrink-0 ${sidebarCollapsed ? 'w-9 h-9' : 'w-9 h-9'} rounded-xl overflow-hidden shadow-md`}>
+                    <div className="flex-shrink-0 w-9 h-9 rounded-xl overflow-hidden shadow-[0_4px_14px_rgba(16,185,129,0.3)] ring-1 ring-white/25">
                         <img src="/school-icon.jpg" alt="School" className="w-full h-full object-cover" />
                     </div>
 
@@ -850,32 +853,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     {!sidebarCollapsed && (
                         <div className="ml-2.5 flex-1 min-w-0">
                             <h1
-                                className="font-black tracking-tight leading-tight break-words"
+                                className="font-black tracking-tight leading-tight break-words text-white"
                                 style={{
                                     fontFamily: 'Outfit, sans-serif',
-                                    fontSize: 'clamp(9px, 2.2vw, 13px)',
-                                    background: 'linear-gradient(135deg, #1d4ed8 0%, #7c3aed 50%, #0ea5e9 100%)',
-                                    WebkitBackgroundClip: 'text',
-                                    WebkitTextFillColor: 'transparent',
-                                    backgroundClip: 'text',
+                                    fontSize: 'clamp(9.5px, 2.2vw, 13px)',
                                     wordBreak: 'break-word',
                                     whiteSpace: 'normal',
                                     lineHeight: 1.25,
                                 }}
                                 title={schoolName || 'AlphaSchool'}
                             >
-                                {schoolName || <>Alpha<span style={{ background: 'linear-gradient(135deg,#3b82f6,#7c3aed)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>School</span></>}
+                                {schoolName || <>Alpha<span className="text-emerald-400">School</span></>}
                             </h1>
-                            <p className="text-[8px] text-gray-400 font-semibold tracking-widest uppercase mt-0.5">Management System</p>
+                            <p className="text-[8px] text-emerald-300/80 font-bold tracking-widest uppercase mt-0.5">Intelligence Suite</p>
                         </div>
                     )}
 
-                    {/* Round pill chevron — like reference image */}
+                    {/* Round pill chevron */}
                     {!sidebarCollapsed && (
                         <button
                             onClick={() => setSidebarCollapsed(true)}
                             title="Collapse sidebar"
-                            className="hidden lg:flex flex-shrink-0 ml-1 items-center justify-center w-6 h-6 rounded-full bg-gray-100 hover:bg-blue-100 border border-gray-200 hover:border-blue-300 transition-all text-gray-400 hover:text-blue-600 shadow-sm"
+                            className="hidden lg:flex flex-shrink-0 ml-1 items-center justify-center w-6 h-6 rounded-full bg-white/10 hover:bg-emerald-500/30 border border-white/15 hover:border-emerald-400/50 transition-all text-slate-300 hover:text-white shadow-sm"
                         >
                             <FiChevronLeft size={13} />
                         </button>
@@ -884,26 +883,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         <button
                             onClick={() => setSidebarCollapsed(false)}
                             title="Expand sidebar"
-                            className="hidden lg:flex absolute -right-3.5 top-1/2 -translate-y-1/2 items-center justify-center w-7 h-7 rounded-full bg-white border border-gray-200 hover:border-blue-400 hover:bg-blue-50 shadow-md transition-all text-gray-400 hover:text-blue-600 z-10"
+                            className="hidden lg:flex absolute -right-3.5 top-1/2 -translate-y-1/2 items-center justify-center w-7 h-7 rounded-full bg-[#091f4d] border border-emerald-400/40 hover:border-emerald-300 hover:bg-emerald-600 shadow-md transition-all text-emerald-300 hover:text-white z-10"
                         >
                             <FiChevronRight size={14} />
                         </button>
                     )}
 
-                    {/* Premier layout toggle — hidden */}
-                    {/* {!sidebarCollapsed && (
-                        <button onClick={() => { localStorage.setItem('apsims_theme', 'premier'); setDashTheme('premier'); }} title="Switch to Premier Layout" className="hidden lg:flex flex-shrink-0 ml-1 items-center justify-center w-6 h-6 rounded-full border border-blue-200 bg-blue-50 hover:bg-blue-100 transition-all text-blue-500 hover:text-blue-700">
-                            <FiGrid size={11} />
-                        </button>
-                    )} */}
-
-                    <button onClick={() => setMobileMenuOpen(false)} className="lg:hidden ml-auto text-gray-400 hover:text-gray-600">
+                    <button onClick={() => setMobileMenuOpen(false)} className="lg:hidden ml-auto text-slate-300 hover:text-white">
                         <FiX size={20} />
                     </button>
                 </div>
 
                 {/* Navigation */}
-                <nav className="flex-1 overflow-y-auto overflow-x-hidden sidebar-scroll py-3 px-3 space-y-0.5" style={{ WebkitOverflowScrolling: 'touch' }}>
+                <nav className="flex-1 overflow-y-auto overflow-x-hidden sidebar-scroll py-3 px-2.5 space-y-0.5" style={{ WebkitOverflowScrolling: 'touch' }}>
                     {filteredGroups.map((group) => {
                         const isExpanded = expandedGroups[group.name];
                         const GroupIcon = group.icon;
@@ -916,16 +908,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 const active = isActive(item.href);
                                 return (
                                     <Link key={item.href} href={item.href} onClick={() => setMobileMenuOpen(false)}
-                                        className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-all mb-2
+                                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all mb-1.5
                                             ${active
-                                                ? 'bg-blue-50 text-blue-700 font-semibold'
-                                                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}
-                                            ${sidebarCollapsed ? 'justify-center' : ''}`}
+                                                ? 'bg-gradient-to-r from-emerald-500 to-green-500 text-white shadow-[0_4px_14px_rgba(16,185,129,0.45)]'
+                                                : 'text-slate-300 hover:bg-white/10 hover:text-white'}
+                                            ${sidebarCollapsed ? 'justify-center px-2' : ''}`}
                                         title={sidebarCollapsed ? item.label : undefined}
                                     >
-                                        <ItemIcon size={18} className={active ? 'text-blue-600' : 'text-gray-400'} />
+                                        <ItemIcon size={18} className={active ? 'text-white' : 'text-slate-300'} />
                                         {!sidebarCollapsed && <span>{item.label}</span>}
-                                        {active && !sidebarCollapsed && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-blue-600" />}
+                                        {active && !sidebarCollapsed && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-white" />}
                                     </Link>
                                 );
                             });
@@ -937,18 +929,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 {/* Group Header */}
                                 <button
                                     onClick={() => toggleGroup(group.name)}
-                                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-all
+                                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all
                                         ${isGroupActive
-                                            ? 'text-blue-700 bg-blue-50/50'
-                                            : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}
-                                        ${sidebarCollapsed ? 'justify-center' : ''}`}
+                                            ? 'text-emerald-300 bg-white/10 font-semibold'
+                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'}
+                                        ${sidebarCollapsed ? 'justify-center px-2' : ''}`}
                                     title={sidebarCollapsed ? group.label : undefined}
                                 >
-                                    {GroupIcon && <GroupIcon size={17} className={isGroupActive ? 'text-blue-600' : 'text-gray-400'} />}
+                                    {GroupIcon && <GroupIcon size={17} className={isGroupActive ? 'text-emerald-400' : 'text-slate-300'} />}
                                     {!sidebarCollapsed && (
                                         <>
-                                            <span className="flex-1 text-left">{group.label}</span>
-                                            <FiChevronDown size={14} className={`text-gray-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                                            <span className="flex-1 text-left truncate">{group.label}</span>
+                                            <FiChevronDown size={14} className={`text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-180 text-emerald-300' : ''}`} />
                                         </>
                                     )}
                                 </button>
@@ -957,20 +949,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 <div className={`overflow-y-auto overflow-x-hidden transition-all duration-200 ease-in-out
                                     ${isExpanded && !sidebarCollapsed ? 'max-h-[2000px] opacity-100' : 'max-h-0 opacity-0'}
                                 `}>
-                                    <div className="ml-[22px] pl-3 mt-0.5 space-y-0.5 border-l-2 border-gray-100">
+                                    <div className="ml-[20px] pl-3 mt-1 space-y-0.5 border-l border-white/15">
                                         {group.items.map(item => {
                                             const ItemIcon = item.icon;
                                             const active = isActive(item.href);
                                             return (
                                                 <Link key={item.href} href={item.href} onClick={() => setMobileMenuOpen(false)}
-                                                    className={`flex items-center gap-2 px-2.5 py-[7px] rounded-md text-[12.5px] transition-all
+                                                    className={`flex items-center gap-2 px-2.5 py-[7px] rounded-lg text-[12.5px] transition-all
                                                         ${active
-                                                            ? 'text-blue-700 bg-blue-50 font-semibold border-l-2 border-blue-500 -ml-[3px] pl-[11px]'
-                                                            : 'text-gray-500 hover:text-gray-800 hover:bg-gray-50'}
+                                                            ? 'text-white bg-gradient-to-r from-emerald-500/90 to-teal-500/80 font-semibold shadow-[0_2px_10px_rgba(16,185,129,0.3)]'
+                                                            : 'text-slate-300/90 hover:text-white hover:bg-white/10'}
                                                     `}
                                                 >
-                                                    <ItemIcon size={14} className={active ? 'text-blue-600' : 'text-gray-400'} />
-                                                    <span>{item.label}</span>
+                                                    <ItemIcon size={14} className={active ? 'text-white' : 'text-slate-400'} />
+                                                    <span className="truncate">{item.label}</span>
                                                 </Link>
                                             );
                                         })}
@@ -982,26 +974,26 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </nav>
 
                 {/* User Panel */}
-                <div className={`border-t border-gray-100 ${sidebarCollapsed ? 'p-2' : 'p-3'}`}>
+                <div className={`border-t border-white/10 ${sidebarCollapsed ? 'p-2' : 'p-3'}`}>
                     {!sidebarCollapsed ? (
-                        <div className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-gray-50 transition-colors">
-                            <div className="w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold shadow-sm" style={{ background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}>
+                        <div className="flex items-center gap-2.5 p-2 rounded-xl bg-white/8 border border-white/10 hover:bg-white/12 transition-colors">
+                            <div className="w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold shadow-sm ring-1 ring-white/25" style={{ background: 'linear-gradient(135deg, #10b981, #0284c7)' }}>
                                 {user.full_name?.charAt(0)?.toUpperCase() || '?'}
                             </div>
                             <div className="flex-1 min-w-0">
-                                <p className="text-[12.5px] font-semibold text-gray-800 truncate">{user.full_name}</p>
-                                <p className="text-[10.5px] text-blue-600 capitalize font-medium">{user.role}</p>
+                                <p className="text-[12.5px] font-semibold text-white truncate">{user.full_name}</p>
+                                <p className="text-[10.5px] text-emerald-300 capitalize font-medium">{user.role}</p>
                             </div>
-                            <button onClick={handleLogout} className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-md transition-colors" title="Logout">
+                            <button onClick={handleLogout} className="p-1.5 text-slate-300 hover:text-rose-300 hover:bg-rose-500/20 rounded-lg transition-colors" title="Logout">
                                 <FiLogOut size={15} />
                             </button>
                         </div>
                     ) : (
                         <div className="flex flex-col items-center gap-2">
-                            <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold" style={{ background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}>
+                            <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold ring-1 ring-white/25" style={{ background: 'linear-gradient(135deg, #10b981, #0284c7)' }}>
                                 {user.full_name?.charAt(0)?.toUpperCase() || '?'}
                             </div>
-                            <button onClick={handleLogout} className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-md transition-colors" title="Logout">
+                            <button onClick={handleLogout} className="p-1.5 text-slate-300 hover:text-rose-300 hover:bg-rose-500/20 rounded-lg transition-colors" title="Logout">
                                 <FiLogOut size={15} />
                             </button>
                         </div>
@@ -1010,112 +1002,115 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </aside>
 
             {/* ═══ MAIN CONTENT ═══ */}
-            <main className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ${sidebarCollapsed ? 'lg:ml-[68px]' : 'lg:ml-[260px]'} min-w-0 max-w-full overflow-x-hidden`}>
+            <main className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ${sidebarCollapsed ? 'lg:ml-[68px]' : 'lg:ml-[258px]'} min-w-0 max-w-full overflow-x-hidden`}>
                 {/* ── Offline banner + premium sync overlay ── */}
                 {SyncUI}
 
-                {/* ── Top Floating Glass Island Header (Exact Match to Premium UI Kit) ── */}
-                <div className="sticky top-0 z-30 px-4 lg:px-6 pt-2.5 pb-2.5 bg-[#edf3fb]/90 backdrop-blur-md transition-all">
-                    <header className="bg-white/85 backdrop-blur-xl border border-white/95 shadow-[0_4px_20px_rgba(20,50,120,0.06),0_1px_3px_rgba(0,0,0,0.03)] rounded-2xl px-4 lg:px-5 py-2 flex items-center justify-between transition-all">
-                        {/* Left: Mobile Menu + Soft Ice-Blue Pill Search Bar */}
+                {/* ── Luminous Emerald-Teal-Blue Aurora Header Bar ── */}
+                <div
+                    className="sticky top-0 z-30 px-4 lg:px-6 py-2.5 relative overflow-visible shadow-[0_6px_26px_rgba(6,78,120,0.22)]"
+                    style={{
+                        background:
+                            'radial-gradient(ellipse at 14% 30%, rgba(74, 222, 128, 0.55) 0%, transparent 45%), radial-gradient(ellipse at 65% 80%, rgba(56, 189, 248, 0.5) 0%, transparent 50%), linear-gradient(110deg, #064e3b 0%, #059669 28%, #0284c7 68%, #1d4ed8 100%)',
+                    }}
+                >
+                    <header className="flex items-center justify-between gap-3">
+                        {/* Left: Mobile Menu + Crisp White Floating Pill Search Bar */}
                         <div className="flex items-center gap-3">
                             <button
                                 onClick={() => setMobileMenuOpen(true)}
-                                className="lg:hidden p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+                                className="lg:hidden p-2 rounded-full bg-white/15 border border-white/25 text-white hover:bg-white/25 transition-colors"
                             >
                                 <LucideMenu size={20} strokeWidth={2.2} />
                             </button>
                             <div
-                                className="hidden sm:flex items-center gap-3 bg-[#f0f5fc] hover:bg-white hover:border-blue-400 border border-[#e2ecf8] rounded-full px-4 py-2 w-72 sm:w-80 md:w-96 cursor-pointer shadow-[inset_0_1px_3px_rgba(0,30,80,0.04)] transition-all duration-200 group"
+                                className="hidden sm:flex items-center gap-3 bg-white/95 hover:bg-white border border-white rounded-full px-4 py-2 w-72 sm:w-80 md:w-96 cursor-pointer shadow-[0_6px_22px_rgba(4,40,80,0.18)] transition-all duration-200 group"
                                 onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))}
                                 title="Search (Ctrl+K)"
                             >
-                                <LucideSearch className="text-[#8a9bb5] group-hover:text-blue-500 transition-colors" size={16} strokeWidth={2.4} />
-                                <span className="text-xs text-[#7a8da8] group-hover:text-slate-600 select-none flex-1 font-medium">Search students, staff, reports...</span>
-                                <span className="text-[10px] text-slate-500 font-mono font-bold bg-white px-2.5 py-0.5 rounded-full border border-slate-200/80 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">Ctrl + K</span>
+                                <LucideSearch className="text-slate-500 group-hover:text-emerald-600 transition-colors" size={16} strokeWidth={2.4} />
+                                <span className="text-xs text-slate-500 group-hover:text-slate-700 select-none flex-1 font-medium">Search students, staff, reports...</span>
+                                <span className="text-[10px] text-slate-600 font-mono font-bold bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">Ctrl + K</span>
                             </div>
                         </div>
 
-                        {/* Right Controls: Glowing Wifi, Bell (3), Settings, Divider, User Pill, + New Action */}
-                        <div className="flex items-center gap-2.5">
-                            {/* Glowing Mint Wifi Orb */}
+                        {/* Right Controls: Glowing Emerald Wifi, Frosted Bell (3), Frosted Settings, Glass User Pill, Emerald + New Action */}
+                        <div className="flex items-center gap-2 sm:gap-2.5">
+                            {/* Glowing Emerald Wifi Orb */}
                             <div
-                                className={`w-10 h-10 rounded-full flex items-center justify-center border shadow-[0_2px_8px_rgba(16,185,129,0.15)] transition-all hover:scale-105 ${
+                                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center border transition-all hover:scale-105 ${
                                     isOffline
-                                        ? 'bg-amber-50 text-amber-600 border-amber-200'
-                                        : 'bg-[#e8faf3] text-[#10b981] border-[#c6f6e5]'
+                                        ? 'bg-amber-500/90 text-white border-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.55)]'
+                                        : 'bg-emerald-500/90 text-white border-emerald-200/70 shadow-[0_0_18px_rgba(16,185,129,0.65)]'
                                 }`}
                                 title={isOffline ? 'Offline' : 'Online & Connected'}
                             >
-                                {isOffline ? <LucideWifiOff size={17} strokeWidth={2.4} /> : <LucideWifi size={17} strokeWidth={2.4} />}
+                                {isOffline ? <LucideWifiOff size={16} strokeWidth={2.4} /> : <LucideWifi size={16} strokeWidth={2.4} />}
                             </div>
 
-                            {/* White Glossy Notification Bell */}
+                            {/* Frosted Glass Notification Bell */}
                             <Link
                                 href="/dashboard/notifications"
-                                className="relative w-10 h-10 rounded-full bg-white border border-slate-200/80 text-slate-600 hover:text-blue-600 hover:border-blue-300 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:scale-105 transition-all"
+                                className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 text-white flex items-center justify-center shadow-sm hover:scale-105 transition-all"
                                 title="Notifications"
                             >
-                                <LucideBell size={17} strokeWidth={2.2} />
-                                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-gradient-to-tr from-rose-500 to-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center shadow-[0_2px_6px_rgba(239,68,68,0.4)]">
+                                <LucideBell size={16} strokeWidth={2.2} />
+                                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-gradient-to-tr from-rose-500 to-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center shadow-[0_2px_6px_rgba(239,68,68,0.5)]">
                                     3
                                 </span>
                             </Link>
 
-                            {/* White Glossy Settings Button */}
+                            {/* Frosted Glass Settings Button */}
                             <Link
                                 href="/dashboard/settings"
-                                className="w-10 h-10 rounded-full bg-white border border-slate-200/80 text-slate-600 hover:text-blue-600 hover:border-blue-300 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:scale-105 transition-all"
+                                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 text-white flex items-center justify-center shadow-sm hover:scale-105 transition-all"
                                 title="Settings"
                             >
-                                <LucideSettings size={17} strokeWidth={2.2} />
+                                <LucideSettings size={16} strokeWidth={2.2} />
                             </Link>
 
-                            {/* Clean Vertical Divider */}
-                            <div className="h-6 w-[1.5px] bg-slate-200/80 mx-1" />
-
-                            {/* Premium User Profile Pill */}
+                            {/* Glass User Profile Pill */}
                             {user && (
                                 <div className="relative group">
                                     <button
-                                        className="flex items-center gap-2.5 bg-white border border-slate-200/80 rounded-full pl-1.5 pr-3.5 py-1.5 shadow-[0_2px_10px_rgba(0,0,0,0.04)] hover:border-blue-300 hover:shadow-md transition-all cursor-pointer"
+                                        className="flex items-center gap-2.5 bg-slate-900/35 hover:bg-slate-900/45 backdrop-blur-md border border-white/25 rounded-full pl-1.5 pr-3.5 py-1 shadow-md transition-all cursor-pointer"
                                         title={`${user.full_name} — ${user.role}`}
                                     >
                                         <div
-                                            className="w-8 h-8 rounded-full flex items-center justify-center text-white shadow-[0_2px_8px_rgba(37,99,235,0.35)] flex-shrink-0"
-                                            style={{ background: 'linear-gradient(135deg,#2563eb 0%,#1e40af 100%)' }}
+                                            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-white shadow-[0_2px_8px_rgba(37,99,235,0.45)] flex-shrink-0 ring-1 ring-white/30"
+                                            style={{ background: 'linear-gradient(135deg,#2563eb 0%,#1d4ed8 100%)' }}
                                         >
-                                            <LucideUser size={15} strokeWidth={2.5} />
+                                            <LucideUser size={14} strokeWidth={2.5} />
                                         </div>
                                         <div className="hidden md:block text-left leading-tight">
-                                            <p className="text-[12px] font-black text-slate-800 tracking-tight leading-none uppercase">{user.full_name}</p>
-                                            <p className="text-[10px] text-slate-400 font-semibold capitalize leading-none mt-1">{user.role || 'Admin'}</p>
+                                            <p className="text-[11.5px] font-black text-white tracking-tight leading-none uppercase">{user.full_name}</p>
+                                            <p className="text-[10px] text-emerald-200 font-semibold capitalize leading-none mt-1">{user.role || 'Admin'}</p>
                                         </div>
-                                        <LucideChevronDown size={14} strokeWidth={2.4} className="text-slate-400 hidden md:block" />
+                                        <LucideChevronDown size={13} strokeWidth={2.4} className="text-white/80 hidden md:block" />
                                     </button>
 
                                     {/* Dropdown Menu */}
-                                    <div className="absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 z-50 overflow-hidden">
-                                        <div className="px-4 py-3 bg-gradient-to-r from-blue-600 to-indigo-700 text-white">
+                                    <div className="absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl shadow-2xl border border-slate-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 z-50 overflow-hidden">
+                                        <div className="px-4 py-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-blue-700 text-white">
                                             <div className="flex items-center gap-3">
                                                 <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center text-white font-black text-base shadow-sm">
                                                     <LucideUser size={18} strokeWidth={2.5} />
                                                 </div>
                                                 <div className="min-w-0">
                                                     <p className="font-bold text-sm truncate">{user.full_name}</p>
-                                                    <p className="text-blue-100 text-xs truncate">@{user.username}</p>
+                                                    <p className="text-emerald-100 text-xs truncate">@{user.username}</p>
                                                     <span className="inline-block mt-0.5 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 bg-white/20 rounded-full">{user.role}</span>
                                                 </div>
                                             </div>
                                         </div>
                                         <div className="p-2 space-y-0.5">
-                                            <Link href="/dashboard/settings" className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors text-xs font-semibold">
+                                            <Link href="/dashboard/settings" className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors text-xs font-semibold">
                                                 <LucideUser size={14} strokeWidth={2} /> My Profile
                                             </Link>
-                                            <Link href="/dashboard/settings" className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors text-xs font-semibold">
+                                            <Link href="/dashboard/settings" className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors text-xs font-semibold">
                                                 <LucideKey size={14} strokeWidth={2} /> Change Password
                                             </Link>
-                                            <Link href="/dashboard/audit" className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors text-xs font-semibold">
+                                            <Link href="/dashboard/audit" className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors text-xs font-semibold">
                                                 <LucideShield size={14} strokeWidth={2} /> Audit Log
                                             </Link>
                                             <hr className="my-1 border-slate-100" />
@@ -1127,36 +1122,36 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 </div>
                             )}
 
-                            {/* Royal Electric Blue Glowing + New Action Button */}
+                            {/* Vibrant Glowing Emerald + New Action Button */}
                             <div className="relative">
                                 <button
                                     type="button"
                                     onClick={() => setShowNewActionMenu(!showNewActionMenu)}
-                                    className="flex items-center gap-2 text-white font-bold text-xs px-5 py-2.5 rounded-2xl shadow-[0_6px_20px_rgba(29,99,237,0.35)] hover:shadow-[0_8px_25px_rgba(29,99,237,0.45)] hover:scale-[1.02] active:scale-95 transition-all duration-200"
-                                    style={{ background: 'linear-gradient(135deg, #1d63ed 0%, #1e40af 100%)' }}
+                                    className="flex items-center gap-1.5 text-white font-bold text-xs px-4 py-2 rounded-full border border-emerald-200/40 shadow-[0_6px_20px_rgba(16,185,129,0.45)] hover:shadow-[0_8px_24px_rgba(16,185,129,0.6)] hover:scale-[1.02] active:scale-95 transition-all duration-200"
+                                    style={{ background: 'linear-gradient(135deg, #22c55e 0%, #059669 100%)' }}
                                 >
-                                    <LucidePlus size={16} strokeWidth={2.8} />
+                                    <LucidePlus size={15} strokeWidth={2.8} />
                                     <span className="font-bold tracking-wide">New Action</span>
-                                    <LucideChevronDown size={14} strokeWidth={2.4} className={`transition-transform duration-200 ${showNewActionMenu ? 'rotate-180' : ''}`} />
+                                    <LucideChevronDown size={13} strokeWidth={2.4} className={`transition-transform duration-200 ${showNewActionMenu ? 'rotate-180' : ''}`} />
                                 </button>
 
                                 {/* Dropdown Menu */}
                                 {showNewActionMenu && (
                                     <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-slate-100 p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
                                         <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider px-3 py-1.5">Quick Shortcuts</p>
-                                        <Link href="/dashboard/fees/collect" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">
+                                        <Link href="/dashboard/fees/collect" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
                                             <LucideCreditCard size={15} strokeWidth={2} className="text-emerald-600" /> Collect Fee Payment
                                         </Link>
                                         <Link href="/dashboard/students/admissions" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">
                                             <LucideUserPlus size={15} strokeWidth={2} className="text-blue-600" /> Register New Student
                                         </Link>
-                                        <Link href="/dashboard/exams/marks" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">
+                                        <Link href="/dashboard/exams/marks" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-700 transition-colors">
                                             <LucideFileText size={15} strokeWidth={2} className="text-amber-600" /> Enter Exam Marks
                                         </Link>
-                                        <Link href="/dashboard/expenses" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">
+                                        <Link href="/dashboard/expenses" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
                                             <LucideDollarSign size={15} strokeWidth={2} className="text-red-500" /> Add School Expense
                                         </Link>
-                                        <Link href="/dashboard/fees/bulk-reminders" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">
+                                        <Link href="/dashboard/fees/bulk-reminders" onClick={() => setShowNewActionMenu(false)} className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-700 transition-colors">
                                             <LucideMessageSquare size={15} strokeWidth={2} className="text-purple-600" /> Broadcast Bulk SMS
                                         </Link>
                                     </div>
@@ -1169,7 +1164,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 {/* 🔴 LIVE: Supabase Realtime — fee payments, attendance, discipline */}
                 <RealtimeProvider />
                 {/* Page Content */}
-                <div className="px-3 sm:px-4 lg:px-6 pb-6 flex-1 min-w-0 max-w-full overflow-x-hidden">
+                <div className="px-3 sm:px-4 lg:px-6 pt-4 pb-6 flex-1 min-w-0 max-w-full overflow-x-hidden">
                     <SingleRecordFocusGate>{children}</SingleRecordFocusGate>
                 </div>
             </main>

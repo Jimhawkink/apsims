@@ -37,6 +37,15 @@ import { fetchClientPrincipalFallback } from '@/components/exams/principal-repor
 import { StudentDossierModal, TableInspectorModal } from '@/components/exams/principal-report/DatabaseExplorerAndModals';
 import { buildHeatmapIntelligence, CBC_ORDER, CurriculumMode } from '@/components/exams/grade-heatmap/HeatmapEngine';
 import { GradeHeatmapUI, HeatmapTabId } from '@/components/exams/grade-heatmap/GradeHeatmapUI';
+import {
+  ULTRA_HERO_CARD_CLS,
+  ULTRA_ACTION_TRAY_CLS,
+  ULTRA_FILTER_SELECT_CLS,
+  ULTRA_PILL_BTN_SECONDARY,
+  ULTRA_PILL_BTN_CSV,
+  ULTRA_PILL_BTN_PRINT,
+  ULTRA_PILL_BTN_EXCEL,
+} from '@/components/exams/shared/UltraCompactCard';
 
 ChartJS.register(
   CategoryScale,
@@ -291,33 +300,33 @@ export default function GradeHeatmapPage() {
       {/* ══════════════════════════════════════════════════════════════════════
           1. ULTRA COMMAND HERO HEADER & MULTI-DIMENSIONAL FILTERS
       ══════════════════════════════════════════════════════════════════════ */}
-      <div className="bg-gradient-to-r from-white via-indigo-50/80 to-cyan-50/75 rounded-2xl border border-indigo-200 shadow-sm p-4 space-y-3">
+      <div className={ULTRA_HERO_CARD_CLS}>
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-600 to-cyan-500 text-white flex items-center justify-center shadow-md shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-600 to-cyan-500 text-white flex items-center justify-center shadow-[0_6px_18px_rgba(37,99,235,0.32)] shrink-0">
               <Sparkles size={20} />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-bold uppercase tracking-wider">
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px] font-bold uppercase tracking-wider">
                   Ultra Grade &amp; Competency Matrix
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
                   ● {scopeLabel} · {intel.marksCount.toLocaleString()} Marks · {intel.cbc.totalEntries.toLocaleString()} CBC
                 </span>
               </div>
               <h1 className="text-lg sm:text-xl font-black text-slate-900 mt-1">
                 {payload.school?.school_name || 'APSIMS'} — Subject × Grade &amp; CBC Rubric Heatmap
               </h1>
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-slate-500">
                 Interactive 12-grade KNEC matrix, stream parity heatmaps, Ultra Subject Cards, OLS regression trajectories &amp; Kenya MoE CBC Strands
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 no-print">
+          <div className={ULTRA_ACTION_TRAY_CLS}>
             {/* 3-Way Curriculum Selector */}
-            <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-indigo-200 shadow-xs">
+            <div className="flex items-center gap-1 bg-white p-0.5 rounded-full border border-slate-200 shadow-xs">
               {[
                 { k: 'dual', l: 'Dual View', icon: <Layers size={12} /> },
                 { k: '844', l: '8-4-4 KCSE', icon: <BookOpen size={12} /> },
@@ -329,7 +338,7 @@ export default function GradeHeatmapPage() {
                     setCurriculum(m.k as CurriculumMode);
                     if (m.k === 'cbc' && activeTab === 'charts') setActiveTab('cbc');
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition ${
                     curriculum === m.k
                       ? 'bg-indigo-600 text-white shadow-xs'
                       : 'text-slate-600 hover:bg-slate-100'
@@ -343,7 +352,7 @@ export default function GradeHeatmapPage() {
 
             <Link
               href="/dashboard/exams/analytics-hub"
-              className="px-3 py-1.5 rounded-xl bg-white border border-purple-200 text-purple-700 hover:bg-purple-50 text-xs font-bold inline-flex items-center gap-1"
+              className="px-3.5 py-1.5 rounded-full bg-white border border-purple-200 text-purple-700 hover:bg-purple-50 text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-all"
             >
               <span>Analytics Hub</span>
               <ExternalLink size={11} />
@@ -351,44 +360,44 @@ export default function GradeHeatmapPage() {
             <button
               onClick={() => loadAll(true)}
               disabled={refreshing}
-              className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+              className={ULTRA_PILL_BTN_SECONDARY}
             >
               <RefreshCw size={13} className={refreshing ? 'animate-spin text-indigo-600' : 'text-indigo-600'} />
               <span>Sync</span>
             </button>
             <button
-              onClick={handleExportUltraExcel}
-              disabled={exportingExcel}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm disabled:opacity-60"
-            >
-              <FileSpreadsheet size={13} />
-              <span>{exportingExcel ? 'Building...' : 'Ultra Excel (4 Sheets)'}</span>
-            </button>
-            <button
               onClick={handleExportCsv}
-              className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-xs font-bold inline-flex items-center gap-1"
+              className={ULTRA_PILL_BTN_CSV}
             >
               <FileText size={12} />
               <span>CSV</span>
             </button>
             <button
               onClick={() => window.print()}
-              className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+              className={ULTRA_PILL_BTN_PRINT}
             >
               <Printer size={13} />
               <span>Print</span>
+            </button>
+            <button
+              onClick={handleExportUltraExcel}
+              disabled={exportingExcel}
+              className={ULTRA_PILL_BTN_EXCEL}
+            >
+              <FileSpreadsheet size={13} />
+              <span>{exportingExcel ? 'Building...' : 'Ultra Excel (4 Sheets)'}</span>
             </button>
           </div>
         </div>
 
         {/* 6 Live Schema-Safe Filter Controls */}
-        <div className="pt-2.5 border-t border-indigo-100 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 no-print">
+        <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 no-print">
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-500 block mb-0.5">Academic Term</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Academic Term</label>
             <select
               value={selTerm}
               onChange={(e) => setSelTerm(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+              className={ULTRA_FILTER_SELECT_CLS}
             >
               <option value="ALL">All Terms Combined</option>
               {payload.terms.map((t) => (
@@ -400,11 +409,11 @@ export default function GradeHeatmapPage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-500 block mb-0.5">Form / Grade Level</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Form / Grade Level</label>
             <select
               value={selForm}
               onChange={(e) => setSelForm(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+              className={ULTRA_FILTER_SELECT_CLS}
             >
               <option value="">All Forms &amp; Grades ({payload.students.length})</option>
               {payload.forms.map((f) => (
@@ -416,11 +425,11 @@ export default function GradeHeatmapPage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-500 block mb-0.5">Stream Filter</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Stream Filter</label>
             <select
               value={selStream}
               onChange={(e) => setSelStream(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+              className={ULTRA_FILTER_SELECT_CLS}
             >
               <option value="">All Streams</option>
               {payload.streams.map((st) => (
@@ -430,11 +439,11 @@ export default function GradeHeatmapPage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-500 block mb-0.5">Exam Series</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Exam Series</label>
             <select
               value={selExamType}
               onChange={(e) => setSelExamType(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+              className={ULTRA_FILTER_SELECT_CLS}
             >
               <option value="ALL">All Weighted Series</option>
               {examTypeOptions.map((ex) => (
@@ -444,11 +453,11 @@ export default function GradeHeatmapPage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-500 block mb-0.5">Department</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Department</label>
             <select
               value={selDepartment}
               onChange={(e) => setSelDepartment(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+              className={ULTRA_FILTER_SELECT_CLS}
             >
               <option value="">All Departments</option>
               {intel.departmentNames.map((d) => (
@@ -458,14 +467,14 @@ export default function GradeHeatmapPage() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-500 block mb-0.5">Search Subject / Teacher</label>
+            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Search Subject / Teacher</label>
             <div className="relative">
-              <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter subjects..."
-                className="w-full pl-7 pr-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-400"
+                className="w-full pl-8 pr-3 py-2 text-xs font-bold bg-slate-50/85 hover:bg-white border border-slate-200/85 rounded-xl text-slate-800 shadow-[0_2px_6px_rgba(15,23,42,0.03)] focus:outline-none focus:border-indigo-400"
               />
             </div>
           </div>
