@@ -407,6 +407,7 @@ export async function GET(req: NextRequest) {
     roleDefinitions,
     schoolUsers,
     openApiCatalog,
+    teacherSubjectStreams,
   ] = await Promise.all([
     safeSelect(supabase, 'school_details', { orderCol: 'id', ascending: true }),
     safeSelect(supabase, 'school_settings', { orderCol: 'id', ascending: true }),
@@ -577,6 +578,7 @@ export async function GET(req: NextRequest) {
     safeSelect(supabase, 'school_role_definitions', { orderCol: 'id', ascending: true }),
     safeSelect(supabase, 'school_users', { select: 'id,username,full_name,email,role,user_type,is_active,last_login,school_section', orderCol: 'id', ascending: true }),
     fetchOpenApiCatalog(),
+    safeSelect(supabase, 'teacher_subject_streams', { limit: 500 }),
   ]);
 
   const mpesaExactTotal = (mpesaCountRes as any)?.count ?? 0;
@@ -896,6 +898,7 @@ export async function GET(req: NextRequest) {
     subjects,
     studentSubjects844,
     subjectTeachers,
+    teacherSubjectStreams,
     teachers,
     supportTeachers,
     subordinateStaff,

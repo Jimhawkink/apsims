@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
 import {
-  Chart as ChartJS, CategoryScale, LinearScale, BarElement, LineElement,
+  Chart as ChartJS, CategoryScale, LinearScale, RadialLinearScale, BarElement, LineElement,
   PointElement, ArcElement, Title, Tooltip, Legend, Filler
 } from 'chart.js';
 import {
@@ -20,6 +20,7 @@ import { fetchClientPrincipalFallback } from '@/components/exams/principal-repor
 import { exportPrincipalMasterExcel } from '@/components/exams/principal-report/ExcelWorkbookExport';
 import { AcademicAndCbcPairs } from '@/components/exams/principal-report/ChartsAndPairsA';
 import { FinanceAndOpsPairs } from '@/components/exams/principal-report/FinanceAndOpsPairs';
+import { TeacherAndComparativeWorkbench } from '@/components/exams/principal-report/TeacherAndComparativeWorkbench';
 import {
   AllDatabaseTablesExplorer,
   TableInspectorModal,
@@ -28,9 +29,9 @@ import {
   GovernanceActionModal,
 } from '@/components/exams/principal-report/DatabaseExplorerAndModals';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, ArcElement, Title, Tooltip, Legend, Filler);
+ChartJS.register(CategoryScale, LinearScale, RadialLinearScale, BarElement, LineElement, PointElement, ArcElement, Title, Tooltip, Legend, Filler);
 
-type LensKey = 'master' | 'academics' | 'fees' | 'finance' | 'hr' | 'ops' | 'database';
+type LensKey = 'master' | 'teachers' | 'academics' | 'fees' | 'finance' | 'hr' | 'ops' | 'database';
 
 export default function PrincipalReportPage() {
   const [payload, setPayload] = useState<PrincipalReportPayload | null>(null);
@@ -560,6 +561,7 @@ export default function PrincipalReportPage() {
         <div className="flex flex-wrap items-center gap-1.5 pt-1 no-print">
           {[
             { k: 'master', l: 'Full Master Dossier (All Sections)', badge: `${payload.meta.populatedTablesCount} DB` },
+            { k: 'teachers', l: 'Teacher, Linear & Stream Analytics', badge: `${payload.teachers.length} Staff` },
             { k: 'academics', l: 'Exams, Merit, CBC & JSS', badge: `${computed.totalEntries + payload.cbcAssessments.length}` },
             { k: 'fees', l: 'Fees & M-Pesa Telemetry', badge: `${payload.feePayments.length} + ${payload.mpesaSummary.totalCount}` },
             { k: 'finance', l: 'Income, Expenses, Banks & P&L', badge: fmtCompactKES(computed.fin.netAllTimePosition) },
@@ -678,6 +680,16 @@ export default function PrincipalReportPage() {
           onSelectSubject={(sub) => setSelectedSubject(sub)}
           onOpenGovernanceModal={(t) => setGovernanceTab(t || 'locks')}
           onAction={handleAction}
+        />
+      )}
+
+      {(activeLens === 'master' || activeLens === 'teachers' || activeLens === 'academics' || activeLens === 'hr') && (
+        <TeacherAndComparativeWorkbench
+          payload={payload}
+          computed={computed}
+          filters={{ selTerm, selForm, selStream, selExamType }}
+          showCharts={showCharts}
+          onInspectTable={(tb) => setInspectTableName(tb)}
         />
       )}
 

@@ -26,6 +26,7 @@ export interface PrincipalReportPayload {
   subjects: any[];
   studentSubjects844: any[];
   subjectTeachers: any[];
+  teacherSubjectStreams?: any[];
   teachers: any[];
   supportTeachers: any[];
   subordinateStaff: any[];

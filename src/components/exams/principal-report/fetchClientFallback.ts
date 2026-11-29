@@ -33,7 +33,7 @@ export async function fetchClientPrincipalFallback(): Promise<PrincipalReportPay
     assets, assetsUltra, assetMaintenance, libraryBooks, libraryCheckouts, libraryTransactions, storeItems, storePurchases, storeIssuances, storeIssuanceApprovals, storeAuditLog, purchaseOrders, poItems, suppliers, supplierInvoices, supplierPayments, classrooms,
     schemesOfWork, schemeWeeks, schemeLessons, topics, lessonPlans, syllabusCoverage, timetableEntries, timetablePeriods, timetableRequirements,
     attendance, dailyAttendance, disciplineRecords, disciplineLegacy, guidanceReferrals, guidanceSessions, clinicVisits, healthRecords, leaveOuts, biometricLogs, admissions, alumni, hostels, transportRoutes, transportVehicles,
-    bogMeetings, bogMembers, bogResolutions, academicEvents, portalUsers, chatRooms, chatMessages, auditLog, reportCardLayouts, documentCounters, mpesaCountRes, auditCountRes, roleDefinitions, schoolUsers,
+    bogMeetings, bogMembers, bogResolutions, academicEvents, portalUsers, chatRooms, chatMessages, auditLog, reportCardLayouts, documentCounters, mpesaCountRes, auditCountRes, roleDefinitions, schoolUsers, teacherSubjectStreams,
   ] = await Promise.all([
     safeAnon('school_details', { order: 'id', ascending: true }),
     safeAnon('school_settings', { order: 'id', ascending: true }),
@@ -196,6 +196,7 @@ export async function fetchClientPrincipalFallback(): Promise<PrincipalReportPay
     supabase.from('school_audit_log').select('id', { count: 'exact', head: true }),
     safeAnon('school_role_definitions', { order: 'id', ascending: true }),
     safeAnon('school_users', { select: 'id,username,full_name,email,role,user_type,is_active,last_login,school_section', order: 'id', ascending: true }),
+    safeAnon('teacher_subject_streams', { limit: 500 }),
   ]);
 
   const mpesaExactTotal = (mpesaCountRes as any)?.count ?? mpesaStats.length;
@@ -308,6 +309,7 @@ export async function fetchClientPrincipalFallback(): Promise<PrincipalReportPay
     subjects,
     studentSubjects844,
     subjectTeachers,
+    teacherSubjectStreams,
     teachers,
     supportTeachers,
     subordinateStaff,
