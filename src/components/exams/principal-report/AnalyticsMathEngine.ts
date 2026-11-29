@@ -1034,3 +1034,82 @@ export function buildClassStreamGradeSchoolComparison(
     curriculumComparison,
   };
 }
+
+export function computeAcademicSnapshot(
+  payload: PrincipalReportPayload,
+  filters: { selTerm: string; selForm: string; selStream: string; selExamType: string }
+) {
+  const { students, subjects, examMarks, gradingSystem, forms, streams, teachers, subjectTeachers } = payload;
+  const studentMap = new Map<number, any>(students.map((s) => [s.id, s]));
+  const teacherMap = new Map<number, any>(teachers.map((t) => [t.id, t]));
+
+  const filteredStudents = students.filter((s) => {
+    if (filters.selForm && String(s.form_id) !== filters.selForm) return false;
+    if (filters.selStream && String(s.stream_id) !== filters.selStream) return false;
+    return true;
+  });
+  const allowedIds = new Set(filteredStudents.map((s) => s.id));
+
+  const filteredMarks = examMarks.filter((m) => {
+    if (filters.selTerm !== 'ALL' && String(m.term_id) !== filters.selTerm) return false;
+    if (filters.selExamType !== 'ALL' && m.exam_type !== filters.selExamType) return false;
+    if (!allowedIds.has(m.student_id)) return false;
+    return true;
+  });
+
+  const allScores = filteredMarks.map((m) => Number(m.score || 0));
+  const schoolAvg = allScores.length ? allScores.reduce((a, b) => a + b, 0) / allScores.length : 0;
+  const meanGrade = getSubjectGrade(schoolAvg, gradingSystem).grade;
+  const passCount = allScores.filter((s) => s >= 50).length;
+  const passRate = allScores.length ? (passCount / allScores.length) * 100 : 0;
+
+  const subjectStats = subjects
+    .map((sub) => {
+      const sm = filteredMarks.filter((m) => m.subject_id === sub.id);
+      if (!sm.length) return null;
+      const sc = sm.map((m) => Number(m.score || 0));
+      const d = descriptiveStats(sc);
+      const link = subjectTeachers.find((st) => st.subject_id === sub.id && (!filters.selForm || !st.form_id || String(st.form_id) === filters.selForm));
+      const tch = link ? teacherMap.get(link.teacher_id) : null;
+      return {
+        ...sub,
+        avg: d.mean,
+        median: d.median,
+        stdDev: d.stdDev,
+        cv: d.cv,
+        passRate: d.passRate,
+        excellenceRate: d.excellenceRate,
+        count: d.count,
+        national: vsNational(sub.subject_name, d.mean),
+        grade: getSubjectGrade(d.mean, gradingSystem),
+        teacherName: tch ? `${tch.first_name} ${tch.last_name}` : (sm[0]?.entered_by_name || ''),
+      };
+    })
+    .filter(Boolean)
+    .sort((a: any, b: any) => b.avg - a.avg) as any[];
+
+  const calcGender = (isFem: boolean) => {
+    const gs = filteredStudents.filter((s) => (isFem ? /f/i.test(String(s.gender || '')) : !/f/i.test(String(s.gender || ''))));
+    const gm = filteredMarks.filter((m) => gs.some((s) => s.id === m.student_id));
+    const sc = gm.map((m) => Number(m.score || 0));
+    const avg = sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0;
+    const pRate = sc.length ? (sc.filter((v) => v >= 50).length / sc.length) * 100 : 0;
+    return { students: gs.length, avg, passRate: pRate };
+  };
+
+  return {
+    studentMap,
+    filteredStudents,
+    filteredMarks,
+    schoolAvg,
+    meanGrade,
+    passRate,
+    passCount,
+    totalStudents: filteredStudents.length,
+    totalEntries: filteredMarks.length,
+    subjectStats,
+    genderStats: { M: calcGender(false), F: calcGender(true) },
+    forms,
+    streams,
+  };
+}
