@@ -217,68 +217,64 @@ export default function UltraCbcReportsCenterPage() {
 
   return (
     <div
-      className="min-h-screen px-3 sm:px-5 lg:px-6 py-4 space-y-4 bg-gradient-to-br from-[#eef4fb] via-[#f4f8fe] to-[#edf7f4]"
+      className="min-h-screen px-3 sm:px-5 lg:px-6 py-2.5 space-y-3 bg-gradient-to-br from-[#eef4fb] via-[#f4f8fe] to-[#edf7f4]"
       style={{ fontFamily: FONT_STACK }}
     >
-      {/* ── 1. ULTRA AURORA HERO + ACTION TRAY + FILTER SHELF ─────────────── */}
+      {/* ── 1. SLIM COMPACT AURORA HEADER + INLINE ACTION TRAY + FILTER SHELF ── */}
       <div className={ULTRA_HERO_CARD_CLS}>
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-teal-500 flex items-center justify-center text-white shadow-[0_10px_22px_-6px_rgba(37,99,235,0.45)] shrink-0">
-              <HiOutlineDocumentReport size={26} />
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-teal-500 flex items-center justify-center text-white shadow-sm shrink-0">
+              <HiOutlineDocumentReport size={19} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200/80">
-                  KENYA KNEC • KICD • MoE CBC REPORTS COMMAND CENTER
+                <h1 className="text-sm sm:text-[15px] font-black text-slate-900 tracking-tight leading-tight truncate">
+                  CBC Reports & Transcript Studio
+                </h1>
+                <span className="text-[10.5px] font-bold text-slate-500 truncate max-w-[230px]" title={schoolName}>
+                  • {schoolName}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                  • 21 Reports • {data.totalObs} Live Rubrics • {data.masteryPct}% EE+ME Mastery
+                <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                  21 Reports • {data.totalObs} Rubrics • {data.masteryPct}% EE+ME
                 </span>
               </div>
-              <h1 className="text-lg sm:text-xl lg:text-[22px] font-black text-slate-900 tracking-tight mt-1 leading-snug">
-                {schoolName} — Ultra CBC Reports, Live Broadsheets & Transcript Studio
-              </h1>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                All 21 KNEC-compliant report modules, live sizable-pagination broadsheets (5–25/pg), printable learner transcripts, OLS cohorts, SBA audits & 6-sheet Excel export
+              <p className="text-[11px] text-slate-500 font-medium truncate">
+                21 KNEC Report Engines • Live Broadsheets (5–25/pg) • Printable Transcripts & SBA Audits
               </p>
             </div>
           </div>
 
           <div className={ULTRA_ACTION_TRAY_CLS}>
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
-              <button
-                type="button"
-                onClick={fetchAll}
-                className={ULTRA_PILL_BTN_SECONDARY}
-                disabled={loading}
-              >
-                <FiRefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Sync DB
-              </button>
-              <Link
-                href="/dashboard/exams/cbc-analytics"
-                className="px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs font-bold inline-flex items-center gap-1 transition"
-              >
-                <FiBarChart2 size={12} /> CBC Analytics
-              </Link>
-              <Link
-                href="/dashboard/exams/cbc-report-cards"
-                className="px-3 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-teal-700 hover:bg-teal-100 text-xs font-bold inline-flex items-center gap-1 transition"
-              >
-                <FiFileText size={12} /> Report Cards
-              </Link>
-            </div>
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
-              <button type="button" onClick={handleExportCsv} className={ULTRA_PILL_BTN_CSV}>
-                <FiFileText size={12} /> CSV
-              </button>
-              <button type="button" onClick={() => window.print()} className={ULTRA_PILL_BTN_PRINT}>
-                <FiPrinter size={12} /> Print
-              </button>
-              <button type="button" onClick={handleExportExcel} disabled={exportingExcel} className={ULTRA_PILL_BTN_EXCEL}>
-                <FiDownload size={12} /> {exportingExcel ? 'Building...' : 'Ultra Excel (6 Sheets)'}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={fetchAll}
+              className={ULTRA_PILL_BTN_SECONDARY}
+              disabled={loading}
+            >
+              <FiRefreshCw size={11} className={loading ? 'animate-spin' : ''} /> Sync
+            </button>
+            <Link
+              href="/dashboard/exams/cbc-analytics"
+              className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold inline-flex items-center gap-1 transition"
+            >
+              <FiBarChart2 size={11} /> Analytics
+            </Link>
+            <Link
+              href="/dashboard/exams/cbc-report-cards"
+              className="px-2.5 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-700 hover:bg-teal-100 text-[11px] font-bold inline-flex items-center gap-1 transition"
+            >
+              <FiFileText size={11} /> Cards
+            </Link>
+            <button type="button" onClick={handleExportCsv} className={ULTRA_PILL_BTN_CSV}>
+              <FiFileText size={11} /> CSV
+            </button>
+            <button type="button" onClick={() => window.print()} className={ULTRA_PILL_BTN_PRINT}>
+              <FiPrinter size={11} /> Print
+            </button>
+            <button type="button" onClick={handleExportExcel} disabled={exportingExcel} className={ULTRA_PILL_BTN_EXCEL}>
+              <FiDownload size={11} /> {exportingExcel ? 'Building...' : 'Excel (6)'}
+            </button>
           </div>
         </div>
 

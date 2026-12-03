@@ -3,28 +3,28 @@
 import React from 'react';
 
 export const ULTRA_HERO_CARD_CLS =
-  'bg-white/95 backdrop-blur-md rounded-[22px] border border-white/90 shadow-[0_10px_30px_-10px_rgba(30,58,138,0.12),0_1px_3px_rgba(15,23,42,0.04)] px-4 sm:px-5 pt-4 sm:pt-5 pb-4 sm:pb-5 space-y-4 overflow-hidden';
+  'bg-white/95 backdrop-blur-md rounded-[18px] border border-white/90 shadow-[0_6px_22px_-8px_rgba(30,58,138,0.1),0_1px_3px_rgba(15,23,42,0.04)] px-3.5 sm:px-4 pt-2.5 sm:pt-3 pb-2.5 sm:pb-3 space-y-2.5 overflow-hidden';
 
 export const ULTRA_ACTION_TRAY_CLS =
-  'bg-[#f4f7fc]/90 border border-slate-200/80 rounded-2xl p-2 shadow-[inset_0_1px_2px_rgba(255,255,255,0.95)] flex flex-col items-end gap-1.5 shrink-0 no-print';
+  'bg-[#f4f7fc]/90 border border-slate-200/80 rounded-xl px-2 py-1.5 shadow-[inset_0_1px_2px_rgba(255,255,255,0.95)] flex items-center flex-wrap justify-end gap-1.5 shrink-0 no-print';
 
 export const ULTRA_FILTER_SHELF_CLS =
-  '-mx-4 sm:-mx-5 -mb-4 sm:-mb-5 px-4 sm:px-5 py-3 bg-[#f3f7fd]/90 border-t border-slate-200/70 rounded-b-[22px] no-print';
+  '-mx-3.5 sm:-mx-4 -mb-2.5 sm:-mb-3 px-3.5 sm:px-4 py-2 bg-[#f3f7fd]/90 border-t border-slate-200/70 rounded-b-[18px] no-print';
 
 export const ULTRA_FILTER_SELECT_CLS =
-  'w-full px-3.5 py-2 text-xs font-bold bg-white border border-slate-200/90 rounded-full text-slate-800 shadow-[0_2px_8px_rgba(30,58,138,0.05),inset_0_-1px_0_rgba(148,163,184,0.15)] focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer';
+  'w-full px-3 py-1.5 text-[11.5px] font-bold bg-white border border-slate-200/90 rounded-full text-slate-800 shadow-[0_2px_6px_rgba(30,58,138,0.04)] focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer';
 
 export const ULTRA_PILL_BTN_SECONDARY =
-  'px-3.5 py-1.5 rounded-full bg-white border border-blue-200/80 hover:border-blue-300 hover:bg-blue-50/40 text-blue-700 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all';
+  'px-3 py-1 rounded-full bg-white border border-blue-200/80 hover:border-blue-300 hover:bg-blue-50/40 text-blue-700 text-[11px] font-bold inline-flex items-center gap-1 shadow-xs transition-all';
 
 export const ULTRA_PILL_BTN_CSV =
-  'px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-300/80 text-emerald-700 hover:bg-emerald-100 text-xs font-bold inline-flex items-center gap-1 transition-all shadow-xs';
+  'px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-300/80 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold inline-flex items-center gap-1 transition-all shadow-xs';
 
 export const ULTRA_PILL_BTN_PRINT =
-  'px-3.5 py-1.5 rounded-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(37,99,235,0.3)] transition-all';
+  'px-3 py-1 rounded-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-[0_3px_10px_rgba(37,99,235,0.25)] transition-all';
 
 export const ULTRA_PILL_BTN_EXCEL =
-  'px-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(16,185,129,0.32)] transition-all disabled:opacity-60';
+  'px-3.5 py-1 rounded-full bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-[0_3px_10px_rgba(16,185,129,0.28)] transition-all disabled:opacity-60';
 
 export interface UltraCompactCardSpec {
   id: string;

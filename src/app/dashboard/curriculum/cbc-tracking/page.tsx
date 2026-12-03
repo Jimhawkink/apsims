@@ -567,75 +567,70 @@ export default function UltraKicdMohCbcTrackingPage() {
 
   return (
     <div
-      className="min-h-screen px-3 sm:px-5 lg:px-6 py-4 space-y-4 bg-gradient-to-br from-[#eef4fb] via-[#f4f8fe] to-[#edf7f4]"
+      className="min-h-screen px-3 sm:px-5 lg:px-6 py-2.5 space-y-3 bg-gradient-to-br from-[#eef4fb] via-[#f4f8fe] to-[#edf7f4]"
       style={{ fontFamily: FONT_STACK }}
     >
-      {/* ── 1. ULTRA AURORA FROSTED HERO + ACTION TRAY + FILTER SHELF ────── */}
+      {/* ── 1. SLIM COMPACT AURORA HEADER + INLINE ACTION TRAY + FILTER SHELF ── */}
       <div className={ULTRA_HERO_CARD_CLS}>
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-emerald-500 flex items-center justify-center text-white shadow-[0_10px_22px_-6px_rgba(37,99,235,0.45)] shrink-0">
-              <HiOutlineAcademicCap size={26} />
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-emerald-500 flex items-center justify-center text-white shadow-sm shrink-0">
+              <HiOutlineAcademicCap size={19} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200/80">
-                  KENYA KICD • MoH • MoE CBC INTELLIGENCE SUITE
+                <h1 className="text-sm sm:text-[15px] font-black text-slate-900 tracking-tight leading-tight truncate">
+                  KICD, MoH & CBC Tracking Command
+                </h1>
+                <span className="text-[10.5px] font-bold text-slate-500 truncate max-w-[230px]" title={schoolName}>
+                  • {schoolName}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                  • {analytics.totalAssessments} Rubrics • {analytics.avgKicdCoveragePct}% KICD • {analytics.mohFlaggedLearnersCount} MoH Alerts
+                <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                  {analytics.totalAssessments} Rubrics • {analytics.avgKicdCoveragePct}% KICD • {analytics.mohFlaggedLearnersCount} MoH
                 </span>
               </div>
-              <h1 className="text-lg sm:text-xl lg:text-[22px] font-black text-slate-900 tracking-tight mt-1 leading-snug">
-                {schoolName} — Ultra KICD, MoH & CBC Curriculum Tracking Command
-              </h1>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                21 KICD Learning Areas, 7 Core Competencies, 8 Constitutional Values, MoH School Clinical & Allergy Screening, KNEC SBA / KPSEA / JSS & BE Remedial Matrix
+              <p className="text-[11px] text-slate-500 font-medium truncate">
+                21 KICD Learning Areas • 7 Core Competencies • MoH Clinical & Allergy Watch • KNEC SBA / KPSEA
               </p>
             </div>
           </div>
 
-          {/* 2-Row Glass Action Tray */}
+          {/* Single-Row Slim Glass Action Tray */}
           <div className={ULTRA_ACTION_TRAY_CLS}>
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
-              <button
-                type="button"
-                onClick={fetchAll}
-                className={ULTRA_PILL_BTN_SECONDARY}
-                disabled={loading}
-                aria-label="Synchronize KICD, MoH and CBC records"
-              >
-                <FiRefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-                Sync DB
-              </button>
-              <button
-                type="button"
-                onClick={() => autoFillFromMarks(false)}
-                className="px-3 py-1.5 rounded-full bg-amber-50 border border-amber-300/80 text-amber-800 hover:bg-amber-100 text-xs font-bold inline-flex items-center gap-1 transition-all shadow-xs"
-              >
-                <FiZap size={12} /> Auto-Fill Marks
-              </button>
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={saving}
-                className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-blue-700 hover:from-indigo-700 hover:to-blue-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-60"
-              >
-                <FiSave size={12} /> {saving ? 'Saving...' : 'Save Matrix'}
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
-              <button type="button" onClick={handleExportCsv} className={ULTRA_PILL_BTN_CSV}>
-                <FiFileText size={12} /> CSV
-              </button>
-              <button type="button" onClick={handlePrint} className={ULTRA_PILL_BTN_PRINT}>
-                <FiPrinter size={12} /> Print
-              </button>
-              <button type="button" onClick={handleExportExcel} disabled={exportingExcel} className={ULTRA_PILL_BTN_EXCEL}>
-                <FiDownload size={12} /> {exportingExcel ? 'Building...' : 'Ultra Excel (5 Sheets)'}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={fetchAll}
+              className={ULTRA_PILL_BTN_SECONDARY}
+              disabled={loading}
+              aria-label="Synchronize KICD, MoH and CBC records"
+            >
+              <FiRefreshCw size={11} className={loading ? 'animate-spin' : ''} />
+              Sync
+            </button>
+            <button
+              type="button"
+              onClick={() => autoFillFromMarks(false)}
+              className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300/80 text-amber-800 hover:bg-amber-100 text-[11px] font-bold inline-flex items-center gap-1 transition-all shadow-xs"
+            >
+              <FiZap size={11} /> Auto-Fill
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="px-3 py-1 rounded-full bg-gradient-to-r from-indigo-600 to-blue-700 hover:from-indigo-700 hover:to-blue-800 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-xs transition-all disabled:opacity-60"
+            >
+              <FiSave size={11} /> {saving ? 'Saving...' : 'Save'}
+            </button>
+            <button type="button" onClick={handleExportCsv} className={ULTRA_PILL_BTN_CSV}>
+              <FiFileText size={11} /> CSV
+            </button>
+            <button type="button" onClick={handlePrint} className={ULTRA_PILL_BTN_PRINT}>
+              <FiPrinter size={11} /> Print
+            </button>
+            <button type="button" onClick={handleExportExcel} disabled={exportingExcel} className={ULTRA_PILL_BTN_EXCEL}>
+              <FiDownload size={11} /> {exportingExcel ? 'Building...' : 'Excel (5)'}
+            </button>
           </div>
         </div>
 

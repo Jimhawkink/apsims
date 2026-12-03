@@ -257,69 +257,65 @@ export default function UltraCbcAnalyticsPage() {
 
   return (
     <div
-      className="min-h-screen px-3 sm:px-5 lg:px-6 py-4 space-y-4 bg-gradient-to-br from-[#eef4fb] via-[#f4f8fe] to-[#edf7f4]"
+      className="min-h-screen px-3 sm:px-5 lg:px-6 py-2.5 space-y-3 bg-gradient-to-br from-[#eef4fb] via-[#f4f8fe] to-[#edf7f4]"
       style={{ fontFamily: FONT_STACK }}
     >
-      {/* ── 1. ULTRA FROSTED AURORA HERO + ACTION TRAY + FILTER SHELF ────── */}
+      {/* ── 1. SLIM COMPACT AURORA HEADER + INLINE ACTION TRAY + FILTER SHELF ── */}
       <div className={ULTRA_HERO_CARD_CLS}>
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 flex items-center justify-center text-white shadow-[0_10px_22px_-6px_rgba(37,99,235,0.45)] shrink-0">
-              <HiOutlineChartBar size={26} />
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 flex items-center justify-center text-white shadow-sm shrink-0">
+              <HiOutlineChartBar size={19} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200/80">
-                  KENYA MoE / KICD EXECUTIVE CBC ANALYTICS INTELLIGENCE HUB
+                <h1 className="text-sm sm:text-[15px] font-black text-slate-900 tracking-tight leading-tight truncate">
+                  CBC Analytics & Psychometrics Hub
+                </h1>
+                <span className="text-[10.5px] font-bold text-slate-500 truncate max-w-[230px]" title={schoolName}>
+                  • {schoolName}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                  • {data.totalObs} Fused Rubrics • {data.connectedTables.length} Connected DB Tables • r={data.statisticalSummary.pearsonAttMastery}
+                <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                  {data.totalObs} Rubrics • {data.connectedTables.length} Tables • r={data.statisticalSummary.pearsonAttMastery}
                 </span>
               </div>
-              <h1 className="text-lg sm:text-xl lg:text-[22px] font-black text-slate-900 tracking-tight mt-1 leading-snug">
-                {schoolName} — Ultra CBC Psychometrics, Pathways, Teacher Parity & Wellness Analytics
-              </h1>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Multi-table database intelligence uniting CBC Marks, LO Rubrics, OLS Mastery Regressions, Attendance Correlation, Stream & Gender Equity, Teacher Effectiveness & MoH Wellness
+              <p className="text-[11px] text-slate-500 font-medium truncate">
+                OLS Mastery Regressions • Stream & Gender Parity • Teacher Effectiveness • KICD & MoH Screening
               </p>
             </div>
           </div>
 
           <div className={ULTRA_ACTION_TRAY_CLS}>
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
-              <button
-                type="button"
-                onClick={fetchAll}
-                className={ULTRA_PILL_BTN_SECONDARY}
-                disabled={loading}
-                aria-label="Synchronize CBC Analytics Database"
-              >
-                <FiRefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Sync DB
-              </button>
-              <Link
-                href="/dashboard/exams/cbc-marks"
-                className="px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs font-bold inline-flex items-center gap-1 transition"
-              >
-                <FiEdit3 size={12} /> CBC Marks Entry
-              </Link>
-              <Link
-                href="/dashboard/curriculum/cbc-tracking"
-                className="px-3 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-teal-700 hover:bg-teal-100 text-xs font-bold inline-flex items-center gap-1 transition"
-              >
-                <FiCompass size={12} /> LO Tracking
-              </Link>
-            </div>
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
-              <button type="button" onClick={handleExportCsv} className={ULTRA_PILL_BTN_CSV}>
-                <FiFileText size={12} /> CSV
-              </button>
-              <button type="button" onClick={() => window.print()} className={ULTRA_PILL_BTN_PRINT}>
-                <FiPrinter size={12} /> Print
-              </button>
-              <button type="button" onClick={handleExportExcel} disabled={exportingExcel} className={ULTRA_PILL_BTN_EXCEL}>
-                <FiDownload size={12} /> {exportingExcel ? 'Building...' : 'Ultra Excel (6 Sheets)'}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={fetchAll}
+              className={ULTRA_PILL_BTN_SECONDARY}
+              disabled={loading}
+              aria-label="Synchronize CBC Analytics Database"
+            >
+              <FiRefreshCw size={11} className={loading ? 'animate-spin' : ''} /> Sync
+            </button>
+            <Link
+              href="/dashboard/exams/cbc-marks"
+              className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold inline-flex items-center gap-1 transition"
+            >
+              <FiEdit3 size={11} /> Marks
+            </Link>
+            <Link
+              href="/dashboard/curriculum/cbc-tracking"
+              className="px-2.5 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-700 hover:bg-teal-100 text-[11px] font-bold inline-flex items-center gap-1 transition"
+            >
+              <FiCompass size={11} /> LO Track
+            </Link>
+            <button type="button" onClick={handleExportCsv} className={ULTRA_PILL_BTN_CSV}>
+              <FiFileText size={11} /> CSV
+            </button>
+            <button type="button" onClick={() => window.print()} className={ULTRA_PILL_BTN_PRINT}>
+              <FiPrinter size={11} /> Print
+            </button>
+            <button type="button" onClick={handleExportExcel} disabled={exportingExcel} className={ULTRA_PILL_BTN_EXCEL}>
+              <FiDownload size={11} /> {exportingExcel ? 'Building...' : 'Excel (6)'}
+            </button>
           </div>
         </div>
 
