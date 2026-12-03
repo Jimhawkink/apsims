@@ -42,12 +42,13 @@ import {
   DualKicdAlignmentModal,
   SubjectStrandDetailModal,
   UltraKicd844Tab,
+  UltraKicdAuditBadgesBanner,
   UltraKicdBadgesTab,
   UltraKicdCbcTab,
   UltraKicdChartsStrip,
   UltraKicdLogsTab,
-  UltraKicdOrbCards,
   UltraKicdReportsTab,
+  UltraKicdRightAuditSidebar,
   UltraKicdTab,
   UltraKicdVaultTab,
 } from '@/components/curriculum/kicd-alignment/UltraKicdAlignmentUI';
@@ -360,11 +361,8 @@ export default function UltraKicdAlignmentPage() {
         </div>
       </div>
 
-      {/* ── 2. /dashboard GLOSSY ORB CLICKABLE KICD CARDS ────────────────── */}
-      <UltraKicdOrbCards data={data} />
-
-      {/* ── 2B. SIDE-BY-SIDE LINEAR COVERAGE, PATHWAY BAR & COMPETENCY RADAR */}
-      <UltraKicdChartsStrip data={data} />
+      {/* ── 2. MINISTRY OF EDUCATION KICD BADGES & MANDATE BANNER ──────────── */}
+      <UltraKicdAuditBadgesBanner data={data} />
 
       {/* ── 3. COMMAND NAVIGATION PILLS ──────────────────────────────────── */}
       <div className="flex items-center gap-1.5 flex-wrap bg-white/85 backdrop-blur-sm p-1.5 rounded-2xl border border-slate-200/80 shadow-xs no-print">
@@ -377,7 +375,7 @@ export default function UltraKicdAlignmentPage() {
               onClick={() => setActiveTab(t.id)}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all ${
                 active
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-sm'
                   : 'text-slate-600 hover:bg-slate-100/80'
               }`}
             >
@@ -393,55 +391,66 @@ export default function UltraKicdAlignmentPage() {
         })}
       </div>
 
-      {/* ── 4. ACTIVE MODULE ─────────────────────────────────────────────── */}
+      {/* ── 4. SPLIT AUDIT BOARD: LEFT 8-COL WORKSPACE + RIGHT 4-COL RAIL ─── */}
       {loading && alignments.length === 0 ? (
         <div className="bg-white/90 rounded-[22px] border border-slate-200 p-12 text-center space-y-2">
-          <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+          <div className="w-8 h-8 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin mx-auto" />
           <p className="text-sm font-black text-slate-700">Synchronizing KICD Alignment, Lesson Plans &amp; CBC Rubrics...</p>
         </div>
       ) : (
-        <>
-          {activeTab === '844' && (
-            <UltraKicd844Tab
-              data={data}
-              onQuickLog={(code) => {
-                setEditingRow(null);
-                setPresetSubjectCode(code);
-                setLogModalOpen(true);
-              }}
-              onInspectSubject={(subj) => setInspectSubject(subj)}
-            />
-          )}
-          {activeTab === 'cbc' && (
-            <UltraKicdCbcTab
-              data={data}
-              onQuickLog={(code) => {
-                setEditingRow(null);
-                setPresetSubjectCode(code);
-                setLogModalOpen(true);
-              }}
-            />
-          )}
-          {activeTab === 'logs' && (
-            <UltraKicdLogsTab
-              data={data}
-              onNewLog={() => {
-                setEditingRow(null);
-                setPresetSubjectCode(undefined);
-                setLogModalOpen(true);
-              }}
-              onEditLog={(row) => {
-                setEditingRow(row);
-                setLogModalOpen(true);
-              }}
-              onToggleDone={handleToggleDone}
-              onDeleteLog={handleDeleteLog}
-            />
-          )}
-          {activeTab === 'badges' && <UltraKicdBadgesTab data={data} schoolName={schoolName} />}
-          {activeTab === 'vault' && <UltraKicdVaultTab data={data} payload={payload} onInspectTable={(t) => setInspectTableName(t)} />}
-          {activeTab === 'reports' && <UltraKicdReportsTab data={data} />}
-        </>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div className="lg:col-span-8 space-y-4">
+            {activeTab === '844' && (
+              <UltraKicd844Tab
+                data={data}
+                onQuickLog={(code) => {
+                  setEditingRow(null);
+                  setPresetSubjectCode(code);
+                  setLogModalOpen(true);
+                }}
+                onInspectSubject={(subj) => setInspectSubject(subj)}
+              />
+            )}
+            {activeTab === 'cbc' && (
+              <UltraKicdCbcTab
+                data={data}
+                onQuickLog={(code) => {
+                  setEditingRow(null);
+                  setPresetSubjectCode(code);
+                  setLogModalOpen(true);
+                }}
+              />
+            )}
+            {activeTab === 'logs' && (
+              <UltraKicdLogsTab
+                data={data}
+                onNewLog={() => {
+                  setEditingRow(null);
+                  setPresetSubjectCode(undefined);
+                  setLogModalOpen(true);
+                }}
+                onEditLog={(row) => {
+                  setEditingRow(row);
+                  setLogModalOpen(true);
+                }}
+                onToggleDone={handleToggleDone}
+                onDeleteLog={handleDeleteLog}
+              />
+            )}
+            {activeTab === 'badges' && <UltraKicdBadgesTab data={data} schoolName={schoolName} />}
+            {activeTab === 'vault' && <UltraKicdVaultTab data={data} payload={payload} onInspectTable={(t) => setInspectTableName(t)} />}
+            {activeTab === 'reports' && (
+              <div className="space-y-4">
+                <UltraKicdChartsStrip data={data} />
+                <UltraKicdReportsTab data={data} />
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-4 no-print">
+            <UltraKicdRightAuditSidebar data={data} />
+          </div>
+        </div>
       )}
 
       {/* ── 5. ENRICHED MODALS ───────────────────────────────────────────── */}
