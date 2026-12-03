@@ -49,8 +49,8 @@ import {
   UltraReportsChartsStrip,
   UltraReportsCohortsTab,
   UltraReportsDirectoryTab,
+  UltraReportsOrbCards,
   UltraReportsSbaAuditTab,
-  UltraReportsStudioHeroDock,
   UltraReportsTranscriptsTab,
 } from '@/components/exams/cbc-reports/UltraCbcReportsUI';
 
@@ -351,8 +351,11 @@ export default function UltraCbcReportsCenterPage() {
         </div>
       </div>
 
-      {/* ── 2. PUBLISHING STUDIO DECK + READINESS GAUGE ──────────────────── */}
-      <UltraReportsStudioHeroDock data={data} onSelectTab={setActiveTab} />
+      {/* ── 2. /dashboard GLOSSY ORB CLICKABLE CARDS ──────────────────────── */}
+      <UltraReportsOrbCards data={data} />
+
+      {/* ── 2B. ALWAYS-VISIBLE SIDE-BY-SIDE ANALYTICS CHARTS ──────────────── */}
+      <UltraReportsChartsStrip data={data} />
 
       {/* ── 3. COMMAND TABS + QUICK SEARCH ───────────────────────────────── */}
       <div className="flex items-center gap-1.5 flex-wrap bg-white/85 backdrop-blur-sm p-1.5 rounded-2xl border border-slate-200/80 shadow-xs no-print">
@@ -406,12 +409,7 @@ export default function UltraCbcReportsCenterPage() {
             />
           )}
           {activeTab === 'sba_audit' && <UltraReportsSbaAuditTab data={data} onInspectTable={(t) => setInspectTableName(t)} />}
-          {activeTab === 'cohorts' && (
-            <div className="space-y-4">
-              <UltraReportsChartsStrip data={data} />
-              <UltraReportsCohortsTab data={data} />
-            </div>
-          )}
+          {activeTab === 'cohorts' && <UltraReportsCohortsTab data={data} />}
         </>
       )}
 

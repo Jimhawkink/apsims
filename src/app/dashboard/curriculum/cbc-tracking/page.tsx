@@ -727,25 +727,11 @@ export default function UltraKicdMohCbcTrackingPage() {
         </div>
       </div>
 
-      {/* ── 2. SLIM 4-METRIC WORKSPACE BAR (NO CHART CLUTTER ABOVE MATRIX) ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 no-print">
-        <div className="bg-white/95 rounded-xl border border-slate-200/80 px-3 py-2 flex items-center justify-between">
-          <span className="text-[11px] font-bold text-slate-500">Active Roll</span>
-          <span className="text-sm font-black text-blue-700 tabular-nums">{analytics.totalStudents}</span>
-        </div>
-        <div className="bg-white/95 rounded-xl border border-slate-200/80 px-3 py-2 flex items-center justify-between">
-          <span className="text-[11px] font-bold text-slate-500">EE + ME Mastery</span>
-          <span className="text-sm font-black text-emerald-700 tabular-nums">{analytics.masteryPct}% ({analytics.rubricIndexScore}/4)</span>
-        </div>
-        <div className="bg-white/95 rounded-xl border border-slate-200/80 px-3 py-2 flex items-center justify-between">
-          <span className="text-[11px] font-bold text-slate-500">KICD 7 Skills Avg</span>
-          <span className="text-sm font-black text-purple-700 tabular-nums">{analytics.avgCompetencyPct}%</span>
-        </div>
-        <div className="bg-white/95 rounded-xl border border-slate-200/80 px-3 py-2 flex items-center justify-between">
-          <span className="text-[11px] font-bold text-slate-500">BE Watch &amp; MoH</span>
-          <span className="text-sm font-black text-rose-700 tabular-nums">{analytics.beCount} BE • {analytics.mohFlaggedLearnersCount} MoH</span>
-        </div>
-      </div>
+      {/* ── 2. DASHBOARD-STYLE CLICKABLE ORB KPI CARDS ─────────────────── */}
+      <UltraCbcKpiDeck analytics={analytics} />
+
+      {/* ── 2B. SIDE-BY-SIDE LINEAR PROGRESSION CHARTS & REAL PAGE LINKS ── */}
+      <UltraSideBySideInsightsRow analytics={analytics} selSubjectId={selSubjectId} ratings={ratings} />
 
       {/* ── 3. COMMAND NAVIGATION PILLS ──────────────────────────────────── */}
       <div className="flex items-center gap-1.5 flex-wrap bg-white/85 backdrop-blur-sm p-1.5 rounded-2xl border border-slate-200/80 shadow-xs no-print">
@@ -853,16 +839,12 @@ export default function UltraKicdMohCbcTrackingPage() {
           )}
 
           {activeTab === 'reports' && (
-            <div className="space-y-4">
-              <UltraCbcKpiDeck analytics={analytics} />
-              <UltraSideBySideInsightsRow analytics={analytics} selSubjectId={selSubjectId} ratings={ratings} />
-              <UltraChartsAndReportsTab
-                analytics={analytics}
-                selSubjectId={selSubjectId}
-                ratings={ratings}
-                onPrint={() => window.print()}
-              />
-            </div>
+            <UltraChartsAndReportsTab
+              analytics={analytics}
+              selSubjectId={selSubjectId}
+              ratings={ratings}
+              onPrint={() => window.print()}
+            />
           )}
         </>
       )}

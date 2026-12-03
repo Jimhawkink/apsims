@@ -45,14 +45,15 @@ import {
   computeCbcAnalyticsDashboard,
 } from '@/components/exams/cbc-analytics/CbcAnalyticsDbEngine';
 import {
-  UltraAnalyticsBentoCockpit,
   UltraAnalyticsInterventionsTab,
   UltraAnalyticsKicdTab,
   UltraAnalyticsLearnerRosterTab,
   UltraAnalyticsOverviewTab,
   UltraAnalyticsParityTab,
   UltraAnalyticsPathwaysSbaTab,
+  UltraAnalyticsTelemetryStrip,
   UltraAnalyticsVaultAndGuideTab,
+  UltraCbcAnalyticsOrbCards,
   UltraCbcAnalyticsTab,
 } from '@/components/exams/cbc-analytics/UltraCbcAnalyticsUI';
 import {
@@ -391,8 +392,11 @@ export default function UltraCbcAnalyticsPage() {
         </div>
       </div>
 
-      {/* ── 2. ASYMMETRIC BENTO PSYCHOMETRICS & OBSERVATORY ─────────────── */}
-      <UltraAnalyticsBentoCockpit data={data} />
+      {/* ── 2. /dashboard GLOSSY ORB CLICKABLE KPI CARDS ─────────────────── */}
+      <UltraCbcAnalyticsOrbCards data={data} />
+
+      {/* ── 2B. ALWAYS-VISIBLE SIDE-BY-SIDE LINEAR / SCATTER / RADAR + MODULE LAUNCHERS ── */}
+      <UltraAnalyticsTelemetryStrip data={data} />
 
       {/* ── 3. COMMAND NAVIGATION PILLS ──────────────────────────────────── */}
       <div className="flex items-center gap-1.5 flex-wrap bg-white/85 backdrop-blur-sm p-1.5 rounded-2xl border border-slate-200/80 shadow-xs no-print">
