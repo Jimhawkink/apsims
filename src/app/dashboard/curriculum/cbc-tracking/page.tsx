@@ -597,7 +597,13 @@ export default function UltraKicdMohCbcTrackingPage() {
           {/* 2-Row Glass Action Tray */}
           <div className={ULTRA_ACTION_TRAY_CLS}>
             <div className="flex items-center gap-1.5 flex-wrap justify-end">
-              <button type="button" onClick={fetchAll} className={ULTRA_PILL_BTN_SECONDARY} disabled={loading}>
+              <button
+                type="button"
+                onClick={fetchAll}
+                className={ULTRA_PILL_BTN_SECONDARY}
+                disabled={loading}
+                aria-label="Synchronize KICD, MoH and CBC records"
+              >
                 <FiRefreshCw size={12} className={loading ? 'animate-spin' : ''} />
                 Sync DB
               </button>
