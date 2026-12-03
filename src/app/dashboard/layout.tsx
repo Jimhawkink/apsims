@@ -1040,9 +1040,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 {/* ── Offline banner + premium sync overlay ── */}
                 {SyncUI}
 
-                {/* ── Floating Pearl-White Aurora Wave Navbar (Exact Target Styling, Zero Dropdown Clipping) ── */}
-                <div className="sticky top-2.5 z-[60] mx-3 sm:mx-4 lg:mx-6 mt-2.5 mb-1">
-                    <div className="relative bg-white/95 backdrop-blur-xl rounded-[20px] border border-white shadow-[0_10px_30px_-8px_rgba(15,40,90,0.14),0_2px_6px_rgba(15,23,42,0.05)] px-3.5 sm:px-5 py-2">
+                {/* ── Floating Pearl-White Aurora Wave Navbar (Flush Top Shield — Zero Scroll Bleed Above/Behind Header) ── */}
+                <div
+                    className="sticky top-0 z-[70] px-3 sm:px-4 lg:px-6 pt-2.5 pb-1.5"
+                    style={{ background: 'linear-gradient(180deg, #e7f1fd 0%, #eaf3fe 84%, rgba(238,245,254,0) 100%)' }}
+                >
+                    <div className="relative bg-white rounded-[20px] border border-white shadow-[0_10px_30px_-8px_rgba(15,40,90,0.14),0_2px_6px_rgba(15,23,42,0.05)] px-3.5 sm:px-5 py-2">
                         {/* Clipped internal Aurora Top/Left Ribbon Wave Backdrop */}
                         <div className="absolute inset-0 overflow-hidden rounded-[20px] pointer-events-none select-none" aria-hidden="true">
                             {/* Subtle dotted shimmer along upper-right */}
