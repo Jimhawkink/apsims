@@ -64,6 +64,7 @@ import {
   UltraLoEntryMatrixTab,
   UltraMohHealthTab,
   UltraPortfolioTab,
+  UltraSideBySideInsightsRow,
 } from '@/components/curriculum/cbc-tracking/UltraCbcTrackingUI';
 import {
   exportCbcTrackingCsv,
@@ -731,8 +732,11 @@ export default function UltraKicdMohCbcTrackingPage() {
         </div>
       </div>
 
-      {/* ── 2. 10-CARD ULTRA COMPACT KICD + MoH KPI DECK ─────────────────── */}
+      {/* ── 2. DASHBOARD-STYLE CLICKABLE ORB KPI CARDS ─────────────────── */}
       <UltraCbcKpiDeck analytics={analytics} />
+
+      {/* ── 2B. SIDE-BY-SIDE LINEAR PROGRESSION CHARTS & REAL PAGE LINKS ── */}
+      <UltraSideBySideInsightsRow analytics={analytics} selSubjectId={selSubjectId} ratings={ratings} />
 
       {/* ── 3. COMMAND NAVIGATION PILLS ──────────────────────────────────── */}
       <div className="flex items-center gap-1.5 flex-wrap bg-white/85 backdrop-blur-sm p-1.5 rounded-2xl border border-slate-200/80 shadow-xs no-print">

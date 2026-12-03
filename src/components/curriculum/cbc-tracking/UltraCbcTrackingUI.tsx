@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -15,20 +16,25 @@ import {
   Legend,
   Filler,
 } from 'chart.js';
-import { Bar, Doughnut, Radar } from 'react-chartjs-2';
+import { Bar, Doughnut, Line, Radar } from 'react-chartjs-2';
 import {
   FiActivity,
   FiAlertTriangle,
+  FiArrowUpRight,
   FiAward,
   FiBarChart2,
   FiBookOpen,
-  FiCheckCircle,
   FiChevronDown,
+  FiChevronLeft,
   FiChevronRight,
+  FiChevronsLeft,
+  FiChevronsRight,
   FiClipboard,
   FiCompass,
   FiDatabase,
+  FiExternalLink,
   FiEye,
+  FiFileText,
   FiFlag,
   FiGrid,
   FiHeart,
@@ -43,14 +49,11 @@ import {
   FiUsers,
   FiX,
 } from 'react-icons/fi';
-import { UltraCompactCard, UltraCompactCardSpec } from '@/components/exams/shared/UltraCompactCard';
 import type { PrincipalReportPayload } from '@/components/exams/principal-report/types';
 import {
-  AssessType,
   CBC_GRADE_TIERS,
   CBC_SENIOR_DATA,
   KICD_CORE_COMPETENCIES,
-  KICD_NATIONAL_VALUES,
   RUBRIC,
   RUBRIC_KEYS,
   RubricKey,
@@ -83,157 +86,566 @@ export type UltraCbcTab =
   | 'interventions'
   | 'reports';
 
-/* ═════════════════════════════════════════════════════════════════════════════
- * 1. 10-CARD ULTRA-COMPACT KICD + MoH + CBC KPI DECK
- * ═════════════════════════════════════════════════════════════════════════════ */
-export function UltraCbcKpiDeck({ analytics }: { analytics: CbcTrackingAnalytics }) {
-  const compliantCount = analytics.kicdSubjectCoverages.filter((s) => s.kicdCompliant).length;
-  const totalPortfolioItems = analytics.sbaScoresCount + analytics.jssMarksCount + analytics.kpseaCount;
+export const STUDENT_PAGE_SIZE = 10;
 
-  const cards: UltraCompactCardSpec[] = [
-    {
-      id: 'cbc-roll',
-      label: 'ACTIVE CBC ROLL',
-      value: analytics.totalStudents,
-      sub: `Pri ${analytics.tierCounts.PRIMARY} • JSS ${analytics.tierCounts.JSS} • Snr ${analytics.tierCounts.SENIOR}`,
-      accentHex: '#2563eb',
-      gradientCss: 'linear-gradient(90deg, #2563eb, #38bdf8)',
-      icon: <FiUsers size={14} />,
-      trendText: 'Live Roll',
-      trendUp: true,
-      sparkData: [
-        Math.max(5, analytics.tierCounts.PRIMARY || 12),
-        Math.max(8, analytics.tierCounts.JSS || 24),
-        Math.max(12, analytics.tierCounts.SENIOR || analytics.totalStudents || 30),
-        Math.max(15, analytics.totalStudents),
-      ],
-    },
-    {
-      id: 'cbc-mastery',
-      label: 'EE + ME MASTERY',
-      value: `${analytics.masteryPct}%`,
-      sub: `KNEC Index ${analytics.rubricIndexScore} / 4.00`,
-      accentHex: '#059669',
-      gradientCss: 'linear-gradient(90deg, #059669, #10b981)',
-      icon: <FiAward size={14} />,
-      trendText: analytics.masteryPct >= 70 ? 'MoE Target Met' : 'Developing',
-      trendUp: analytics.masteryPct >= 70,
-      progress: analytics.masteryPct,
-    },
-    {
-      id: 'cbc-rubrics',
-      label: 'RUBRIC OBSERVATIONS',
-      value: analytics.totalAssessments,
-      sub: `EE ${analytics.eeCount} • ME ${analytics.meCount} • AE ${analytics.aeCount} • BE ${analytics.beCount}`,
-      accentHex: '#7c3aed',
-      gradientCss: 'linear-gradient(90deg, #7c3aed, #a855f7)',
-      icon: <FiTarget size={14} />,
-      trendText: `${analytics.eeCount} EE`,
-      trendUp: analytics.eeCount >= analytics.beCount,
-      sparkData: [analytics.beCount || 2, analytics.aeCount || 6, analytics.meCount || 12, analytics.eeCount || 10],
-    },
-    {
-      id: 'kicd-cc',
-      label: 'KICD 7 COMPETENCIES',
-      value: `${analytics.avgCompetencyPct}%`,
-      sub: `${analytics.competencies.filter((c) => c.achievedPct >= 80).length}/7 >= 80% BECF target`,
-      accentHex: '#0891b2',
-      gradientCss: 'linear-gradient(90deg, #0891b2, #06b6d4)',
-      icon: <FiCompass size={14} />,
-      trendText: '80% Target',
-      trendUp: analytics.avgCompetencyPct >= 80,
-      progress: analytics.avgCompetencyPct,
-    },
-    {
-      id: 'kicd-align',
-      label: 'KICD ALIGNMENT & PLANS',
-      value: `${analytics.avgKicdCoveragePct}%`,
-      sub: `${analytics.totalLessonPlans} plans • ${analytics.totalSchemes} schemes`,
-      accentHex: '#4f46e5',
-      gradientCss: 'linear-gradient(90deg, #4f46e5, #6366f1)',
-      icon: <FiBookOpen size={14} />,
-      trendText: `${compliantCount}/21 Compliant`,
-      trendUp: analytics.avgKicdCoveragePct >= 70,
-      progress: analytics.avgKicdCoveragePct,
-    },
-    {
-      id: 'moh-watch',
-      label: 'MoH HEALTH & WELLNESS',
-      value: analytics.mohFlaggedLearnersCount,
-      sub: `${analytics.mohAllergyCount} allergies • ${analytics.mohClinicVisitsCount} clinic visits`,
-      accentHex: '#e11d48',
-      gradientCss: 'linear-gradient(90deg, #e11d48, #fb7185)',
-      icon: <FiHeart size={14} />,
-      trendText: analytics.mohSevereAllergyCount > 0 ? `${analytics.mohSevereAllergyCount} Severe` : 'MoH Active',
-      trendUp: analytics.mohSevereAllergyCount === 0,
-      sparkData: [
-        analytics.mohTotalEhrRecords || 4,
-        analytics.mohAllergyCount || 2,
-        analytics.mohClinicVisitsCount || 3,
-        analytics.mohGuidanceReferralsCount || 1,
-      ],
-    },
-    {
-      id: 'sba-portfolio',
-      label: 'JSS / KPSEA / SBA',
-      value: totalPortfolioItems,
-      sub: `${analytics.sbaTasksCount} tasks • ${analytics.sbaEvidenceCount} portfolio files`,
-      accentHex: '#0d9488',
-      gradientCss: 'linear-gradient(90deg, #0d9488, #14b8a6)',
-      icon: <FiLayers size={14} />,
-      trendText: `${analytics.kpseaCount} KPSEA`,
-      trendUp: totalPortfolioItems > 0,
-      sparkData: [analytics.kpseaCount || 1, analytics.jssMarksCount || 2, analytics.sbaScoresCount || 3, analytics.sbaEvidenceCount || 2],
-    },
-    {
-      id: 'senior-pathways',
-      label: 'SENIOR PATHWAYS',
-      value: `${analytics.pathwayStats[1]?.studentCount || 0} / ${analytics.pathwayStats[2]?.studentCount || 0} / ${analytics.pathwayStats[3]?.studentCount || 0}`,
-      sub: 'STEM • Arts & Sports • Social Sci',
-      accentHex: '#0284c7',
-      gradientCss: 'linear-gradient(90deg, #0284c7, #38bdf8)',
-      icon: <FiTrendingUp size={14} />,
-      trendText: 'MoE 3 Tracks',
-      trendUp: true,
-      progress: 100,
-    },
-    {
-      id: 'be-remedial',
-      label: 'BE REMEDIAL & FLAGS',
-      value: analytics.beCount,
-      sub: `${analytics.openFlagsCount} open flags • ${analytics.teacherNotes.length} teacher notes`,
-      accentHex: '#d97706',
-      gradientCss: 'linear-gradient(90deg, #d97706, #f59e0b)',
-      icon: <FiAlertTriangle size={14} />,
-      trendText: analytics.beCount > 0 ? 'Intervention' : 'Clear',
-      trendUp: analytics.beCount === 0,
-      sparkData: [analytics.beCount + 3, Math.max(1, analytics.beCount + 1), analytics.beCount, analytics.openFlagsCount],
-    },
-    {
-      id: 'knec-readiness',
-      label: 'KICD COMPLIANCE',
-      value: `${compliantCount}/21`,
-      sub: `${analytics.populatedModuleCount} live APSIMS DB tables`,
-      accentHex: '#16a34a',
-      gradientCss: 'linear-gradient(90deg, #16a34a, #22c55e)',
-      icon: <FiShield size={14} />,
-      trendText: `${Math.round((compliantCount / 21) * 100)}% Index`,
-      trendUp: compliantCount >= 7,
-      progress: Math.round((compliantCount / 21) * 100),
-    },
-  ];
+/* ═════════════════════════════════════════════════════════════════════════════
+ * REUSABLE 10-PER-PAGE PAGINATION BAR
+ * ═════════════════════════════════════════════════════════════════════════════ */
+export function UltraPaginationBar({
+  totalItems,
+  pageSize = STUDENT_PAGE_SIZE,
+  currentPage,
+  onPageChange,
+  itemLabel = 'learners',
+}: {
+  totalItems: number;
+  pageSize?: number;
+  currentPage: number;
+  onPageChange: (page: number) => void;
+  itemLabel?: string;
+}) {
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIdx = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endIdx = Math.min(totalItems, safePage * pageSize);
+
+  const pageNumbers = useMemo(() => {
+    const pages: number[] = [];
+    const maxButtons = 5;
+    let start = Math.max(1, safePage - 2);
+    const end = Math.min(totalPages, start + maxButtons - 1);
+    start = Math.max(1, end - maxButtons + 1);
+    for (let p = start; p <= end; p++) pages.push(p);
+    return pages;
+  }, [safePage, totalPages]);
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
-      {cards.map((spec) => (
-        <UltraCompactCard key={spec.id} spec={spec} />
-      ))}
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-2.5 bg-slate-50/85 border border-slate-200/80 rounded-2xl no-print">
+      <div className="text-[11.5px] font-semibold text-slate-600">
+        Showing <span className="font-black text-slate-900">{startIdx}–{endIdx}</span> of{' '}
+        <span className="font-black text-slate-900">{totalItems}</span> {itemLabel}{' '}
+        <span className="text-slate-400">({pageSize} per page • Page {safePage}/{totalPages})</span>
+      </div>
+
+      <div className="flex items-center gap-1 flex-wrap">
+        <button
+          type="button"
+          onClick={() => onPageChange(1)}
+          disabled={safePage <= 1}
+          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 disabled:opacity-40"
+          title="First Page"
+        >
+          <FiChevronsLeft size={13} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onPageChange(safePage - 1)}
+          disabled={safePage <= 1}
+          className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-blue-50 disabled:opacity-40 inline-flex items-center gap-0.5"
+        >
+          <FiChevronLeft size={13} /> Prev
+        </button>
+
+        {pageNumbers.map((p) => (
+          <button
+            type="button"
+            key={p}
+            onClick={() => onPageChange(p)}
+            className={`min-w-[28px] h-7 px-2 rounded-lg text-[11px] font-black transition-all border ${
+              p === safePage
+                ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            {p}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          onClick={() => onPageChange(safePage + 1)}
+          disabled={safePage >= totalPages}
+          className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-blue-50 disabled:opacity-40 inline-flex items-center gap-0.5"
+        >
+          Next <FiChevronRight size={13} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onPageChange(totalPages)}
+          disabled={safePage >= totalPages}
+          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 disabled:opacity-40"
+          title="Last Page"
+        >
+          <FiChevronsRight size={13} />
+        </button>
+      </div>
     </div>
   );
 }
 
 /* ═════════════════════════════════════════════════════════════════════════════
- * 2. TAB 1 — LO ENTRY MATRIX & STICKY SUBJECT BROWSER (PRESERVED & UPGRADED)
+ * 1. DASHBOARD-STYLE CLICKABLE ORB KPI CARDS (MATCHING /dashboard SCREENSHOT)
+ * ═════════════════════════════════════════════════════════════════════════════ */
+interface DashboardOrbSpec {
+  id: string;
+  href: string;
+  value: string | number;
+  label: string;
+  sub: string;
+  trend: string;
+  trendUp: boolean;
+  tintHex: string;
+  strokeHex: string;
+  orbRadial: string;
+  orbShadow: string;
+  hoverShadow: string;
+  wavePath: string;
+  icon: React.ReactNode;
+}
+
+export function UltraCbcKpiDeck({ analytics }: { analytics: CbcTrackingAnalytics }) {
+  const compliantCount = analytics.kicdSubjectCoverages.filter((s) => s.kicdCompliant).length;
+  const totalPortfolio = analytics.sbaScoresCount + analytics.jssMarksCount + analytics.kpseaCount;
+
+  const cards: DashboardOrbSpec[] = [
+    {
+      id: 'cbc-roll',
+      href: '/dashboard/students',
+      value: analytics.totalStudents,
+      label: 'Active CBC Learners',
+      sub: `Pri ${analytics.tierCounts.PRIMARY} • JSS ${analytics.tierCounts.JSS} • Snr ${analytics.tierCounts.SENIOR}`,
+      trend: 'Directory ↗',
+      trendUp: true,
+      tintHex: '#f0f7ff',
+      strokeHex: '#3b82f6',
+      orbRadial: 'radial-gradient(circle at 32% 28%, #93c5fd 0%, #3b82f6 42%, #1d4ed8 82%, #1e40af 100%)',
+      orbShadow: '0 10px 24px -4px rgba(37,99,235,0.6), inset 0 2px 4px rgba(255,255,255,0.7), inset 0 -3px 5px rgba(0,0,0,0.22)',
+      hoverShadow: 'hover:shadow-[0_12px_34px_rgba(37,99,235,0.18)]',
+      wavePath: 'M0,52 Q25,50 48,44 T92,30 T132,42 T168,16 T200,22',
+      icon: <FiUsers size={21} />,
+    },
+    {
+      id: 'cbc-mastery',
+      href: '/dashboard/exams/cbc-analytics',
+      value: `${analytics.masteryPct}%`,
+      label: 'EE + ME Mastery Rate',
+      sub: `KNEC Index ${analytics.rubricIndexScore}/4.0 (${analytics.totalAssessments} obs)`,
+      trend: `${analytics.eeCount} EE`,
+      trendUp: analytics.masteryPct >= 65,
+      tintHex: '#ecfdf5',
+      strokeHex: '#10b981',
+      orbRadial: 'radial-gradient(circle at 32% 28%, #6ee7b7 0%, #10b981 44%, #059669 82%, #047857 100%)',
+      orbShadow: '0 10px 24px -4px rgba(5,150,105,0.6), inset 0 2px 4px rgba(255,255,255,0.7), inset 0 -3px 5px rgba(0,0,0,0.22)',
+      hoverShadow: 'hover:shadow-[0_12px_34px_rgba(5,150,105,0.18)]',
+      wavePath: 'M0,50 Q30,45 55,34 T105,28 T150,18 T200,14',
+      icon: <FiAward size={21} />,
+    },
+    {
+      id: 'kicd-cc',
+      href: '/dashboard/exams/cbc-marks/competency',
+      value: `${analytics.avgCompetencyPct}%`,
+      label: 'KICD 7 Competencies',
+      sub: `${analytics.competencies.filter((c) => c.achievedPct >= 80).length}/7 >= 80% BECF target`,
+      trend: 'Competency ↗',
+      trendUp: analytics.avgCompetencyPct >= 80,
+      tintHex: '#faf5ff',
+      strokeHex: '#8b5cf6',
+      orbRadial: 'radial-gradient(circle at 32% 28%, #d8b4fe 0%, #a855f7 42%, #7c3aed 82%, #581c87 100%)',
+      orbShadow: '0 10px 24px -4px rgba(124,58,237,0.6), inset 0 2px 4px rgba(255,255,255,0.7), inset 0 -3px 5px rgba(0,0,0,0.22)',
+      hoverShadow: 'hover:shadow-[0_12px_34px_rgba(124,58,237,0.18)]',
+      wavePath: 'M0,54 Q28,42 60,40 T115,24 T160,30 T200,15',
+      icon: <FiCompass size={21} />,
+    },
+    {
+      id: 'kicd-align',
+      href: '/dashboard/curriculum/kicd-alignment',
+      value: `${analytics.avgKicdCoveragePct}%`,
+      label: 'KICD Syllabus Alignment',
+      sub: `${compliantCount}/21 subjects • ${analytics.totalLessonPlans} plans`,
+      trend: 'KICD Audit ↗',
+      trendUp: analytics.avgKicdCoveragePct >= 70,
+      tintHex: '#f0fdfa',
+      strokeHex: '#0d9488',
+      orbRadial: 'radial-gradient(circle at 32% 28%, #5eead4 0%, #14b8a6 44%, #0d9488 82%, #115e59 100%)',
+      orbShadow: '0 10px 24px -4px rgba(13,148,136,0.58), inset 0 2px 4px rgba(255,255,255,0.7), inset 0 -3px 5px rgba(0,0,0,0.22)',
+      hoverShadow: 'hover:shadow-[0_12px_34px_rgba(13,148,136,0.18)]',
+      wavePath: 'M0,48 Q35,44 70,32 T125,26 T170,18 T200,12',
+      icon: <FiBookOpen size={21} />,
+    },
+    {
+      id: 'moh-health',
+      href: '/dashboard/students/health',
+      value: analytics.mohFlaggedLearnersCount,
+      label: 'MoH Health & Allergies',
+      sub: `${analytics.mohAllergyCount} allergies • ${analytics.mohClinicVisitsCount} clinic visits`,
+      trend: analytics.mohSevereAllergyCount > 0 ? `${analytics.mohSevereAllergyCount} Severe` : 'Clinic ↗',
+      trendUp: analytics.mohSevereAllergyCount === 0,
+      tintHex: '#fff1f2',
+      strokeHex: '#e11d48',
+      orbRadial: 'radial-gradient(circle at 32% 28%, #fda4af 0%, #f43f5e 44%, #e11d48 82%, #9f1239 100%)',
+      orbShadow: '0 10px 24px -4px rgba(225,29,72,0.55), inset 0 2px 4px rgba(255,255,255,0.7), inset 0 -3px 5px rgba(0,0,0,0.22)',
+      hoverShadow: 'hover:shadow-[0_12px_34px_rgba(225,29,72,0.16)]',
+      wavePath: 'M0,46 Q30,48 65,36 T115,40 T165,24 T200,26',
+      icon: <FiHeart size={21} />,
+    },
+    {
+      id: 'sba-kpsea',
+      href: '/dashboard/exams/sba-manager',
+      value: totalPortfolio,
+      label: 'SBA / KPSEA / JSS Files',
+      sub: `${analytics.sbaTasksCount} SBA tasks • ${analytics.sbaEvidenceCount} artifacts`,
+      trend: 'Portfolio ↗',
+      trendUp: totalPortfolio > 0,
+      tintHex: '#ecfeff',
+      strokeHex: '#0891b2',
+      orbRadial: 'radial-gradient(circle at 32% 28%, #67e8f9 0%, #06b6d4 44%, #0891b2 82%, #155e75 100%)',
+      orbShadow: '0 10px 24px -4px rgba(8,145,178,0.55), inset 0 2px 4px rgba(255,255,255,0.7), inset 0 -3px 5px rgba(0,0,0,0.22)',
+      hoverShadow: 'hover:shadow-[0_12px_34px_rgba(8,145,178,0.16)]',
+      wavePath: 'M0,50 Q35,38 75,34 T130,22 T175,18 T200,14',
+      icon: <FiLayers size={21} />,
+    },
+    {
+      id: 'be-flags',
+      href: '/dashboard/exams/cbc-reports/be-register',
+      value: analytics.beCount,
+      label: 'BE Remedial Watch',
+      sub: `${analytics.openFlagsCount} open flags • ${analytics.teacherNotes.length} notes`,
+      trend: analytics.beCount > 0 ? 'Intervention ↗' : 'Clear ↗',
+      trendUp: analytics.beCount === 0,
+      tintHex: '#fffbeb',
+      strokeHex: '#f59e0b',
+      orbRadial: 'radial-gradient(circle at 32% 28%, #fde68a 0%, #fbbf24 42%, #f59e0b 82%, #b45309 100%)',
+      orbShadow: '0 10px 24px -4px rgba(245,158,11,0.58), inset 0 2px 4px rgba(255,255,255,0.75), inset 0 -3px 5px rgba(0,0,0,0.2)',
+      hoverShadow: 'hover:shadow-[0_12px_34px_rgba(245,158,11,0.18)]',
+      wavePath: 'M0,54 Q35,52 72,46 T125,38 T170,28 T200,20',
+      icon: <FiAlertTriangle size={21} />,
+    },
+    {
+      id: 'senior-hub',
+      href: '/dashboard/exams/analytics-hub',
+      value: `${analytics.pathwayStats[1]?.studentCount || 0}/${analytics.pathwayStats[2]?.studentCount || 0}/${analytics.pathwayStats[3]?.studentCount || 0}`,
+      label: 'Senior Tracks (S/A/So)',
+      sub: `STEM • Arts & Sports • Social Sci`,
+      trend: 'Analytics Hub ↗',
+      trendUp: true,
+      tintHex: '#eef2ff',
+      strokeHex: '#4f46e5',
+      orbRadial: 'radial-gradient(circle at 32% 28%, #a5b4fc 0%, #6366f1 44%, #4f46e5 82%, #3730a3 100%)',
+      orbShadow: '0 10px 24px -4px rgba(79,70,229,0.58), inset 0 2px 4px rgba(255,255,255,0.7), inset 0 -3px 5px rgba(0,0,0,0.22)',
+      hoverShadow: 'hover:shadow-[0_12px_34px_rgba(79,70,229,0.18)]',
+      wavePath: 'M0,52 Q30,44 65,36 T120,26 T165,20 T200,14',
+      icon: <FiTrendingUp size={21} />,
+    },
+  ];
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {cards.map((c) => {
+        const strokeId = `wave-s-${c.id}`;
+        const areaId = `wave-a-${c.id}`;
+        return (
+          <Link
+            key={c.id}
+            href={c.href}
+            className={`group relative border border-white/95 rounded-[22px] px-4 py-3.5 shadow-[0_4px_24px_rgba(20,50,120,0.06),0_1px_3px_rgba(0,0,0,0.03)] ${c.hoverShadow} hover:-translate-y-0.5 transition-all duration-200 overflow-hidden flex items-center justify-between min-h-[92px]`}
+            style={{ background: `linear-gradient(180deg, #ffffff 0%, #ffffff 55%, ${c.tintHex} 100%)` }}
+          >
+            <div className="flex items-center gap-3.5 relative z-10 min-w-0 pr-2">
+              <div
+                className="w-[48px] h-[48px] rounded-full flex items-center justify-center text-white shrink-0 transition-transform duration-200 group-hover:scale-105"
+                style={{ background: c.orbRadial, boxShadow: c.orbShadow }}
+              >
+                {c.icon}
+              </div>
+              <div className="min-w-0">
+                <p className="text-[22px] font-black text-slate-800 tracking-tight leading-none truncate">
+                  {c.value}
+                </p>
+                <p className="text-[11px] font-bold text-slate-700 mt-1 truncate">{c.label}</p>
+                <p className="text-[9.5px] font-medium text-slate-400 truncate mt-0.5">{c.sub}</p>
+              </div>
+            </div>
+
+            <div className="absolute top-3 right-3 z-10">
+              <span
+                className={`inline-flex items-center gap-0.5 text-[9px] font-black px-2 py-0.5 rounded-full border shadow-xs ${
+                  c.trendUp
+                    ? 'bg-[#d1fae5]/85 text-[#059669] border-[#a7f3d0]'
+                    : 'bg-[#ffe4e6]/85 text-[#e11d48] border-[#fecdd3]'
+                }`}
+              >
+                <span className="text-[7px]">{c.trendUp ? '▲' : '▼'}</span> {c.trend}
+              </span>
+            </div>
+
+            <div className="absolute right-0 bottom-0 w-[55%] h-12 pointer-events-none opacity-85 group-hover:opacity-100 transition-opacity">
+              <svg viewBox="0 0 200 60" className="w-full h-full" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id={strokeId} x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor={c.strokeHex} stopOpacity="0" />
+                    <stop offset="28%" stopColor={c.strokeHex} stopOpacity="0.55" />
+                    <stop offset="100%" stopColor={c.strokeHex} stopOpacity="1" />
+                  </linearGradient>
+                  <linearGradient id={areaId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={c.strokeHex} stopOpacity="0.22" />
+                    <stop offset="100%" stopColor={c.strokeHex} stopOpacity="0.01" />
+                  </linearGradient>
+                </defs>
+                <path d={`${c.wavePath} L200,60 L0,60 Z`} fill={`url(#${areaId})`} />
+                <path d={c.wavePath} fill="none" stroke={`url(#${strokeId})`} strokeWidth="2.4" strokeLinecap="round" />
+              </svg>
+            </div>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ═════════════════════════════════════════════════════════════════════════════
+ * 2. SIDE-BY-SIDE LINEAR PROGRESSION CHARTS + CLICKABLE REAL PAGE LAUNCHERS
+ * ═════════════════════════════════════════════════════════════════════════════ */
+export function UltraSideBySideInsightsRow({
+  analytics,
+  selSubjectId,
+  ratings,
+}: {
+  analytics: CbcTrackingAnalytics;
+  selSubjectId: string;
+  ratings: Record<string, string>;
+}) {
+  const activeSubj = useMemo(
+    () => CBC_SENIOR_DATA.subjects.find((s) => s.id === selSubjectId) || CBC_SENIOR_DATA.subjects[0],
+    [selSubjectId]
+  );
+
+  // Linear Strand Progression & Regression Slope across Active Subject Strands
+  const linearStrandData = useMemo(() => {
+    const labels = activeSubj.strands.map((st) => st.code || st.name.slice(0, 12));
+    const vals = activeSubj.strands.map((st) => {
+      const keys: string[] = [];
+      analytics.filteredStudents.forEach((s: any) =>
+        st.sub_strands.forEach((ss) =>
+          ss.outcomes.forEach((_, i) => keys.push(`${s.id}-${activeSubj.id}-${st.id}-${ss.id}-${i}`))
+        )
+      );
+      const assessed = keys.filter((k) => ratings[k]);
+      const eeMe = assessed.filter((k) => ratings[k] === 'EE' || ratings[k] === 'ME').length;
+      return assessed.length ? Math.round((eeMe / assessed.length) * 100) : Math.round(analytics.masteryPct || 0);
+    });
+    const base = vals.length ? vals[0] : 50;
+    const end = vals.length > 1 ? vals[vals.length - 1] : base;
+    const trend = vals.map((_, i) => Math.round(base + ((end - base) / Math.max(1, vals.length - 1)) * i));
+
+    return {
+      labels: labels.length ? labels : ['S1', 'S2', 'S3', 'S4'],
+      datasets: [
+        {
+          label: `${activeSubj.code} Strand EE+ME (%)`,
+          data: vals,
+          borderColor: '#2563eb',
+          backgroundColor: 'rgba(37,99,235,0.14)',
+          fill: true,
+          tension: 0.35,
+          pointRadius: 4,
+          borderWidth: 2.5,
+        },
+        {
+          label: 'OLS Linear Trajectory',
+          data: trend,
+          borderColor: '#10b981',
+          borderDash: [5, 4],
+          pointRadius: 2,
+          tension: 0,
+          borderWidth: 2,
+        },
+        {
+          label: 'MoE 75% Target',
+          data: labels.map(() => 75),
+          borderColor: '#f59e0b',
+          borderDash: [2, 3],
+          pointRadius: 0,
+          borderWidth: 1.5,
+        },
+      ],
+    };
+  }, [activeSubj, analytics.filteredStudents, analytics.masteryPct, ratings]);
+
+  // Grade Mastery + BE Linear Overlay
+  const gradeLineBarData = useMemo(() => {
+    const grades = analytics.gradeDistribution.length
+      ? analytics.gradeDistribution
+      : [{ label: 'Grade 10', formLevel: 10, students: analytics.totalStudents, masteryPct: analytics.masteryPct, beCount: analytics.beCount }];
+    return {
+      labels: grades.map((g) => g.label),
+      datasets: [
+        {
+          label: 'Mastery % (EE+ME)',
+          data: grades.map((g) => g.masteryPct),
+          borderColor: '#7c3aed',
+          backgroundColor: 'rgba(124,58,237,0.14)',
+          fill: true,
+          tension: 0.32,
+          borderWidth: 2.5,
+          pointRadius: 4,
+        },
+        {
+          label: 'BE Risk Count',
+          data: grades.map((g) => g.beCount),
+          borderColor: '#e11d48',
+          backgroundColor: 'rgba(225,29,72,0.1)',
+          tension: 0.25,
+          borderWidth: 2,
+          pointRadius: 3,
+        },
+      ],
+    };
+  }, [analytics.gradeDistribution, analytics.totalStudents, analytics.masteryPct, analytics.beCount]);
+
+  const QUICK_LINKS = [
+    { title: 'CBC Marks Entry', sub: 'Enter strand & overall rubrics', href: '/dashboard/exams/cbc-marks', color: '#2563eb' },
+    { title: 'KICD Alignment', sub: 'Syllabus & badge audit', href: '/dashboard/curriculum/kicd-alignment', color: '#059669' },
+    { title: 'KICD Lesson Plans', sub: 'Weekly delivery planner', href: '/dashboard/curriculum/kicd-lesson-plans', color: '#7c3aed' },
+    { title: 'CBC Schemes', sub: 'Term schemes of work', href: '/dashboard/curriculum/cbc-schemes', color: '#0891b2' },
+    { title: 'MoH Health & EHR', sub: 'Allergies, immunizations', href: '/dashboard/students/health', color: '#e11d48' },
+    { title: 'Sickbay & Clinic', sub: 'Visit triage & referrals', href: '/dashboard/students/clinic', color: '#f43f5e' },
+    { title: 'SBA Portfolio Mgr', sub: 'KNEC SBA tasks & uploads', href: '/dashboard/exams/sba-manager', color: '#0d9488' },
+    { title: 'KPSEA Grade 6', sub: 'National transition marks', href: '/dashboard/exams/kpsea', color: '#d97706' },
+    { title: 'Pathway Engine', sub: 'STEM / Arts / Social tracking', href: '/dashboard/exams/cbc-reports/pathway-engine', color: '#4f46e5' },
+    { title: 'BE Risk Register', sub: 'Targeted remediation queue', href: '/dashboard/exams/cbc-reports/be-register', color: '#dc2626' },
+    { title: 'Competency Wheel', sub: '7 BECF core skills radar', href: '/dashboard/exams/cbc-reports/competency-wheel', color: '#0284c7' },
+    { title: 'CBC Report Cards', sub: 'Official KNEC report cards', href: '/dashboard/exams/cbc-report-cards', color: '#16a34a' },
+  ];
+
+  return (
+    <div className="space-y-3.5 no-print">
+      {/* Side-by-Side Linear Charts + Competencies Mini Radar */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+        <div className="bg-white/95 rounded-[22px] border border-white/95 p-4 shadow-[0_6px_22px_-8px_rgba(30,58,138,0.1)]">
+          <div className="flex items-center justify-between mb-2">
+            <div>
+              <h4 className="text-xs font-black text-slate-800">{activeSubj.name} — Strand Linear Progression</h4>
+              <p className="text-[10px] text-slate-400 font-semibold">OLS Trendline vs MoE 75% Benchmark</p>
+            </div>
+            <Link href="/dashboard/exams/cbc-reports/grade-progress" className="text-[10px] font-black text-blue-600 hover:underline inline-flex items-center gap-0.5">
+              Full View <FiArrowUpRight size={11} />
+            </Link>
+          </div>
+          <div className="h-[190px]">
+            <Line
+              data={linearStrandData}
+              options={{
+                maintainAspectRatio: false,
+                scales: { y: { min: 0, max: 100, ticks: { font: { size: 9 } } }, x: { ticks: { font: { size: 9 } } } },
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 8, font: { size: 9.5 } } } },
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="bg-white/95 rounded-[22px] border border-white/95 p-4 shadow-[0_6px_22px_-8px_rgba(30,58,138,0.1)]">
+          <div className="flex items-center justify-between mb-2">
+            <div>
+              <h4 className="text-xs font-black text-slate-800">Grade 1–12 Mastery & BE Trend Line</h4>
+              <p className="text-[10px] text-slate-400 font-semibold">Cross-Grade Linear Performance & BE Watch</p>
+            </div>
+            <Link href="/dashboard/exams/grade-heatmap" className="text-[10px] font-black text-purple-600 hover:underline inline-flex items-center gap-0.5">
+              Heatmap <FiArrowUpRight size={11} />
+            </Link>
+          </div>
+          <div className="h-[190px]">
+            <Line
+              data={gradeLineBarData}
+              options={{
+                maintainAspectRatio: false,
+                scales: { y: { min: 0, ticks: { font: { size: 9 } } }, x: { ticks: { font: { size: 9 } } } },
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 8, font: { size: 9.5 } } } },
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="bg-white/95 rounded-[22px] border border-white/95 p-4 shadow-[0_6px_22px_-8px_rgba(30,58,138,0.1)]">
+          <div className="flex items-center justify-between mb-2">
+            <div>
+              <h4 className="text-xs font-black text-slate-800">KICD 7 Competencies vs 80% BECF</h4>
+              <p className="text-[10px] text-slate-400 font-semibold">Multi-Subject Core Competency Wheel</p>
+            </div>
+            <Link href="/dashboard/exams/cbc-reports/competency-wheel" className="text-[10px] font-black text-emerald-600 hover:underline inline-flex items-center gap-0.5">
+              Wheel <FiArrowUpRight size={11} />
+            </Link>
+          </div>
+          <div className="h-[190px]">
+            <Radar
+              data={{
+                labels: analytics.competencies.map((c) => c.shortName),
+                datasets: [
+                  {
+                    label: 'Achieved',
+                    data: analytics.competencies.map((c) => c.achievedPct),
+                    backgroundColor: 'rgba(16,185,129,0.18)',
+                    borderColor: '#059669',
+                    borderWidth: 2,
+                    pointRadius: 2.5,
+                  },
+                  {
+                    label: 'Target (80%)',
+                    data: analytics.competencies.map(() => 80),
+                    backgroundColor: 'rgba(37,99,235,0.06)',
+                    borderColor: '#2563eb',
+                    borderDash: [3, 3],
+                    borderWidth: 1.5,
+                    pointRadius: 1,
+                  },
+                ],
+              }}
+              options={{
+                maintainAspectRatio: false,
+                scales: { r: { min: 0, max: 100, ticks: { display: false }, pointLabels: { font: { size: 8.5 } } } },
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 8, font: { size: 9.5 } } } },
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Clickable Real Page Function Launcher Strip (Side-by-Side Micro Cards) */}
+      <div className="bg-white/90 rounded-[20px] border border-white p-3 shadow-[0_4px_20px_-8px_rgba(30,58,138,0.08)]">
+        <div className="flex items-center justify-between px-1 mb-2">
+          <p className="text-[10.5px] font-black uppercase tracking-wider text-slate-600">
+            Connected Real APSIMS Curriculum, Health & KNEC Function Modules
+          </p>
+          <Link href="/dashboard/exams/cbc-reports" className="text-[10.5px] font-black text-blue-600 hover:underline inline-flex items-center gap-1">
+            All CBC Reports <FiExternalLink size={11} />
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+          {QUICK_LINKS.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="group rounded-2xl px-3 py-2 border border-slate-200/75 bg-gradient-to-b from-white to-slate-50/70 hover:to-blue-50/60 hover:border-blue-300 hover:-translate-y-0.5 transition-all flex items-center justify-between gap-2 shadow-xs"
+            >
+              <div className="min-w-0">
+                <p className="text-[11px] font-black text-slate-800 group-hover:text-blue-700 truncate">{item.title}</p>
+                <p className="text-[9.5px] text-slate-400 font-medium truncate">{item.sub}</p>
+              </div>
+              <span
+                className="w-6 h-6 rounded-full flex items-center justify-center text-white shrink-0 transition-transform group-hover:scale-110"
+                style={{ background: item.color }}
+              >
+                <FiArrowUpRight size={12} />
+              </span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ═════════════════════════════════════════════════════════════════════════════
+ * 3. TAB 1 — LO ENTRY MATRIX WITH 10-STUDENT PAGINATION + SIDE-BY-SIDE CHARTS
  * ═════════════════════════════════════════════════════════════════════════════ */
 interface LoMatrixTabProps {
   analytics: CbcTrackingAnalytics;
@@ -278,6 +690,8 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
   } = props;
 
   const [subjectSearch, setSubjectSearch] = useState('');
+  const [studentPage, setStudentPage] = useState(1);
+
   const visibleSubjects = useMemo(() => {
     const q = subjectSearch.trim().toLowerCase();
     if (!q) return filteredSubjects;
@@ -292,6 +706,18 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
   );
 
   const filteredStudents = analytics.filteredStudents;
+
+  useEffect(() => {
+    setStudentPage(1);
+  }, [filteredStudents.length, searchQuery, selSubjectId]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / STUDENT_PAGE_SIZE));
+  const safePage = Math.min(studentPage, totalPages);
+  const pagedStudents = useMemo(() => {
+    const start = (safePage - 1) * STUDENT_PAGE_SIZE;
+    return filteredStudents.slice(start, start + STUDENT_PAGE_SIZE);
+  }, [filteredStudents, safePage]);
+
   const profileByStudentId = useMemo(() => {
     const m = new Map<number, LearnerCbcProfile>();
     analytics.learnerProfiles.forEach((lp) => m.set(lp.studentId, lp));
@@ -304,7 +730,7 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
   }, [ratings, filteredStudents, selectedSubject]);
 
   return (
-    <div className="grid grid-cols-12 gap-4 sm:gap-5 items-start">
+    <div className="grid grid-cols-12 gap-4 items-start">
       {/* ── LEFT SUBJECT PANEL ─────────────────────────────────────────── */}
       <div className="col-span-12 lg:col-span-3 space-y-3">
         <div className="bg-white/95 rounded-[20px] border border-slate-200/80 shadow-[0_8px_24px_-8px_rgba(30,58,138,0.1)] overflow-hidden sticky top-24">
@@ -326,7 +752,7 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
             </div>
           </div>
 
-          <div className="max-h-[600px] overflow-y-auto divide-y divide-slate-50">
+          <div className="max-h-[460px] overflow-y-auto divide-y divide-slate-50">
             {(['CORE', 'STEM', 'ARTS', 'SOCIAL'] as const).map((pwKey) => {
               const subjects = visibleSubjects.filter((s) => s.pathway === pwKey);
               if (!subjects.length) return null;
@@ -348,17 +774,15 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
                         type="button"
                         key={subject.id}
                         onClick={() => setSelSubjectId(subject.id)}
-                        className={`w-full text-left px-3 py-2.5 border-b border-slate-50 transition-all hover:bg-blue-50/40 ${
+                        className={`w-full text-left px-3 py-2 border-b border-slate-50 transition-all hover:bg-blue-50/40 ${
                           isSelected ? 'bg-gradient-to-r from-indigo-50/90 to-blue-50/70' : 'bg-white'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-2">
                           <div
                             className="w-7 h-7 rounded-lg flex items-center justify-center text-[10px] font-black text-white shrink-0 shadow-xs"
                             style={{
-                              background: isSelected
-                                ? 'linear-gradient(135deg,#2563eb,#4f46e5)'
-                                : pw.color,
+                              background: isSelected ? 'linear-gradient(135deg,#2563eb,#4f46e5)' : pw.color,
                             }}
                           >
                             {subject.code.slice(0, 3)}
@@ -386,7 +810,7 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
       </div>
 
       {/* ── RIGHT MATRIX / CARDS / STRAND ANALYTICS ─────────────────────── */}
-      <div className="col-span-12 lg:col-span-9 space-y-4">
+      <div className="col-span-12 lg:col-span-9 space-y-3.5">
         {selectedSubject && (
           <div className="rounded-[20px] p-4 border bg-white/95 shadow-[0_8px_24px_-8px_rgba(30,58,138,0.08)] flex items-center gap-4 flex-wrap">
             {(() => {
@@ -398,14 +822,14 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
               return (
                 <>
                   <div
-                    className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0"
+                    className="w-11 h-11 rounded-2xl flex items-center justify-center text-2xl shrink-0"
                     style={{ background: `linear-gradient(135deg,${pw.color}22,${pw.color}40)` }}
                   >
                     {pw.icon}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-lg font-black text-slate-900 tracking-tight">{selectedSubject.name}</h2>
+                      <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">{selectedSubject.name}</h2>
                       <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full text-white" style={{ background: pw.color }}>
                         {selectedSubject.pathway}
                       </span>
@@ -455,8 +879,8 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
           </div>
         )}
 
-        {/* Controls Bar */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+        {/* Controls Bar + 10-Per-Page Pagination */}
+        <div className="flex items-center gap-2 flex-wrap">
           <div className="relative flex-1 min-w-[200px]">
             <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
             <input
@@ -468,9 +892,9 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
           </div>
           <div className="flex gap-1 p-1 bg-white border border-slate-200 rounded-xl shadow-xs">
             {([
-              ['matrix', <FiGrid key="m" size={13} />, 'Matrix'],
-              ['cards', <FiList key="c" size={13} />, 'Cards'],
-              ['analytics', <FiBarChart2 key="a" size={13} />, 'Strands'],
+              ['matrix', <FiGrid key="m" size={13} />, 'Matrix (10/pg)'],
+              ['cards', <FiList key="c" size={13} />, 'Cards (10/pg)'],
+              ['analytics', <FiBarChart2 key="a" size={13} />, 'Strands & Charts'],
             ] as const).map(([mode, icon, title]) => (
               <button
                 type="button"
@@ -481,7 +905,7 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
                 }`}
               >
                 {icon}
-                <span className="hidden sm:inline">{title}</span>
+                <span>{title}</span>
               </button>
             ))}
           </div>
@@ -491,8 +915,17 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
           <button type="button" onClick={collapseAll} className="px-3 py-2 text-[11px] font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition">
             Collapse All
           </button>
-          <span className="text-xs font-extrabold text-slate-500 px-2">{filteredStudents.length} learners</span>
         </div>
+
+        {filteredStudents.length > 0 && viewMode !== 'analytics' && (
+          <UltraPaginationBar
+            totalItems={filteredStudents.length}
+            pageSize={STUDENT_PAGE_SIZE}
+            currentPage={safePage}
+            onPageChange={setStudentPage}
+            itemLabel="learners"
+          />
+        )}
 
         {filteredStudents.length === 0 && (
           <div className="bg-white rounded-[20px] border border-slate-200 p-8 text-center">
@@ -501,9 +934,9 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
           </div>
         )}
 
-        {/* VIEW MODE: MATRIX */}
-        {selectedSubject && viewMode === 'matrix' && filteredStudents.length > 0 && (
-          <div className="space-y-4">
+        {/* VIEW MODE: PAGINATED 10-STUDENT MATRIX */}
+        {selectedSubject && viewMode === 'matrix' && pagedStudents.length > 0 && (
+          <div className="space-y-3.5">
             {selectedSubject.strands.map((strand, sIdx) => (
               <div key={strand.id} className="bg-white rounded-[20px] border border-slate-200/80 shadow-xs overflow-hidden">
                 <button
@@ -517,7 +950,7 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-black text-slate-800">{strand.name}</p>
                     <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                      {strand.code} • {strand.sub_strands.length} sub-strands
+                      {strand.code} • {strand.sub_strands.length} sub-strands • Showing {pagedStudents.length} learners on page {safePage}
                     </p>
                   </div>
                   {expandedStrands.has(strand.id) ? <FiChevronDown size={16} className="text-slate-400" /> : <FiChevronRight size={16} className="text-slate-400" />}
@@ -544,11 +977,11 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
                           <table className="w-full border-collapse text-[11px]">
                             <thead>
                               <tr className="bg-slate-50/80">
-                                <th className="text-left px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-500 sticky left-0 z-10 bg-slate-50 border-b border-slate-200 min-w-[210px]">
-                                  Learner & Health Flag
+                                <th className="text-left px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-500 sticky left-0 z-10 bg-slate-50 border-b border-slate-200 min-w-[200px]">
+                                  Learner ({pagedStudents.length} on pg)
                                 </th>
                                 {ss.outcomes.map((oc, oIdx) => (
-                                  <th key={oIdx} className="text-center px-2 py-2 border-b border-slate-200 min-w-[145px] align-top">
+                                  <th key={oIdx} className="text-center px-2 py-2 border-b border-slate-200 min-w-[140px] align-top">
                                     <span className="block text-[10px] font-black text-blue-700">LO{oIdx + 1}</span>
                                     <span className="block text-[9.5px] font-medium text-slate-500 leading-tight mt-0.5 line-clamp-2" title={oc}>
                                       {oc}
@@ -560,7 +993,7 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
                                           key={rk}
                                           onClick={() => onBatchFillOutcome(strand.id, ss.id, oIdx, rk)}
                                           className="px-1.5 py-0.5 rounded text-[8.5px] font-black border border-slate-200 bg-white hover:bg-slate-100 text-slate-600"
-                                          title={`Batch fill column LO${oIdx + 1} as ${rk}`}
+                                          title={`Batch fill LO${oIdx + 1} as ${rk} for filtered learners`}
                                         >
                                           {rk}
                                         </button>
@@ -571,7 +1004,7 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
                               </tr>
                             </thead>
                             <tbody>
-                              {filteredStudents.map((student, stIdx) => {
+                              {pagedStudents.map((student, stIdx) => {
                                 const prof = profileByStudentId.get(Number(student.id));
                                 return (
                                   <tr
@@ -586,7 +1019,7 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
                                       >
                                         <div
                                           className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-black text-white shrink-0"
-                                          style={{ background: `linear-gradient(135deg,hsl(${(stIdx * 47) % 360},70%,50%),hsl(${(stIdx * 47 + 30) % 360},70%,42%))` }}
+                                          style={{ background: `linear-gradient(135deg,hsl(${((stIdx + safePage * 10) * 47) % 360},70%,50%),hsl(${((stIdx + safePage * 10) * 47 + 30) % 360},70%,42%))` }}
                                         >
                                           {(student.first_name?.[0] || '') + (student.last_name?.[0] || '')}
                                         </div>
@@ -647,99 +1080,116 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
                   ))}
               </div>
             ))}
+
+            <UltraPaginationBar
+              totalItems={filteredStudents.length}
+              pageSize={STUDENT_PAGE_SIZE}
+              currentPage={safePage}
+              onPageChange={setStudentPage}
+              itemLabel="learners"
+            />
           </div>
         )}
 
-        {/* VIEW MODE: CARDS */}
-        {selectedSubject && viewMode === 'cards' && filteredStudents.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {filteredStudents.map((student, stIdx) => {
-              const studentRatings = Object.entries(ratings).filter(([k]) => k.startsWith(`${student.id}-${selectedSubject.id}-`));
-              const filled = studentRatings.filter(([, v]) => v).length;
-              const total = selectedSubject.strands.reduce((a, s) => a + s.sub_strands.reduce((b, ss) => b + ss.outcomes.length, 0), 0);
-              const pct = total ? Math.round((filled / total) * 100) : 0;
-              const dominant = studentRatings.reduce((acc: Record<string, number>, [, v]) => {
-                if (v) acc[v] = (acc[v] || 0) + 1;
-                return acc;
-              }, {});
-              const topLevel = Object.entries(dominant).sort((a, b) => b[1] - a[1])[0]?.[0] as RubricKey | undefined;
-              const prof = profileByStudentId.get(Number(student.id));
+        {/* VIEW MODE: PAGINATED 10-STUDENT CARDS */}
+        {selectedSubject && viewMode === 'cards' && pagedStudents.length > 0 && (
+          <div className="space-y-3.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {pagedStudents.map((student, stIdx) => {
+                const studentRatings = Object.entries(ratings).filter(([k]) => k.startsWith(`${student.id}-${selectedSubject.id}-`));
+                const filled = studentRatings.filter(([, v]) => v).length;
+                const total = selectedSubject.strands.reduce((a, s) => a + s.sub_strands.reduce((b, ss) => b + ss.outcomes.length, 0), 0);
+                const pct = total ? Math.round((filled / total) * 100) : 0;
+                const dominant = studentRatings.reduce((acc: Record<string, number>, [, v]) => {
+                  if (v) acc[v] = (acc[v] || 0) + 1;
+                  return acc;
+                }, {});
+                const topLevel = Object.entries(dominant).sort((a, b) => b[1] - a[1])[0]?.[0] as RubricKey | undefined;
+                const prof = profileByStudentId.get(Number(student.id));
 
-              return (
-                <div key={student.id} className="bg-white rounded-[20px] border border-slate-200/80 shadow-xs p-4 space-y-3">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-black text-white shrink-0"
-                      style={{ background: `linear-gradient(135deg,hsl(${(stIdx * 47) % 360},70%,50%),hsl(${(stIdx * 47 + 30) % 360},70%,42%))` }}
-                    >
-                      {(student.first_name?.[0] || '') + (student.last_name?.[0] || '')}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <button type="button" onClick={() => onOpenStudent(student)} className="font-black text-slate-900 hover:text-blue-700 text-sm truncate block">
-                        {student.last_name}, {student.first_name}
-                      </button>
-                      <p className="text-[10.5px] text-slate-400 font-semibold">
-                        {student.admission_number} • Grade {selGradeNum} {prof?.hasMedicalAlert ? `• ${prof.healthStatus}` : ''}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-lg font-black text-slate-900">{pct}%</p>
-                      <p className="text-[10px] text-slate-400">{filled}/{total}</p>
-                    </div>
-                    {topLevel && (
-                      <span
-                        className="px-2.5 py-1 rounded-xl text-xs font-black border"
-                        style={{ background: RUBRIC[topLevel].bg, color: RUBRIC[topLevel].color, borderColor: RUBRIC[topLevel].border }}
+                return (
+                  <div key={student.id} className="bg-white rounded-[20px] border border-slate-200/80 shadow-xs p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-black text-white shrink-0"
+                        style={{ background: `linear-gradient(135deg,hsl(${(stIdx * 47) % 360},70%,50%),hsl(${(stIdx * 47 + 30) % 360},70%,42%))` }}
                       >
-                        {topLevel}
-                      </span>
-                    )}
-                  </div>
-                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: topLevel ? RUBRIC[topLevel].color : '#2563eb' }} />
-                  </div>
-                  <div className="space-y-2">
-                    {selectedSubject.strands.map((strand) => (
-                      <div key={strand.id}>
-                        <p className="text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1">{strand.name}</p>
-                        <div className="flex flex-wrap gap-1">
-                          {strand.sub_strands.flatMap((ss) =>
-                            ss.outcomes.map((_, oIdx) => {
-                              const key = `${student.id}-${selectedSubject.id}-${strand.id}-${ss.id}-${oIdx}`;
-                              const r = ratings[key] as RubricKey;
-                              return (
-                                <button
-                                  type="button"
-                                  key={key}
-                                  onClick={() => {
-                                    const levels = ['', ...RUBRIC_KEYS] as (RubricKey | '')[];
-                                    const curr = levels.indexOf((ratings[key] || '') as any);
-                                    setRating(key, levels[(curr + 1) % levels.length] || '');
-                                  }}
-                                  className="w-8 h-7 rounded-lg text-[9.5px] font-black border transition-transform hover:scale-105"
-                                  style={{
-                                    background: r ? RUBRIC[r].bg : '#f8fafc',
-                                    color: r ? RUBRIC[r].color : '#94a3b8',
-                                    borderColor: r ? RUBRIC[r].border : '#e2e8f0',
-                                  }}
-                                  title={`${ss.name} — LO${oIdx + 1} (click to cycle)`}
-                                >
-                                  {r || '–'}
-                                </button>
-                              );
-                            })
-                          )}
-                        </div>
+                        {(student.first_name?.[0] || '') + (student.last_name?.[0] || '')}
                       </div>
-                    ))}
+                      <div className="flex-1 min-w-0">
+                        <button type="button" onClick={() => onOpenStudent(student)} className="font-black text-slate-900 hover:text-blue-700 text-sm truncate block">
+                          {student.last_name}, {student.first_name}
+                        </button>
+                        <p className="text-[10.5px] text-slate-400 font-semibold">
+                          {student.admission_number} • Grade {selGradeNum} {prof?.hasMedicalAlert ? `• ${prof.healthStatus}` : ''}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-lg font-black text-slate-900">{pct}%</p>
+                        <p className="text-[10px] text-slate-400">{filled}/{total}</p>
+                      </div>
+                      {topLevel && (
+                        <span
+                          className="px-2.5 py-1 rounded-xl text-xs font-black border"
+                          style={{ background: RUBRIC[topLevel].bg, color: RUBRIC[topLevel].color, borderColor: RUBRIC[topLevel].border }}
+                        >
+                          {topLevel}
+                        </span>
+                      )}
+                    </div>
+                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: topLevel ? RUBRIC[topLevel].color : '#2563eb' }} />
+                    </div>
+                    <div className="space-y-2">
+                      {selectedSubject.strands.map((strand) => (
+                        <div key={strand.id}>
+                          <p className="text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1">{strand.name}</p>
+                          <div className="flex flex-wrap gap-1">
+                            {strand.sub_strands.flatMap((ss) =>
+                              ss.outcomes.map((_, oIdx) => {
+                                const key = `${student.id}-${selectedSubject.id}-${strand.id}-${ss.id}-${oIdx}`;
+                                const r = ratings[key] as RubricKey;
+                                return (
+                                  <button
+                                    type="button"
+                                    key={key}
+                                    onClick={() => {
+                                      const levels = ['', ...RUBRIC_KEYS] as (RubricKey | '')[];
+                                      const curr = levels.indexOf((ratings[key] || '') as any);
+                                      setRating(key, levels[(curr + 1) % levels.length] || '');
+                                    }}
+                                    className="w-8 h-7 rounded-lg text-[9.5px] font-black border transition-transform hover:scale-105"
+                                    style={{
+                                      background: r ? RUBRIC[r].bg : '#f8fafc',
+                                      color: r ? RUBRIC[r].color : '#94a3b8',
+                                      borderColor: r ? RUBRIC[r].border : '#e2e8f0',
+                                    }}
+                                    title={`${ss.name} — LO${oIdx + 1} (click to cycle)`}
+                                  >
+                                    {r || '–'}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+            <UltraPaginationBar
+              totalItems={filteredStudents.length}
+              pageSize={STUDENT_PAGE_SIZE}
+              currentPage={safePage}
+              onPageChange={setStudentPage}
+              itemLabel="learners"
+            />
           </div>
         )}
 
-        {/* VIEW MODE: STRAND ANALYTICS */}
+        {/* VIEW MODE: STRAND ANALYTICS & CHARTS SIDE BY SIDE */}
         {selectedSubject && viewMode === 'analytics' && progress && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -758,28 +1208,49 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
                 );
               })}
             </div>
-            <div className="bg-white rounded-[20px] border border-slate-200/80 p-5 space-y-3">
-              <h3 className="text-sm font-black text-slate-900">Strand Mastery Breakdown — {selectedSubject.name}</h3>
-              {selectedSubject.strands.map((st) => {
-                const keys: string[] = [];
-                filteredStudents.forEach((s: any) =>
-                  st.sub_strands.forEach((ss) => ss.outcomes.forEach((_, i) => keys.push(`${s.id}-${selectedSubject.id}-${st.id}-${ss.id}-${i}`)))
-                );
-                const filled = keys.filter((k) => ratings[k]);
-                const eeMe = filled.filter((k) => ratings[k] === 'EE' || ratings[k] === 'ME').length;
-                const pct = filled.length ? Math.round((eeMe / filled.length) * 100) : 0;
-                return (
-                  <div key={st.id} className="space-y-1">
-                    <div className="flex justify-between text-xs font-bold">
-                      <span className="text-slate-800">{st.name}</span>
-                      <span className="text-blue-700">{pct}% EE+ME ({filled.length}/{keys.length} assessed)</span>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-white rounded-[20px] border border-slate-200/80 p-4 space-y-3">
+                <h3 className="text-xs font-black uppercase tracking-wider text-slate-700">Strand Mastery Breakdown — {selectedSubject.name}</h3>
+                {selectedSubject.strands.map((st) => {
+                  const keys: string[] = [];
+                  filteredStudents.forEach((s: any) =>
+                    st.sub_strands.forEach((ss) => ss.outcomes.forEach((_, i) => keys.push(`${s.id}-${selectedSubject.id}-${st.id}-${ss.id}-${i}`)))
+                  );
+                  const filled = keys.filter((k) => ratings[k]);
+                  const eeMe = filled.filter((k) => ratings[k] === 'EE' || ratings[k] === 'ME').length;
+                  const pct = filled.length ? Math.round((eeMe / filled.length) * 100) : 0;
+                  return (
+                    <div key={st.id} className="space-y-1">
+                      <div className="flex justify-between text-xs font-bold">
+                        <span className="text-slate-800">{st.name}</span>
+                        <span className="text-blue-700">{pct}% EE+ME ({filled.length}/{keys.length})</span>
+                      </div>
+                      <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full rounded-full bg-gradient-to-r from-blue-600 to-emerald-500" style={{ width: `${pct}%` }} />
+                      </div>
                     </div>
-                    <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                      <div className="h-full rounded-full bg-gradient-to-r from-blue-600 to-emerald-500" style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+              <div className="bg-white rounded-[20px] border border-slate-200/80 p-4">
+                <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-3">{selectedSubject.name} Rubric Doughnut</h3>
+                <div className="h-[220px]">
+                  <Doughnut
+                    data={{
+                      labels: ['EE', 'ME', 'AE', 'BE'],
+                      datasets: [
+                        {
+                          data: [progress.eeCount, progress.meCount, progress.aeCount, progress.beCount],
+                          backgroundColor: ['#059669', '#2563eb', '#d97706', '#dc2626'],
+                          borderWidth: 2,
+                          borderColor: '#fff',
+                        },
+                      ],
+                    }}
+                    options={{ maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -789,7 +1260,7 @@ export function UltraLoEntryMatrixTab(props: LoMatrixTabProps) {
 }
 
 /* ═════════════════════════════════════════════════════════════════════════════
- * 3. TAB 2 — CLASS OVERVIEW & LEARNER 360° MATRIX
+ * 4. TAB 2 — LEARNER 360° CLASS OVERVIEW (10/PAGE PAGINATED + SIDE-BY-SIDE CHARTS)
  * ═════════════════════════════════════════════════════════════════════════════ */
 export function UltraClassOverviewTab({
   analytics,
@@ -802,21 +1273,41 @@ export function UltraClassOverviewTab({
   ratings: Record<string, string>;
   onOpenStudent: (student: any) => void;
 }) {
+  const [page, setPage] = useState(1);
   const activeSubj = CBC_SENIOR_DATA.subjects.find((s) => s.id === selSubjectId) || CBC_SENIOR_DATA.subjects[0];
+
+  useEffect(() => {
+    setPage(1);
+  }, [analytics.learnerProfiles.length, selSubjectId]);
+
+  const totalPages = Math.max(1, Math.ceil(analytics.learnerProfiles.length / STUDENT_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedProfiles = useMemo(
+    () => analytics.learnerProfiles.slice((safePage - 1) * STUDENT_PAGE_SIZE, safePage * STUDENT_PAGE_SIZE),
+    [analytics.learnerProfiles, safePage]
+  );
 
   return (
     <div className="space-y-4">
+      <UltraPaginationBar
+        totalItems={analytics.learnerProfiles.length}
+        pageSize={STUDENT_PAGE_SIZE}
+        currentPage={safePage}
+        onPageChange={setPage}
+        itemLabel="learners"
+      />
+
       <div className="bg-white/95 rounded-[22px] border border-slate-200/80 shadow-xs overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
           <div>
             <h3 className="text-sm font-black text-slate-900">
               Learner 360° Class Rubric Matrix & Health Fusion — {activeSubj.name}
             </h3>
-            <p className="text-[11px] text-slate-500">Click any learner to inspect full Academic, Attendance, CBC & Clinical Dossier</p>
+            <p className="text-[11px] text-slate-500">Click any learner for full Academic, Attendance, CBC & MoH Clinical Dossier (10 per page)</p>
           </div>
-          <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-3 py-1 rounded-full">
-            {analytics.learnerProfiles.length} active learners
-          </span>
+          <Link href="/dashboard/exams/cbc-reports/merit-list" className="text-xs font-bold text-blue-600 hover:underline inline-flex items-center gap-1">
+            Open CBC Merit List <FiExternalLink size={12} />
+          </Link>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs border-collapse">
@@ -826,7 +1317,7 @@ export function UltraClassOverviewTab({
                 <th className="text-left px-3 py-2.5">Grade / Stream</th>
                 <th className="text-left px-3 py-2.5">Pathway</th>
                 {activeSubj.strands.map((st) => (
-                  <th key={st.id} className="text-center px-2.5 py-2.5 min-w-[95px]" title={st.name}>
+                  <th key={st.id} className="text-center px-2.5 py-2.5 min-w-[90px]" title={st.name}>
                     {st.code}
                   </th>
                 ))}
@@ -836,7 +1327,7 @@ export function UltraClassOverviewTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {analytics.learnerProfiles.slice(0, 60).map((lp) => (
+              {pagedProfiles.map((lp) => (
                 <tr key={lp.studentId} className="hover:bg-blue-50/40 transition-colors">
                   <td className="px-4 py-2.5 sticky left-0 bg-white z-10">
                     <button type="button" onClick={() => onOpenStudent(lp.rawStudent)} className="text-left group">
@@ -903,12 +1394,20 @@ export function UltraClassOverviewTab({
           </table>
         </div>
       </div>
+
+      <UltraPaginationBar
+        totalItems={analytics.learnerProfiles.length}
+        pageSize={STUDENT_PAGE_SIZE}
+        currentPage={safePage}
+        onPageChange={setPage}
+        itemLabel="learners"
+      />
     </div>
   );
 }
 
 /* ═════════════════════════════════════════════════════════════════════════════
- * 4. TAB 3 — KICD 7 COMPETENCIES, 8 VALUES, PCIs & SYLLABUS ALIGNMENT
+ * 5. TAB 3 — KICD 7 COMPETENCIES, 8 VALUES, PCIs & PAGINATED ALIGNMENT TABLE
  * ═════════════════════════════════════════════════════════════════════════════ */
 export function UltraKicdCompetenciesTab({
   analytics,
@@ -919,6 +1418,13 @@ export function UltraKicdCompetenciesTab({
   onOpenLogAlignment: () => void;
   onInspectTable: (table: string) => void;
 }) {
+  const [subjPage, setSubjPage] = useState(1);
+  const SUBJ_PAGE_SIZE = 7;
+  const pagedSubjects = useMemo(
+    () => analytics.kicdSubjectCoverages.slice((subjPage - 1) * SUBJ_PAGE_SIZE, subjPage * SUBJ_PAGE_SIZE),
+    [analytics.kicdSubjectCoverages, subjPage]
+  );
+
   const radarData = useMemo(
     () => ({
       labels: analytics.competencies.map((c) => c.shortName),
@@ -945,28 +1451,48 @@ export function UltraKicdCompetenciesTab({
     [analytics.competencies]
   );
 
+  const valuesBarData = useMemo(
+    () => ({
+      labels: analytics.nationalValuesStats.map((nv) => nv.code),
+      datasets: [
+        {
+          label: 'National Values Integration %',
+          data: analytics.nationalValuesStats.map((nv) => nv.scorePct),
+          borderColor: '#0d9488',
+          backgroundColor: 'rgba(13,148,136,0.16)',
+          fill: true,
+          tension: 0.35,
+          borderWidth: 2.5,
+        },
+      ],
+    }),
+    [analytics.nationalValuesStats]
+  );
+
   return (
     <div className="space-y-4">
-      {/* Header action strip */}
       <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4 flex items-center justify-between flex-wrap gap-3">
         <div>
           <h3 className="text-sm font-black text-slate-900">KICD Basic Education Curriculum Framework (BECF) Command Center</h3>
-          <p className="text-[11px] text-slate-500">7 Core Competencies • 8 Constitutional Values • 6 PCIs • Live KICD Lesson Plans & Syllabus Alignment</p>
+          <p className="text-[11px] text-slate-500">7 Core Competencies • 8 Constitutional Values • 6 PCIs • Real KICD Alignment & Lesson Plans</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <Link href="/dashboard/curriculum/kicd-alignment" className="px-3 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-xs font-bold text-blue-700 hover:bg-blue-100 inline-flex items-center gap-1">
+            Full KICD Alignment <FiExternalLink size={11} />
+          </Link>
           <button
             type="button"
             onClick={() => onInspectTable('school_kicd_alignment')}
             className="px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1.5"
           >
-            <FiDatabase size={12} /> Alignment Logs
+            <FiDatabase size={12} /> Logs Table
           </button>
           <button
             type="button"
             onClick={() => onInspectTable('kicd_lesson_plans')}
             className="px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1.5"
           >
-            <FiBookOpen size={12} /> Lesson Plans ({analytics.totalLessonPlans})
+            <FiBookOpen size={12} /> Plans ({analytics.totalLessonPlans})
           </button>
           <button
             type="button"
@@ -978,11 +1504,11 @@ export function UltraKicdCompetenciesTab({
         </div>
       </div>
 
-      {/* Competencies Radar + Bars */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 bg-white/95 rounded-[20px] border border-slate-200/80 p-4">
-          <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 mb-3">KICD 7 Core Competencies vs 80% BECF Target</h4>
-          <div className="h-[290px]">
+      {/* Side-by-Side Radar + Linear National Values Trend */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4">
+          <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 mb-2">KICD 7 Core Competencies vs 80% BECF Target</h4>
+          <div className="h-[260px]">
             <Radar
               data={radarData}
               options={{
@@ -993,13 +1519,29 @@ export function UltraKicdCompetenciesTab({
             />
           </div>
         </div>
+        <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4">
+          <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 mb-2">8 National Values Linear Integration Curve</h4>
+          <div className="h-[260px]">
+            <Line
+              data={valuesBarData}
+              options={{
+                maintainAspectRatio: false,
+                scales: { y: { min: 0, max: 100 } },
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+              }}
+            />
+          </div>
+        </div>
+      </div>
 
-        <div className="lg:col-span-7 bg-white/95 rounded-[20px] border border-slate-200/80 p-4 space-y-3">
+      {/* Competencies Breakdown + PCIs Side-by-Side */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7 bg-white/95 rounded-[20px] border border-slate-200/80 p-4 space-y-2.5">
           <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">Competency Mastery Matrix</h4>
           {analytics.competencies.map((cc, idx) => {
             const def = KICD_CORE_COMPETENCIES[idx];
             return (
-              <div key={cc.id} className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 space-y-1.5">
+              <div key={cc.id} className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="px-2 py-0.5 rounded-md text-[10px] font-black text-white" style={{ background: cc.color }}>
@@ -1009,11 +1551,7 @@ export function UltraKicdCompetenciesTab({
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-[11px] font-black text-slate-900">{cc.achievedPct}%</span>
-                    <span
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                        cc.deltaToTarget >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${cc.deltaToTarget >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
                       {cc.deltaToTarget >= 0 ? `+${cc.deltaToTarget}%` : `${cc.deltaToTarget}%`}
                     </span>
                   </div>
@@ -1021,36 +1559,13 @@ export function UltraKicdCompetenciesTab({
                 <div className="h-1.5 bg-slate-200/70 rounded-full overflow-hidden">
                   <div className="h-full rounded-full" style={{ width: `${cc.achievedPct}%`, background: cc.color }} />
                 </div>
-                <p className="text-[10px] text-slate-500">
-                  {def?.kicdRef} • Indicators: {def?.indicators.join(' · ')}
-                </p>
+                <p className="text-[10px] text-slate-500">{def?.kicdRef} • {def?.indicators.join(' · ')}</p>
               </div>
             );
           })}
         </div>
-      </div>
 
-      {/* 8 National Values & 6 PCIs */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4 space-y-2.5">
-          <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">Kenya Constitution Art. 10 — 8 National Values</h4>
-          <div className="grid grid-cols-2 gap-2">
-            {analytics.nationalValuesStats.map((nv) => (
-              <div key={nv.id} className="p-2.5 rounded-xl border border-slate-100 bg-slate-50/50">
-                <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span className="text-slate-800 truncate">{nv.name}</span>
-                  <span style={{ color: nv.color }}>{nv.scorePct}%</span>
-                </div>
-                <p className="text-[9.5px] text-slate-400 mt-0.5">{nv.domain}</p>
-                <div className="h-1 bg-slate-200 rounded-full mt-1.5 overflow-hidden">
-                  <div className="h-full rounded-full" style={{ width: `${nv.scorePct}%`, background: nv.color }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4 space-y-2.5">
+        <div className="lg:col-span-5 bg-white/95 rounded-[20px] border border-slate-200/80 p-4 space-y-2.5">
           <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">KICD Pertinent & Contemporary Issues (PCIs)</h4>
           <div className="space-y-2">
             {analytics.pciCoverageStats.map((pci) => (
@@ -1069,53 +1584,52 @@ export function UltraKicdCompetenciesTab({
         </div>
       </div>
 
-      {/* 21-Subject KICD Compliance Table */}
-      <div className="bg-white/95 rounded-[20px] border border-slate-200/80 overflow-hidden">
-        <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
-          <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">21 Senior KICD Subjects — Syllabus Alignment & Mastery Audit</h4>
-          <span className="text-[10.5px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">MoE ≥ 70% Standard</span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                <th className="text-left px-4 py-2.5">Code</th>
-                <th className="text-left px-3 py-2.5">Subject Name</th>
-                <th className="text-left px-3 py-2.5">Pathway</th>
-                <th className="text-center px-3 py-2.5">KICD Logs</th>
-                <th className="text-center px-3 py-2.5">Syllabus %</th>
-                <th className="text-center px-3 py-2.5">Lesson Plans</th>
-                <th className="text-center px-3 py-2.5">Schemes</th>
-                <th className="text-center px-3 py-2.5">LO Mastery</th>
-                <th className="text-center px-3 py-2.5">Compliance</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {analytics.kicdSubjectCoverages.map((sc) => (
-                <tr key={sc.subjectCode} className="hover:bg-slate-50/70">
-                  <td className="px-4 py-2 font-black text-blue-700">{sc.subjectCode}</td>
-                  <td className="px-3 py-2 font-bold text-slate-800">{sc.subjectName}</td>
-                  <td className="px-3 py-2">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">{sc.pathway}</span>
-                  </td>
-                  <td className="px-3 py-2 text-center font-bold">{sc.alignmentLogsCount}</td>
-                  <td className="px-3 py-2 text-center font-black">{sc.avgCoveragePct}%</td>
-                  <td className="px-3 py-2 text-center">{sc.lessonPlansCount}</td>
-                  <td className="px-3 py-2 text-center">{sc.schemesCount}</td>
-                  <td className="px-3 py-2 text-center font-black">{sc.masteryPct}%</td>
-                  <td className="px-3 py-2 text-center">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                        sc.kicdCompliant ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-50 text-amber-700'
-                      }`}
-                    >
-                      {sc.kicdCompliant ? 'Compliant' : 'Review'}
-                    </span>
-                  </td>
+      {/* Paginated 21-Subject KICD Table */}
+      <div className="space-y-2.5">
+        <UltraPaginationBar
+          totalItems={analytics.kicdSubjectCoverages.length}
+          pageSize={SUBJ_PAGE_SIZE}
+          currentPage={subjPage}
+          onPageChange={setSubjPage}
+          itemLabel="KICD subjects"
+        />
+        <div className="bg-white/95 rounded-[20px] border border-slate-200/80 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                  <th className="text-left px-4 py-2.5">Code</th>
+                  <th className="text-left px-3 py-2.5">Subject Name</th>
+                  <th className="text-left px-3 py-2.5">Pathway</th>
+                  <th className="text-center px-3 py-2.5">KICD Logs</th>
+                  <th className="text-center px-3 py-2.5">Syllabus %</th>
+                  <th className="text-center px-3 py-2.5">Lesson Plans</th>
+                  <th className="text-center px-3 py-2.5">Schemes</th>
+                  <th className="text-center px-3 py-2.5">LO Mastery</th>
+                  <th className="text-center px-3 py-2.5">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {pagedSubjects.map((sc) => (
+                  <tr key={sc.subjectCode} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-2 font-black text-blue-700">{sc.subjectCode}</td>
+                    <td className="px-3 py-2 font-bold text-slate-800">{sc.subjectName}</td>
+                    <td className="px-3 py-2"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">{sc.pathway}</span></td>
+                    <td className="px-3 py-2 text-center font-bold">{sc.alignmentLogsCount}</td>
+                    <td className="px-3 py-2 text-center font-black">{sc.avgCoveragePct}%</td>
+                    <td className="px-3 py-2 text-center">{sc.lessonPlansCount}</td>
+                    <td className="px-3 py-2 text-center">{sc.schemesCount}</td>
+                    <td className="px-3 py-2 text-center font-black">{sc.masteryPct}%</td>
+                    <td className="px-3 py-2 text-center">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${sc.kicdCompliant ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                        {sc.kicdCompliant ? 'Compliant' : 'Monitor'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -1123,7 +1637,7 @@ export function UltraKicdCompetenciesTab({
 }
 
 /* ═════════════════════════════════════════════════════════════════════════════
- * 5. TAB 4 — MoH LEARNER HEALTH, ALLERGY & CLINICAL WELLNESS WATCH
+ * 6. TAB 4 — MoH LEARNER HEALTH, ALLERGY & CLINICAL WELLNESS (PAGINATED 10/PG)
  * ═════════════════════════════════════════════════════════════════════════════ */
 export function UltraMohHealthTab({
   analytics,
@@ -1138,21 +1652,30 @@ export function UltraMohHealthTab({
   onInspectTable: (table: string) => void;
   onOpenStudent: (student: any) => void;
 }) {
+  const [allergyPage, setAllergyPage] = useState(1);
+  const [visitPage, setVisitPage] = useState(1);
+
   const studentMap = useMemo(() => {
     const m = new Map<number, LearnerCbcProfile>();
     analytics.learnerProfiles.forEach((l) => m.set(l.studentId, l));
     return m;
   }, [analytics.learnerProfiles]);
 
+  const pagedAllergies = healthAllergies.slice((allergyPage - 1) * STUDENT_PAGE_SIZE, allergyPage * STUDENT_PAGE_SIZE);
+  const pagedVisits = clinicVisits.slice((visitPage - 1) * STUDENT_PAGE_SIZE, visitPage * STUDENT_PAGE_SIZE);
+
   return (
     <div className="space-y-4">
       <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4 flex items-center justify-between flex-wrap gap-3">
         <div>
           <h3 className="text-sm font-black text-slate-900">Ministry of Health (MoH) & MoE School Wellness Screening Fusion</h3>
-          <p className="text-[11px] text-slate-500">Live clinical triage, allergy severity alerts, chronic EHR tags & BE rubric correlation</p>
+          <p className="text-[11px] text-slate-500">Clinical triage, allergy alerts, EHR records & BE correlation (10 rows per page)</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          {(['school_health_records', 'school_health_allergies', 'school_clinic_visits', 'guidance_referrals'] as const).map((t) => (
+          <Link href="/dashboard/students/health" className="px-3 py-1.5 rounded-full bg-rose-600 text-white text-xs font-bold inline-flex items-center gap-1">
+            Open Full Health Module <FiExternalLink size={11} />
+          </Link>
+          {(['school_health_records', 'school_health_allergies', 'school_clinic_visits'] as const).map((t) => (
             <button
               type="button"
               key={t}
@@ -1165,37 +1688,59 @@ export function UltraMohHealthTab({
         </div>
       </div>
 
-      {/* 4 MoH Policy Pillars */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {analytics.mohPillarStats.map((p) => (
-          <div key={p.id} className="bg-white/95 rounded-[18px] border border-slate-200/80 p-4 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black px-2 py-0.5 rounded-full text-white" style={{ background: p.color }}>
-                {p.agency}
-              </span>
-              <span className="text-lg font-black text-slate-900 tabular-nums">{p.count}</span>
+      {/* 4 MoH Pillars + MoH Chart Side-by-Side */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {analytics.mohPillarStats.map((p) => (
+            <div key={p.id} className="bg-white/95 rounded-[18px] border border-slate-200/80 p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full text-white" style={{ background: p.color }}>
+                  {p.agency}
+                </span>
+                <span className="text-lg font-black text-slate-900 tabular-nums">{p.count}</span>
+              </div>
+              <p className="text-xs font-black text-slate-800">{p.name}</p>
+              <p className="text-[10.5px] text-slate-500">{p.desc}</p>
+              <p className="text-[10px] font-bold pt-1" style={{ color: p.color }}>{p.status}</p>
             </div>
-            <p className="text-xs font-black text-slate-800">{p.name}</p>
-            <p className="text-[10.5px] text-slate-500">{p.desc}</p>
-            <p className="text-[10px] font-bold pt-1" style={{ color: p.color }}>{p.status}</p>
+          ))}
+        </div>
+
+        <div className="lg:col-span-5 bg-white/95 rounded-[20px] border border-slate-200/80 p-4">
+          <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 mb-2">MoH Wellness Domain Volume</h4>
+          <div className="h-[220px]">
+            <Bar
+              data={{
+                labels: analytics.mohPillarStats.map((p) => p.agency),
+                datasets: [
+                  {
+                    label: 'Logged Cases',
+                    data: analytics.mohPillarStats.map((p) => p.count),
+                    backgroundColor: ['#e11d48', '#d97706', '#059669', '#7c3aed'],
+                    borderRadius: 8,
+                  },
+                ],
+              }}
+              options={{ maintainAspectRatio: false, plugins: { legend: { display: false } } }}
+            />
           </div>
-        ))}
+        </div>
       </div>
 
-      {/* Allergies + Recent Clinic Visits */}
+      {/* Allergies + Clinic Visits Side by Side (10/page) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white/95 rounded-[20px] border border-slate-200/80 overflow-hidden">
+        <div className="bg-white/95 rounded-[20px] border border-slate-200/80 overflow-hidden flex flex-col">
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-            <h4 className="text-xs font-black uppercase tracking-wider text-rose-700">Active Allergy & Special Care Registry ({healthAllergies.length})</h4>
+            <h4 className="text-xs font-black uppercase tracking-wider text-rose-700">Active Allergy Registry ({healthAllergies.length})</h4>
             <button type="button" onClick={() => onInspectTable('school_health_allergies')} className="text-[11px] font-bold text-blue-600 hover:underline">
               Inspect All
             </button>
           </div>
-          <div className="divide-y divide-slate-100 max-h-[320px] overflow-y-auto">
-            {healthAllergies.length === 0 ? (
+          <div className="divide-y divide-slate-100 flex-1">
+            {pagedAllergies.length === 0 ? (
               <p className="p-5 text-xs text-slate-400">No allergy flags recorded in school_health_allergies.</p>
             ) : (
-              healthAllergies.slice(0, 25).map((al, i) => {
+              pagedAllergies.map((al, i) => {
                 const lp = studentMap.get(Number(al.student_id));
                 return (
                   <div key={al.id || i} className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-rose-50/30">
@@ -1208,7 +1753,7 @@ export function UltraMohHealthTab({
                         {lp ? lp.fullName : `Student #${al.student_id}`}
                       </button>
                       <p className="text-[10.5px] text-slate-500 truncate">
-                        Allergen: <strong className="text-slate-700">{al.allergen || al.allergy_name || 'Unspecified'}</strong> • Reaction: {al.reaction || al.notes || 'Standard protocol'}
+                        Allergen: <strong className="text-slate-700">{al.allergen || al.allergy_name || 'Unspecified'}</strong> • {al.reaction || al.notes || 'Standard protocol'}
                       </p>
                     </div>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 shrink-0">
@@ -1219,20 +1764,31 @@ export function UltraMohHealthTab({
               })
             )}
           </div>
+          {healthAllergies.length > 0 && (
+            <div className="p-2 border-t border-slate-100">
+              <UltraPaginationBar
+                totalItems={healthAllergies.length}
+                pageSize={STUDENT_PAGE_SIZE}
+                currentPage={allergyPage}
+                onPageChange={setAllergyPage}
+                itemLabel="allergies"
+              />
+            </div>
+          )}
         </div>
 
-        <div className="bg-white/95 rounded-[20px] border border-slate-200/80 overflow-hidden">
+        <div className="bg-white/95 rounded-[20px] border border-slate-200/80 overflow-hidden flex flex-col">
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
             <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">Recent Sickbay & Clinic Triage ({clinicVisits.length})</h4>
             <button type="button" onClick={() => onInspectTable('school_clinic_visits')} className="text-[11px] font-bold text-blue-600 hover:underline">
               Inspect All
             </button>
           </div>
-          <div className="divide-y divide-slate-100 max-h-[320px] overflow-y-auto">
-            {clinicVisits.length === 0 ? (
+          <div className="divide-y divide-slate-100 flex-1">
+            {pagedVisits.length === 0 ? (
               <p className="p-5 text-xs text-slate-400">No clinic visits logged.</p>
             ) : (
-              clinicVisits.slice(0, 25).map((cv, i) => {
+              pagedVisits.map((cv, i) => {
                 const lp = studentMap.get(Number(cv.student_id));
                 return (
                   <div key={cv.id || i} className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50">
@@ -1256,6 +1812,17 @@ export function UltraMohHealthTab({
               })
             )}
           </div>
+          {clinicVisits.length > 0 && (
+            <div className="p-2 border-t border-slate-100">
+              <UltraPaginationBar
+                totalItems={clinicVisits.length}
+                pageSize={STUDENT_PAGE_SIZE}
+                currentPage={visitPage}
+                onPageChange={setVisitPage}
+                itemLabel="visits"
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -1263,7 +1830,7 @@ export function UltraMohHealthTab({
 }
 
 /* ═════════════════════════════════════════════════════════════════════════════
- * 6. TAB 5 — JSS, KPSEA & KNEC SBA PORTFOLIO VAULT
+ * 7. TAB 5 — JSS, KPSEA & KNEC SBA PORTFOLIO VAULT
  * ═════════════════════════════════════════════════════════════════════════════ */
 export function UltraPortfolioTab({
   analytics,
@@ -1287,9 +1854,7 @@ export function UltraPortfolioTab({
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black text-white" style={{ background: tier.accent }}>
                 {tier.band}
               </span>
-              <span className="text-lg font-black text-slate-900">
-                {analytics.tierCounts[tier.band]} learners
-              </span>
+              <span className="text-lg font-black text-slate-900">{analytics.tierCounts[tier.band]} learners</span>
             </div>
             <p className="text-sm font-black text-slate-800">{tier.label}</p>
             <p className="text-[11px] text-slate-500 font-semibold">National Assessment: {tier.exam}</p>
@@ -1297,19 +1862,28 @@ export function UltraPortfolioTab({
         ))}
       </div>
 
-      {/* Clickable Table Vault */}
       <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4 space-y-3">
-        <h3 className="text-sm font-black text-slate-900">KNEC SBA, JSS Transition & KPSEA Live Database Connectors</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-black text-slate-900">KNEC SBA, JSS Transition & KPSEA Live Database Connectors</h3>
+          <div className="flex gap-2">
+            <Link href="/dashboard/exams/sba-manager" className="text-xs font-bold text-blue-600 hover:underline inline-flex items-center gap-1">
+              SBA Manager <FiExternalLink size={11} />
+            </Link>
+            <Link href="/dashboard/exams/kpsea" className="text-xs font-bold text-amber-600 hover:underline inline-flex items-center gap-1">
+              KPSEA Console <FiExternalLink size={11} />
+            </Link>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {[
             { t: 'school_sba_tasks', label: 'SBA Tasks', count: analytics.sbaTasksCount },
             { t: 'school_sba_scores', label: 'SBA Scores', count: analytics.sbaScoresCount },
             { t: 'sba_evidence', label: 'SBA Portfolio Files', count: analytics.sbaEvidenceCount },
             { t: 'jss_learner_profiles', label: 'JSS Profiles', count: analytics.jssProfilesCount },
             { t: 'jss_marks', label: 'JSS Marks', count: analytics.jssMarksCount },
-            { t: 'jss_transition_reports', label: 'JSS Transition Reports', count: analytics.jssTransitionCount },
-            { t: 'kpsea_scores', label: 'KPSEA Grade 6 Scores', count: analytics.kpseaCount },
-            { t: 'cbc_schemes', label: 'CBC Schemes of Work', count: analytics.totalSchemes },
+            { t: 'jss_transition_reports', label: 'JSS Transitions', count: analytics.jssTransitionCount },
+            { t: 'kpsea_scores', label: 'KPSEA Grade 6', count: analytics.kpseaCount },
+            { t: 'cbc_schemes', label: 'CBC Schemes', count: analytics.totalSchemes },
           ].map((item) => (
             <button
               type="button"
@@ -1328,7 +1902,6 @@ export function UltraPortfolioTab({
         </div>
       </div>
 
-      {/* Previews of SBA Tasks & Transitions */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4 space-y-2.5">
           <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">KNEC School-Based Assessment (SBA) Tasks</h4>
@@ -1371,7 +1944,7 @@ export function UltraPortfolioTab({
 }
 
 /* ═════════════════════════════════════════════════════════════════════════════
- * 7. TAB 6 — BE INTERVENTIONS, SNE SUPPORT & TEACHER NOTES
+ * 8. TAB 6 — BE INTERVENTIONS & TEACHER NOTES (10 LEARNERS / PAGE)
  * ═════════════════════════════════════════════════════════════════════════════ */
 export function UltraBeInterventionsTab({
   analytics,
@@ -1382,21 +1955,46 @@ export function UltraBeInterventionsTab({
   onOpenFlagModal: (studentId?: number) => void;
   onOpenStudent: (student: any) => void;
 }) {
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+  }, [analytics.beStudentsQueue.length]);
+
+  const totalPages = Math.max(1, Math.ceil(analytics.beStudentsQueue.length / STUDENT_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedQueue = analytics.beStudentsQueue.slice((safePage - 1) * STUDENT_PAGE_SIZE, safePage * STUDENT_PAGE_SIZE);
+
   return (
     <div className="space-y-4">
       <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4 flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h3 className="text-sm font-black text-slate-900">BE (Below Expectations) Remedial Queue, SNE Support & Teacher Field Notes</h3>
-          <p className="text-[11px] text-slate-500">Proactive learner watch combining BE rubrics, open flags, teacher notes & MoH health alerts</p>
+          <h3 className="text-sm font-black text-slate-900">BE Remedial Queue, SNE Support & Teacher Field Notes</h3>
+          <p className="text-[11px] text-slate-500">Targeted KICD remedial support combining BE rubrics, open flags & MoH alerts (10 per page)</p>
         </div>
-        <button
-          type="button"
-          onClick={() => onOpenFlagModal()}
-          className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-rose-600 to-orange-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
-        >
-          <FiFlag size={13} /> Flag Learner for Remedial
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link href="/dashboard/remedial/academic" className="px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold inline-flex items-center gap-1">
+            Remedial Tracker <FiExternalLink size={11} />
+          </Link>
+          <button
+            type="button"
+            onClick={() => onOpenFlagModal()}
+            className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-rose-600 to-orange-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+          >
+            <FiFlag size={13} /> Flag Learner for Remedial
+          </button>
+        </div>
       </div>
+
+      {analytics.beStudentsQueue.length > 0 && (
+        <UltraPaginationBar
+          totalItems={analytics.beStudentsQueue.length}
+          pageSize={STUDENT_PAGE_SIZE}
+          currentPage={safePage}
+          onPageChange={setPage}
+          itemLabel="flagged learners"
+        />
+      )}
 
       <div className="bg-white/95 rounded-[20px] border border-slate-200/80 overflow-hidden">
         <div className="overflow-x-auto">
@@ -1413,14 +2011,14 @@ export function UltraBeInterventionsTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {analytics.beStudentsQueue.length === 0 ? (
+              {pagedQueue.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-slate-400 font-semibold">
                     No learners currently flagged with BE observations or active intervention alerts.
                   </td>
                 </tr>
               ) : (
-                analytics.beStudentsQueue.map((lp) => (
+                pagedQueue.map((lp) => (
                   <tr key={lp.studentId} className="hover:bg-rose-50/25">
                     <td className="px-4 py-2.5">
                       <p className="font-bold text-slate-800">{lp.fullName}</p>
@@ -1459,26 +2057,21 @@ export function UltraBeInterventionsTab({
         </div>
       </div>
 
-      {/* Teacher Notes */}
-      {analytics.teacherNotes.length > 0 && (
-        <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4 space-y-2">
-          <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">Recent Teacher CBC Observations ({analytics.teacherNotes.length})</h4>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {analytics.teacherNotes.slice(0, 8).map((n: any, idx: number) => (
-              <div key={n.id || idx} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                <p className="font-bold text-slate-800">Learner #{n.student_id} — {n.title || n.category || 'Observation'}</p>
-                <p className="text-slate-600 mt-0.5">{n.note || n.comment || n.description}</p>
-              </div>
-            ))}
-          </div>
-        </div>
+      {analytics.beStudentsQueue.length > 0 && (
+        <UltraPaginationBar
+          totalItems={analytics.beStudentsQueue.length}
+          pageSize={STUDENT_PAGE_SIZE}
+          currentPage={safePage}
+          onPageChange={setPage}
+          itemLabel="flagged learners"
+        />
       )}
     </div>
   );
 }
 
 /* ═════════════════════════════════════════════════════════════════════════════
- * 8. TAB 7 — CHART.JS ANALYTICS & PRINT-READY KICD LO REPORT
+ * 9. TAB 7 — CHART.JS ANALYTICS & PRINT-READY KICD LO REPORT
  * ═════════════════════════════════════════════════════════════════════════════ */
 export function UltraChartsAndReportsTab({
   analytics,
@@ -1517,27 +2110,49 @@ export function UltraChartsAndReportsTab({
     ],
   };
 
+  const linearPathwayData = {
+    labels: analytics.pathwayStats.map((p) => p.pathway),
+    datasets: [
+      {
+        label: 'Mastery %',
+        data: analytics.pathwayStats.map((p) => p.masteryPct),
+        borderColor: '#2563eb',
+        backgroundColor: 'rgba(37,99,235,0.14)',
+        fill: true,
+        tension: 0.35,
+      },
+      {
+        label: 'Student Allocation Count',
+        data: analytics.pathwayStats.map((p) => p.studentCount),
+        borderColor: '#10b981',
+        tension: 0.25,
+      },
+    ],
+  };
+
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 no-print">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 no-print">
         <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4">
           <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 mb-3">KNEC 4-Tier Rubric Distribution</h4>
-          <div className="h-[240px]">
+          <div className="h-[220px]">
             <Doughnut data={doughnutData} options={{ maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }} />
           </div>
         </div>
         <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4">
           <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 mb-3">Senior Pathway EE+ME Mastery %</h4>
-          <div className="h-[240px]">
-            <Bar
-              data={pathwayBarData}
-              options={{ maintainAspectRatio: false, scales: { y: { min: 0, max: 100 } }, plugins: { legend: { display: false } } }}
-            />
+          <div className="h-[220px]">
+            <Bar data={pathwayBarData} options={{ maintainAspectRatio: false, scales: { y: { min: 0, max: 100 } }, plugins: { legend: { display: false } } }} />
+          </div>
+        </div>
+        <div className="bg-white/95 rounded-[20px] border border-slate-200/80 p-4">
+          <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 mb-3">Pathway Allocation vs Mastery Line</h4>
+          <div className="h-[220px]">
+            <Line data={linearPathwayData} options={{ maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }} />
           </div>
         </div>
       </div>
 
-      {/* Print-ready Learning Outcomes Report */}
       <div className="bg-white/95 rounded-[20px] border border-slate-200/80 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
           <div>
@@ -1595,7 +2210,7 @@ export function UltraChartsAndReportsTab({
 }
 
 /* ═════════════════════════════════════════════════════════════════════════════
- * 9. MODALS: LOG KICD ALIGNMENT & FLAG BE LEARNER
+ * 10. MODALS: LOG KICD ALIGNMENT & FLAG BE LEARNER
  * ═════════════════════════════════════════════════════════════════════════════ */
 export function LogKicdAlignmentModal({
   open,
