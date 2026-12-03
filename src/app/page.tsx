@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import toast, { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 import { usePageIcon } from '@/lib/usePageIcon';
 import {
     HiOutlineUser,
@@ -313,7 +313,14 @@ export default function LoginPage() {
                 receptionist: '📋 Receptionist',
                 teacher: '👨‍🏫 Teacher',
             };
-            toast.success(`Welcome, ${data.user.full_name}! (${roleLabels[data.user.role] || data.user.role})`);
+            const loginToastId = toast.success(
+                `Welcome, ${data.user.full_name}! (${roleLabels[data.user.role] || data.user.role})`,
+                { id: 'login-welcome', duration: 2200 }
+            );
+            if (typeof window !== 'undefined') {
+                window.setTimeout(() => toast.dismiss(loginToastId), 2200);
+                window.setTimeout(() => toast.remove(loginToastId), 3200);
+            }
 
             const perms: Record<string, boolean> = data.user.permissions || {};
             const role = (data.user.role || '').toLowerCase();
@@ -410,7 +417,6 @@ export default function LoginPage() {
 
     return (
         <div className="h-screen max-h-screen w-full relative overflow-hidden bg-[#0a0f1d] text-slate-100 flex flex-col justify-between select-none">
-            <Toaster position="top-right" />
 
             {/* Google Fonts */}
             <style jsx global>{`
