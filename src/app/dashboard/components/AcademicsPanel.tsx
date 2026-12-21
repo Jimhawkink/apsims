@@ -7,6 +7,7 @@ import {
   LineElement, ArcElement, Title, Tooltip, Legend, Filler,
 } from 'chart.js';
 import Link from 'next/link';
+import TimetablePulseWidget from '@/components/dashboard/TimetablePulseWidget';
 import {
   FiChevronRight, FiTrendingUp, FiTrendingDown, FiAward,
   FiBook, FiBarChart2, FiUsers, FiRefreshCw, FiAlertCircle,
@@ -269,6 +270,9 @@ export default function AcademicsPanel() {
       ══════════════════════════════════════ */}
       {activeView === 'overview' && (
         <div className="space-y-4">
+
+          {/* ── LIVE TIMETABLE & REMEDIALS PULSE ── */}
+          <TimetablePulseWidget />
 
           {/* ── TOP KPI CARDS ── */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

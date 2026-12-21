@@ -1,337 +1,842 @@
 'use client';
-import { useState, useMemo, useRef, useEffect } from 'react';
-import { supabase } from '@/lib/supabase';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Lock,
+  Unlock,
+  Undo2,
+  ArrowLeftRight,
+  Trash2,
+  GripVertical,
+  Sparkles,
+  Plus,
+  Building2,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
+import { supabase } from '@/lib/supabase';
 import { useTimetable } from './TimetableProvider';
-import { DAYS, getSubjectColor } from './timetable-colors';
-import { FiSave, FiX, FiAlertTriangle, FiLink, FiUser, FiBook, FiChevronDown, FiCheck } from 'react-icons/fi';
+import { getSubjectColor } from './timetable-colors';
+import { CurriculumPill, Orb3D } from './MobileUltraPrimitives';
+import type { Entry } from './timetable-types';
+
+interface DragPayload {
+  kind: 'card' | 'slot';
+  subjectId: number | null;
+  teacherId: number | null;
+  room: string | null;
+  isDouble: boolean;
+  sourceDay?: string;
+  sourcePeriodId?: number;
+}
+
+interface UndoAction {
+  label: string;
+  formId: number;
+  streamId: number;
+  snapshot: Entry[];
+}
 
 export default function EditorTab() {
   const ctx = useTimetable();
-  const { forms, streams, subjects, teachers, entries, allPeriodsSorted, bTerm, bYear, fetchAll,
-    getSubjectCode, getTeacherShort, getSubjectName, getFormName, getStreamName, isTeacherBusy, getTeacherName,
-    getAssignmentsForClass, subjectTeachers, termReqs } = ctx;
+  const {
+    forms,
+    streams,
+    subjects,
+    teachers,
+    classrooms,
+    termEntries,
+    termReqs,
+    allPeriodsSorted,
+    activeDays,
+    includeSaturday,
+    setIncludeSaturday,
+    pinnedKeys,
+    isPinnedCell,
+    togglePinCell,
+    bTerm,
+    bYear,
+    fetchAll,
+    getSubjectCode,
+    getSubjectName,
+    getTeacherShort,
+    getTeacherName,
+    getFormName,
+    getStreamName,
+    getClassName,
+    getCurriculumForForm,
+    isTeacherBusy,
+    isAvailable,
+    getTeacherForSubjectClass,
+  } = ctx;
 
-  const [bForm, setBForm] = useState(forms[0]?.id ? String(forms[0].id) : '');
-  const [bStream, setBStream] = useState(streams[0]?.id ? String(streams[0].id) : '');
-  const [editCell, setEditCell] = useState<{ day: string; periodId: number } | null>(null);
-  const [selectedTeacher, setSelectedTeacher] = useState('');
-  const [selectedSubject, setSelectedSubject] = useState('');
-  const [savingCell, setSavingCell] = useState(false);
-  const [showTeacherPicker, setShowTeacherPicker] = useState(false);
-  const pickerRef = useRef<HTMLDivElement>(null);
+  const [selFormId, setSelFormId] = useState<number>(() => forms[0]?.id || 0);
+  const [selStreamId, setSelStreamId] = useState<number>(() => streams[0]?.id || 0);
+  const [showRemedialRows, setShowRemedialRows] = useState<boolean>(true);
+  const [dragging, setDragging] = useState<DragPayload | null>(null);
+  const [swapSource, setSwapSource] = useState<{ day: string; periodId: number } | null>(null);
+  const [swapMode, setSwapMode] = useState<boolean>(false);
+  const [undoStack, setUndoStack] = useState<UndoAction[]>([]);
+  const [busySaving, setBusySaving] = useState(false);
 
-  const fId = Number(bForm);
-  const sId = Number(bStream);
+  // Modal state for clicking any grid cell directly
+  const [cellModal, setCellModal] = useState<{ day: string; periodId: number } | null>(null);
+  const [mSubjId, setMSubjId] = useState<string>('');
+  const [mTeachId, setMTeachId] = useState<string>('');
+  const [mRoom, setMRoom] = useState<string>('');
+  const [mIsDouble, setMIsDouble] = useState<boolean>(false);
 
-  // Close picker on outside click
   useEffect(() => {
-    const handler = (e: MouseEvent) => { if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) setShowTeacherPicker(false); };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
+    if (!selFormId && forms.length > 0) setSelFormId(forms[0].id);
+    if (!selStreamId && streams.length > 0) setSelStreamId(streams[0].id);
+  }, [forms, streams, selFormId, selStreamId]);
 
-  // Get subject-teacher links for this class
-  const classAssignments = getAssignmentsForClass(fId, sId);
+  const classEntries = useMemo(
+    () =>
+      termEntries.filter((e) => e.form_id === selFormId && e.stream_id === selStreamId),
+    [termEntries, selFormId, selStreamId]
+  );
 
-  // Build rich teacher data with their subjects and scope
-  const classTeachers = useMemo(() => {
-    const map = new Map<number, { id: number; name: string; subjects: { id: number; name: string; code: string; form: string; stream: string; color: any }[] }>();
-    
-    // From Settings subject-teacher links
-    classAssignments.forEach(a => {
-      if (!map.has(a.teacher_id)) {
-        map.set(a.teacher_id, { id: a.teacher_id, name: getTeacherName(a.teacher_id), subjects: [] });
-      }
-      const entry = map.get(a.teacher_id)!;
-      if (!entry.subjects.some(s => s.id === a.subject_id)) {
-        const color = getSubjectColor(a.subject_id, subjects);
-        entry.subjects.push({
-          id: a.subject_id,
-          name: getSubjectName(a.subject_id),
-          code: getSubjectCode(a.subject_id),
-          form: a.form_id ? getFormName(a.form_id) : 'All Forms',
-          stream: a.stream_id ? getStreamName(a.stream_id) : 'All Streams',
-          color,
-        });
-      }
+  const classReqs = useMemo(
+    () => termReqs.filter((r) => r.form_id === selFormId && r.stream_id === selStreamId),
+    [termReqs, selFormId, selStreamId]
+  );
+
+  const displayPeriods = useMemo(
+    () =>
+      allPeriodsSorted.filter((p) =>
+        showRemedialRows
+          ? true
+          : p.period_type !== 'remedial' && p.period_type !== 'prep'
+      ),
+    [allPeriodsSorted, showRemedialRows]
+  );
+
+  // Card Dock items: compare class requirements against placed count
+  const dockCards = useMemo(() => {
+    const placedCounts = new Map<number, number>();
+    classEntries.forEach((e) => {
+      if (e.subject_id) placedCounts.set(e.subject_id, (placedCounts.get(e.subject_id) || 0) + 1);
     });
 
-    // Also from timetable requirements
-    const classReqs = termReqs.filter(r => r.form_id === fId && r.stream_id === sId);
-    classReqs.forEach(r => {
-      if (!r.teacher_id) return;
-      if (!map.has(r.teacher_id)) {
-        map.set(r.teacher_id, { id: r.teacher_id, name: getTeacherName(r.teacher_id), subjects: [] });
-      }
-      const entry = map.get(r.teacher_id)!;
-      if (r.subject_id && !entry.subjects.some(s => s.id === r.subject_id)) {
-        const color = getSubjectColor(r.subject_id, subjects);
-        entry.subjects.push({
-          id: r.subject_id,
-          name: getSubjectName(r.subject_id),
-          code: getSubjectCode(r.subject_id),
-          form: getFormName(fId),
-          stream: getStreamName(sId),
-          color,
-        });
-      }
+    if (classReqs.length > 0) {
+      return classReqs.map((r) => {
+        const placed = placedCounts.get(r.subject_id) || 0;
+        return {
+          subjectId: r.subject_id,
+          teacherId: r.teacher_id ?? getTeacherForSubjectClass(r.subject_id, selFormId, selStreamId),
+          required: r.lessons_per_week,
+          placed,
+          remaining: Math.max(0, r.lessons_per_week - placed),
+          allowDouble: r.allow_double,
+        };
+      });
+    }
+
+    // Fallback when no requirements configured yet: show all active subjects
+    return subjects.slice(0, 14).map((s) => {
+      const placed = placedCounts.get(s.id) || 0;
+      return {
+        subjectId: s.id,
+        teacherId: getTeacherForSubjectClass(s.id, selFormId, selStreamId),
+        required: 5,
+        placed,
+        remaining: Math.max(0, 5 - placed),
+        allowDouble: false,
+      };
     });
+  }, [classEntries, classReqs, subjects, selFormId, selStreamId, getTeacherForSubjectClass]);
 
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [classAssignments, termReqs, fId, sId]);
+  const pushUndo = (label: string) => {
+    setUndoStack((prev) => [
+      { label, formId: selFormId, streamId: selStreamId, snapshot: classEntries.map((e) => ({ ...e })) },
+      ...prev.slice(0, 14),
+    ]);
+  };
 
-  // Subjects for currently selected teacher
-  const teacherSubjects = useMemo(() => {
-    if (!selectedTeacher) return [];
-    return classTeachers.find(t => t.id === Number(selectedTeacher))?.subjects || [];
-  }, [selectedTeacher, classTeachers]);
+  const handleUndo = async () => {
+    const last = undoStack[0];
+    if (!last) return;
+    setBusySaving(true);
+    try {
+      await supabase
+        .from('school_timetable_entries')
+        .delete()
+        .eq('form_id', last.formId)
+        .eq('stream_id', last.streamId)
+        .eq('term', bTerm)
+        .eq('year', bYear);
 
-  const getEntry = (day: string, periodId: number) =>
-    entries.find(e => e.day_of_week === day && e.period_id === periodId && e.form_id === fId && e.stream_id === sId && e.term === bTerm && e.year === bYear);
-
-  const openEdit = (day: string, periodId: number) => {
-    const ex = getEntry(day, periodId);
-    setEditCell({ day, periodId });
-    setShowTeacherPicker(false);
-    if (ex?.teacher_id) {
-      setSelectedTeacher(String(ex.teacher_id));
-      setSelectedSubject(ex.subject_id ? String(ex.subject_id) : '');
-    } else {
-      setSelectedTeacher('');
-      setSelectedSubject('');
+      if (last.snapshot.length > 0) {
+        const payload = last.snapshot.map((e) => ({
+          day_of_week: e.day_of_week,
+          period_id: e.period_id,
+          form_id: e.form_id,
+          stream_id: e.stream_id,
+          subject_id: e.subject_id,
+          teacher_id: e.teacher_id,
+          room: e.room,
+          is_double: e.is_double,
+          term: e.term,
+          year: e.year,
+        }));
+        await supabase.from('school_timetable_entries').insert(payload);
+      }
+      setUndoStack((prev) => prev.slice(1));
+      toast.success(`Undid: ${last.label}`);
+      await fetchAll();
+    } finally {
+      setBusySaving(false);
     }
   };
 
-  const handlePickTeacher = (tid: number) => {
-    setSelectedTeacher(String(tid));
-    setShowTeacherPicker(false);
-    const teacher = classTeachers.find(t => t.id === tid);
-    if (teacher && teacher.subjects.length === 1) {
-      setSelectedSubject(String(teacher.subjects[0].id));
-    } else {
-      setSelectedSubject('');
+  // Real-time Traffic-Light Heatmap evaluator while dragging or swapping
+  const evaluateSlotHealth = (
+    day: string,
+    periodId: number,
+    candidateTeacherId: number | null,
+    candidateRoom: string | null
+  ): { tone: 'green' | 'amber' | 'red' | 'locked' | 'neutral'; reason: string } => {
+    if (isPinnedCell(day, periodId, selFormId, selStreamId)) {
+      return { tone: 'locked', reason: 'Pinned / locked slot — unpin to modify' };
     }
+    if (candidateTeacherId) {
+      const busyElsewhere = isTeacherBusy(
+        candidateTeacherId,
+        day,
+        periodId,
+        selFormId,
+        selStreamId
+      );
+      if (busyElsewhere) {
+        return {
+          tone: 'red',
+          reason: `Teacher clash: ${getTeacherShort(candidateTeacherId)} is in ${getClassName(
+            busyElsewhere.form_id,
+            busyElsewhere.stream_id
+          )}`,
+        };
+      }
+      if (!isAvailable(candidateTeacherId, day, periodId)) {
+        return {
+          tone: 'red',
+          reason: `${getTeacherShort(candidateTeacherId)} marked unavailable`,
+        };
+      }
+      const dayLoad = termEntries.filter(
+        (e) => e.teacher_id === candidateTeacherId && e.day_of_week === day
+      ).length;
+      if (dayLoad >= 6) {
+        return {
+          tone: 'amber',
+          reason: `Heavy day (${dayLoad} lessons already on ${day})`,
+        };
+      }
+    }
+    if (candidateRoom && candidateRoom.trim()) {
+      const roomUsed = termEntries.find(
+        (e) =>
+          (e.room || '').trim().toLowerCase() === candidateRoom.trim().toLowerCase() &&
+          e.day_of_week === day &&
+          e.period_id === periodId &&
+          !(e.form_id === selFormId && e.stream_id === selStreamId)
+      );
+      if (roomUsed) {
+        return {
+          tone: 'red',
+          reason: `Room ${candidateRoom} occupied by ${getClassName(roomUsed.form_id, roomUsed.stream_id)}`,
+        };
+      }
+    }
+    return { tone: 'green', reason: 'Optimal clash-free slot' };
   };
 
-  const handleSaveCell = async () => {
-    if (!editCell || !bForm || !bStream) return;
-    setSavingCell(true);
-    const { day, periodId } = editCell;
-    const existing = getEntry(day, periodId);
-    const tid = Number(selectedTeacher);
-    const sid = Number(selectedSubject);
+  const placeIntoSlot = async (
+    day: string,
+    periodId: number,
+    payload: {
+      subjectId: number | null;
+      teacherId: number | null;
+      room: string | null;
+      isDouble: boolean;
+      sourceDay?: string;
+      sourcePeriodId?: number;
+    }
+  ) => {
+    if (isPinnedCell(day, periodId, selFormId, selStreamId)) {
+      toast.error('Destination slot is pinned/locked 🔒');
+      return;
+    }
+    if (
+      payload.sourceDay &&
+      payload.sourcePeriodId &&
+      isPinnedCell(payload.sourceDay, payload.sourcePeriodId, selFormId, selStreamId)
+    ) {
+      toast.error('Source slot is pinned/locked 🔒');
+      return;
+    }
 
-    if (!selectedTeacher && !selectedSubject) {
-      // Clear cell
-      if (existing) {
-        const { error } = await supabase.from('school_timetable_entries').delete().eq('id', existing.id);
-        if (error) toast.error(`Delete failed: ${error.message}`);
-        else toast.success('Cell cleared');
-      }
-    } else {
-      if (!selectedTeacher || !selectedSubject) { toast.error('Select both teacher and subject'); setSavingCell(false); return; }
-      const conflict = isTeacherBusy(tid, day, periodId, fId, sId);
-      if (conflict) { toast.error(`${getTeacherName(tid)} is already teaching ${getFormName(conflict.form_id)} ${getStreamName(conflict.stream_id)}`); setSavingCell(false); return; }
-      const data = { day_of_week: day, period_id: periodId, form_id: fId, stream_id: sId, subject_id: sid, teacher_id: tid, room: null, term: bTerm, year: bYear };
-      let error: any = null;
-      if (existing) {
-        const res = await supabase.from('school_timetable_entries').update(data).eq('id', existing.id);
-        error = res.error;
-      } else {
-        const res = await supabase.from('school_timetable_entries').insert([{ ...data, is_double: false }]);
-        error = res.error;
-        // If duplicate — try update by matching key
-        if (error?.code === '23505') {
-          const res2 = await supabase.from('school_timetable_entries')
-            .update(data)
-            .eq('day_of_week', day).eq('period_id', periodId)
-            .eq('form_id', fId).eq('stream_id', sId)
-            .eq('term', bTerm).eq('year', bYear);
-          error = res2.error;
+    const health = evaluateSlotHealth(day, periodId, payload.teacherId, payload.room);
+    if (health.tone === 'red') {
+      const force = confirm(`Conflict Warning: ${health.reason}\n\nProceed anyway?`);
+      if (!force) return;
+    }
+
+    setBusySaving(true);
+    try {
+      pushUndo(
+        payload.sourceDay
+          ? `Move ${getSubjectCode(payload.subjectId)} to ${day}`
+          : `Place ${getSubjectCode(payload.subjectId)} on ${day}`
+      );
+
+      const destExisting = classEntries.find(
+        (e) => e.day_of_week === day && e.period_id === periodId
+      );
+
+      // Remove destination existing
+      await supabase
+        .from('school_timetable_entries')
+        .delete()
+        .eq('day_of_week', day)
+        .eq('period_id', periodId)
+        .eq('form_id', selFormId)
+        .eq('stream_id', selStreamId)
+        .eq('term', bTerm)
+        .eq('year', bYear);
+
+      // If dragged from another slot inside this grid, clear source & swap if destination had an item
+      if (payload.sourceDay && payload.sourcePeriodId) {
+        await supabase
+          .from('school_timetable_entries')
+          .delete()
+          .eq('day_of_week', payload.sourceDay)
+          .eq('period_id', payload.sourcePeriodId)
+          .eq('form_id', selFormId)
+          .eq('stream_id', selStreamId)
+          .eq('term', bTerm)
+          .eq('year', bYear);
+
+        if (destExisting && destExisting.subject_id) {
+          await supabase.from('school_timetable_entries').insert([
+            {
+              day_of_week: payload.sourceDay,
+              period_id: payload.sourcePeriodId,
+              form_id: selFormId,
+              stream_id: selStreamId,
+              subject_id: destExisting.subject_id,
+              teacher_id: destExisting.teacher_id,
+              room: destExisting.room,
+              is_double: destExisting.is_double,
+              term: bTerm,
+              year: bYear,
+            },
+          ]);
         }
       }
-      if (error) { toast.error(`Save failed: ${error.message}`); setSavingCell(false); return; }
-      toast.success('✅ Lesson saved!');
+
+      if (payload.subjectId) {
+        const { error } = await supabase.from('school_timetable_entries').insert([
+          {
+            day_of_week: day,
+            period_id: periodId,
+            form_id: selFormId,
+            stream_id: selStreamId,
+            subject_id: payload.subjectId,
+            teacher_id: payload.teacherId,
+            room: payload.room,
+            is_double: payload.isDouble,
+            term: bTerm,
+            year: bYear,
+          },
+        ]);
+        if (error) throw error;
+      }
+
+      toast.success(
+        payload.sourceDay ? 'Slot moved / swapped!' : `Placed ${getSubjectName(payload.subjectId)}`
+      );
+      await fetchAll();
+    } catch (err: any) {
+      toast.error(err?.message || 'Save error');
+    } finally {
+      setBusySaving(false);
     }
-    setEditCell(null); setSelectedTeacher(''); setSelectedSubject('');
-    await fetchAll(); setSavingCell(false);
   };
 
-  const selectedTeacherObj = classTeachers.find(t => t.id === Number(selectedTeacher));
+  const handleCellClick = async (day: string, periodId: number) => {
+    // If swapMode active: 2-click swap
+    if (swapMode) {
+      if (!swapSource) {
+        const src = classEntries.find((e) => e.day_of_week === day && e.period_id === periodId);
+        if (!src || !src.subject_id) {
+          toast('Select a non-empty lesson first to swap', { icon: 'ℹ️' });
+          return;
+        }
+        setSwapSource({ day, periodId });
+        toast('Now click target slot to swap with', { icon: '🔀' });
+        return;
+      }
+      if (swapSource.day === day && swapSource.periodId === periodId) {
+        setSwapSource(null);
+        return;
+      }
+      const srcEntry = classEntries.find(
+        (e) => e.day_of_week === swapSource.day && e.period_id === swapSource.periodId
+      );
+      setSwapSource(null);
+      if (srcEntry) {
+        await placeIntoSlot(day, periodId, {
+          subjectId: srcEntry.subject_id,
+          teacherId: srcEntry.teacher_id,
+          room: srcEntry.room,
+          isDouble: srcEntry.is_double,
+          sourceDay: srcEntry.day_of_week,
+          sourcePeriodId: srcEntry.period_id,
+        });
+      }
+      return;
+    }
+
+    // Open direct cell editor modal
+    const existing = classEntries.find((e) => e.day_of_week === day && e.period_id === periodId);
+    setMSubjId(existing?.subject_id ? String(existing.subject_id) : '');
+    setMTeachId(existing?.teacher_id ? String(existing.teacher_id) : '');
+    setMRoom(existing?.room || '');
+    setMIsDouble(Boolean(existing?.is_double));
+    setCellModal({ day, periodId });
+  };
+
+  const handleSaveModal = async () => {
+    if (!cellModal) return;
+    if (!mSubjId) {
+      toast.error('Please pick a subject');
+      return;
+    }
+    await placeIntoSlot(cellModal.day, cellModal.periodId, {
+      subjectId: Number(mSubjId),
+      teacherId: mTeachId ? Number(mTeachId) : null,
+      room: mRoom.trim() || null,
+      isDouble: mIsDouble,
+    });
+    setCellModal(null);
+  };
+
+  const handleDeleteCell = async (day: string, periodId: number) => {
+    if (isPinnedCell(day, periodId, selFormId, selStreamId)) {
+      toast.error('Unpin this cell first before clearing 🔒');
+      return;
+    }
+    setBusySaving(true);
+    try {
+      pushUndo(`Clear ${day} P${periodId}`);
+      await supabase
+        .from('school_timetable_entries')
+        .delete()
+        .eq('day_of_week', day)
+        .eq('period_id', periodId)
+        .eq('form_id', selFormId)
+        .eq('stream_id', selStreamId)
+        .eq('term', bTerm)
+        .eq('year', bYear);
+      toast.success('Slot cleared');
+      setCellModal(null);
+      await fetchAll();
+    } finally {
+      setBusySaving(false);
+    }
+  };
+
+  const activeTrack = selFormId ? getCurriculumForForm(selFormId) : '844';
 
   return (
     <div className="space-y-4">
-      <div><h1 className="text-2xl font-black text-gray-800">✏️ Manual Editor</h1><p className="text-sm text-gray-500 mt-0.5">Click cell → Pick Teacher → Choose Subject → Save</p></div>
+      {/* ── EDITOR TOOLBAR ── */}
+      <div className="rounded-3xl bg-white/95 border border-slate-200/80 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Orb3D icon={<Sparkles className="w-5 h-5" />} tone="indigo" size="sm" />
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-black text-slate-900">
+                ASc Pro Interactive Drag & Drop Editor
+              </h2>
+              {selFormId > 0 && <CurriculumPill track={activeTrack} size="sm" />}
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Drag cards from Dock to any slot, swap lessons, lock pinned cells 🔒, or hover to inspect teacher clash heatmap
+            </p>
+          </div>
+        </div>
 
-      <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm flex gap-3 items-end flex-wrap">
-        <div><label className="text-[10px] font-bold text-gray-500 uppercase block mb-1">Form</label><select value={bForm} onChange={e => setBForm(e.target.value)} className="px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm font-medium min-w-[130px]">{forms.map(f => <option key={f.id} value={f.id}>{f.form_name}</option>)}</select></div>
-        <div><label className="text-[10px] font-bold text-gray-500 uppercase block mb-1">Stream</label><select value={bStream} onChange={e => setBStream(e.target.value)} className="px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm font-medium min-w-[130px]">{streams.map(s => <option key={s.id} value={s.id}>{s.stream_name}</option>)}</select></div>
-        <div className="px-4 py-2.5 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 text-blue-700 rounded-xl text-xs font-bold">{getFormName(fId)} {getStreamName(sId)} — {bTerm} {bYear}</div>
-        <div className="px-3 py-2 bg-purple-50 border border-purple-200 rounded-xl text-xs font-bold text-purple-700 flex items-center gap-1.5"><FiLink size={12} /> {classTeachers.length} teachers</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selFormId}
+            onChange={(e) => {
+              setSelFormId(Number(e.target.value));
+              setSwapSource(null);
+            }}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-800"
+          >
+            {forms.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.form_name} ({getCurriculumForForm(f.id) === 'CBC' ? 'CBC' : '8-4-4'})
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={selStreamId}
+            onChange={(e) => {
+              setSelStreamId(Number(e.target.value));
+              setSwapSource(null);
+            }}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-800"
+          >
+            {streams.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.stream_name}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSwapMode((v) => !v);
+              setSwapSource(null);
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-all cursor-pointer ${
+              swapMode
+                ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5" />
+            {swapMode ? (swapSource ? 'Pick Destination...' : 'Swap Mode ON') : 'Swap Slots'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowRemedialRows((v) => !v)}
+            className={`px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer ${
+              showRemedialRows
+                ? 'bg-amber-50 text-amber-800 border-amber-300'
+                : 'bg-slate-50 text-slate-600 border-slate-200'
+            }`}
+          >
+            {showRemedialRows ? '✓ Remedials Shown' : 'Regular Only'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIncludeSaturday(!includeSaturday)}
+            className={`px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer ${
+              includeSaturday
+                ? 'bg-teal-600 text-white border-teal-700'
+                : 'bg-slate-50 text-slate-600 border-slate-200'
+            }`}
+          >
+            {includeSaturday ? '✓ Sat' : '+ Sat'}
+          </button>
+
+          <button
+            type="button"
+            disabled={undoStack.length === 0 || busySaving}
+            onClick={handleUndo}
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-extrabold text-slate-700 disabled:opacity-40 cursor-pointer"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+            Undo ({undoStack.length})
+          </button>
+        </div>
       </div>
 
-      {classTeachers.length === 0 && (
-        <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-2xl">
-          <FiAlertTriangle className="text-amber-500 mt-0.5 flex-shrink-0" size={18} />
-          <div><p className="text-sm font-bold text-amber-800">No teachers linked for this class</p><p className="text-xs text-amber-600 mt-1">Go to <strong>Settings → Subject-Teacher</strong> to link teachers, or create lesson cards in <strong>Cards</strong> tab first.</p></div>
-        </div>
-      )}
+      {/* ── MAIN WORKSPACE: LEFT CARDS DOCK + RIGHT HEATMAP TIMETABLE GRID ── */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        {/* LEFT: DRAGGABLE LESSON CARDS DOCK */}
+        <div className="xl:col-span-3 rounded-3xl bg-white/95 border border-slate-200/80 p-4 shadow-sm xl:sticky xl:top-4">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                Lesson Cards Dock
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Drag any card onto the grid →
+              </p>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-black">
+              {dockCards.reduce((a, c) => a + c.placed, 0)}/{dockCards.reduce((a, c) => a + c.required, 0)}
+            </span>
+          </div>
 
-      <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm border-collapse">
-            <thead><tr>
-              <th className="bg-slate-800 text-white px-3 py-3 text-left text-[10px] font-bold uppercase sticky left-0 z-10 min-w-[90px]">Period</th>
-              <th className="bg-slate-800 text-white px-2 py-3 text-left text-[10px] font-bold uppercase min-w-[55px]">Time</th>
-              {DAYS.map(d => <th key={d} className="bg-gradient-to-b from-blue-600 to-indigo-700 text-white px-2 py-3 text-center text-[10px] font-bold uppercase min-w-[160px]">{d}</th>)}
-            </tr></thead>
+          <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
+            {dockCards.map((card) => {
+              const col = getSubjectColor(card.subjectId, subjects);
+              const done = card.remaining === 0 && card.placed >= card.required;
+              return (
+                <div
+                  key={card.subjectId}
+                  draggable
+                  onDragStart={() =>
+                    setDragging({
+                      kind: 'card',
+                      subjectId: card.subjectId,
+                      teacherId: card.teacherId,
+                      room: null,
+                      isDouble: card.allowDouble,
+                    })
+                  }
+                  onDragEnd={() => setDragging(null)}
+                  className="group flex items-center gap-2 p-2.5 rounded-2xl border cursor-grab active:cursor-grabbing transition-all hover:shadow-sm"
+                  style={{
+                    backgroundColor: done ? '#f8fafc' : col.bg,
+                    borderColor: done ? '#e2e8f0' : col.border,
+                    opacity: done ? 0.72 : 1,
+                  }}
+                >
+                  <GripVertical className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className="text-xs font-black truncate"
+                        style={{ color: done ? '#475569' : col.text }}
+                      >
+                        {getSubjectName(card.subjectId)}
+                      </span>
+                      <span
+                        className={`shrink-0 px-1.5 py-0.2 rounded-full text-[9px] font-black ${
+                          done
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-white/90 text-slate-800 border border-slate-200'
+                        }`}
+                      >
+                        {card.placed}/{card.required}
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-semibold text-slate-600 truncate mt-0.5">
+                      👤 {card.teacherId ? getTeacherShort(card.teacherId) : 'Assign Teacher'}
+                      {card.allowDouble ? ' · 2× Lab' : ''}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* RIGHT: HEATMAP INTERACTIVE TIMETABLE MATRIX */}
+        <div className="xl:col-span-9 rounded-3xl bg-white/95 border border-slate-200/80 p-4 shadow-sm overflow-x-auto">
+          {dragging && (
+            <div className="mb-3 px-3.5 py-2 rounded-2xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-extrabold text-indigo-900">
+                Dragging: {getSubjectName(dragging.subjectId)}{' '}
+                {dragging.teacherId ? `(${getTeacherShort(dragging.teacherId)})` : ''}
+              </span>
+              <div className="flex items-center gap-3 text-[11px] font-bold">
+                <span className="inline-flex items-center gap-1 text-emerald-700">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Free Optimal
+                </span>
+                <span className="inline-flex items-center gap-1 text-amber-700">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> Busy Day
+                </span>
+                <span className="inline-flex items-center gap-1 text-rose-700">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> Teacher/Room Clash
+                </span>
+              </div>
+            </div>
+          )}
+
+          <table className="w-full min-w-[760px] border-collapse">
+            <thead>
+              <tr>
+                <th className="p-2.5 text-left text-[11px] font-black uppercase tracking-wider text-slate-600 bg-slate-100 border border-slate-200 w-36">
+                  Period & Time
+                </th>
+                {activeDays.map((day) => (
+                  <th
+                    key={day}
+                    className={`p-2.5 text-center text-[11px] font-black uppercase tracking-wider border border-slate-200 ${
+                      day === 'Saturday'
+                        ? 'bg-teal-700 text-white'
+                        : 'bg-slate-900 text-white'
+                    }`}
+                  >
+                    {day}
+                  </th>
+                ))}
+              </tr>
+            </thead>
             <tbody>
-              {allPeriodsSorted.map(p => {
-                if (p.period_type !== 'lesson') return (
-                  <tr key={p.id}><td colSpan={DAYS.length + 2} className="text-center py-2.5 text-[10px] font-bold text-amber-700 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-100">☕ {p.period_name} ({p.start_time?.substring(0,5)} - {p.end_time?.substring(0,5)})</td></tr>
-                );
+              {displayPeriods.map((p) => {
+                const isSched =
+                  p.period_type === 'lesson' ||
+                  p.period_type === 'remedial' ||
+                  p.period_type === 'prep';
+                const isRem = p.period_type === 'remedial' || p.period_type === 'prep';
+
+                if (!isSched) {
+                  return (
+                    <tr key={p.id}>
+                      <td
+                        colSpan={activeDays.length + 1}
+                        className="p-2 text-center text-xs font-extrabold bg-amber-50/90 text-amber-900 border border-amber-200"
+                      >
+                        ☕ {p.period_name} ({p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)})
+                      </td>
+                    </tr>
+                  );
+                }
+
                 return (
-                  <tr key={p.id} className="hover:bg-blue-50/20 transition-colors">
-                    <td className="bg-gray-50 px-3 py-2 font-bold text-[10px] border border-gray-200 sticky left-0 z-10">{p.period_name}</td>
-                    <td className="bg-gray-50 px-2 py-1 text-[9px] text-gray-500 border border-gray-200 whitespace-nowrap">{p.start_time?.substring(0,5)}<br/>{p.end_time?.substring(0,5)}</td>
-                    {DAYS.map(day => {
-                      const entry = getEntry(day, p.id);
-                      const isEditing = editCell?.day === day && editCell?.periodId === p.id;
-                      const color = entry?.subject_id ? getSubjectColor(entry.subject_id, subjects) : null;
+                  <tr key={p.id}>
+                    <td
+                      className={`p-2.5 border border-slate-200 align-middle ${
+                        isRem ? 'bg-amber-50/60' : 'bg-slate-50/80'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-black text-slate-900">{p.period_name}</span>
+                        {isRem && (
+                          <span className="px-1.5 py-0.2 rounded bg-amber-200 text-amber-950 text-[9px] font-black uppercase">
+                            {p.period_type}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-500 mt-0.5">
+                        {p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}
+                      </div>
+                    </td>
+
+                    {activeDays.map((day) => {
+                      const entry = classEntries.find(
+                        (e) => e.day_of_week === day && e.period_id === p.id
+                      );
+                      const pinned = isPinnedCell(day, p.id, selFormId, selStreamId);
+                      const isSwapSrc =
+                        swapSource?.day === day && swapSource?.periodId === p.id;
+
+                      const heat = dragging
+                        ? evaluateSlotHealth(day, p.id, dragging.teacherId, dragging.room)
+                        : null;
+
+                      const heatRing =
+                        heat?.tone === 'green'
+                          ? 'ring-2 ring-emerald-400 bg-emerald-50/50'
+                          : heat?.tone === 'amber'
+                            ? 'ring-2 ring-amber-400 bg-amber-50/60'
+                            : heat?.tone === 'red' || heat?.tone === 'locked'
+                              ? 'ring-2 ring-rose-400 bg-rose-50/60'
+                              : '';
+
+                      const sc = entry?.subject_id
+                        ? getSubjectColor(entry.subject_id, subjects)
+                        : null;
 
                       return (
-                        <td key={day} className="border border-gray-200 p-0 relative align-top" style={{ minWidth: 160 }}>
-                          {isEditing ? (
-                            <div className="p-2 bg-gradient-to-b from-blue-50 to-indigo-50 space-y-2 border-2 border-blue-400 rounded-xl m-0.5 shadow-xl shadow-blue-500/10" ref={pickerRef}>
-                              
-                              {/* ── STEP 1: TEACHER PICKER (Rich Custom Dropdown) ── */}
-                              <div>
-                                <label className="text-[8px] font-black text-blue-700 uppercase flex items-center gap-1 mb-1.5 tracking-wider"><FiUser size={9} /> Step 1 · Select Teacher</label>
-                                <div className="relative">
-                                  <button onClick={() => setShowTeacherPicker(!showTeacherPicker)}
-                                    className="w-full px-3 py-2.5 border-2 border-blue-200 rounded-xl text-xs font-bold bg-white hover:border-blue-400 outline-none flex items-center justify-between transition-all"
-                                    style={selectedTeacher ? { borderColor: '#6366f1', background: 'linear-gradient(135deg, #eef2ff, #e0e7ff)' } : {}}>
-                                    {selectedTeacherObj ? (
-                                      <span className="flex items-center gap-2 truncate">
-                                        <span className="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-[9px] font-black flex-shrink-0">{selectedTeacherObj.name.charAt(0)}</span>
-                                        <span className="truncate">{selectedTeacherObj.name}</span>
-                                        <span className="text-[9px] text-indigo-400">({selectedTeacherObj.subjects.length} subj)</span>
-                                      </span>
-                                    ) : <span className="text-gray-400">— Pick a Teacher —</span>}
-                                    <FiChevronDown size={12} className={`transition-transform ${showTeacherPicker ? 'rotate-180' : ''}`} />
-                                  </button>
+                        <td
+                          key={day}
+                          title={heat?.reason || 'Click to edit or drop a card here'}
+                          onDragOver={(ev) => ev.preventDefault()}
+                          onDrop={async (ev) => {
+                            ev.preventDefault();
+                            if (!dragging) return;
+                            const pld = dragging;
+                            setDragging(null);
+                            await placeIntoSlot(day, p.id, pld);
+                          }}
+                          onClick={() => handleCellClick(day, p.id)}
+                          className={`p-1.5 border border-slate-200 align-top cursor-pointer transition-all relative ${heatRing} ${
+                            isSwapSrc ? 'ring-2 ring-indigo-600 bg-indigo-50' : ''
+                          }`}
+                        >
+                          {entry && entry.subject_id ? (
+                            <div
+                              draggable={!pinned}
+                              onDragStart={(ev) => {
+                                ev.stopPropagation();
+                                setDragging({
+                                  kind: 'slot',
+                                  subjectId: entry.subject_id,
+                                  teacherId: entry.teacher_id,
+                                  room: entry.room,
+                                  isDouble: entry.is_double,
+                                  sourceDay: day,
+                                  sourcePeriodId: p.id,
+                                });
+                              }}
+                              onDragEnd={() => setDragging(null)}
+                              className="group relative rounded-xl p-2 border shadow-2xs transition-transform hover:-translate-y-0.5"
+                              style={{
+                                backgroundColor: sc?.bg || '#dbeafe',
+                                borderColor: pinned ? '#0f172a' : sc?.border || '#93c5fd',
+                              }}
+                            >
+                              {/* Pin Toggle Button */}
+                              <button
+                                type="button"
+                                title={pinned ? 'Unpin cell' : 'Pin & lock against Auto-Gen'}
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  togglePinCell(day, p.id, selFormId, selStreamId);
+                                }}
+                                className={`absolute top-1 right-1 p-1 rounded-md transition-opacity cursor-pointer ${
+                                  pinned
+                                    ? 'bg-slate-900 text-white opacity-100'
+                                    : 'bg-white/80 text-slate-500 opacity-0 group-hover:opacity-100 hover:text-slate-900'
+                                }`}
+                              >
+                                {pinned ? (
+                                  <Lock className="w-2.5 h-2.5" />
+                                ) : (
+                                  <Unlock className="w-2.5 h-2.5" />
+                                )}
+                              </button>
 
-                                  {/* Custom Rich Dropdown */}
-                                  {showTeacherPicker && (
-                                    <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl border-2 border-blue-200 shadow-2xl shadow-blue-500/20 z-50 max-h-[280px] overflow-y-auto" style={{ minWidth: 260 }}>
-                                      <div className="p-2 border-b border-gray-100 bg-gray-50 rounded-t-xl">
-                                        <p className="text-[9px] font-bold text-gray-500 uppercase">Teachers for {getFormName(fId)} {getStreamName(sId)}</p>
-                                      </div>
-                                      {classTeachers.length === 0 ? (
-                                        <div className="p-4 text-center text-xs text-gray-400">No teachers linked</div>
-                                      ) : classTeachers.map(t => {
-                                        const busy = editCell ? isTeacherBusy(t.id, editCell.day, editCell.periodId, fId, sId) : null;
-                                        const isSelected = Number(selectedTeacher) === t.id;
-                                        return (
-                                          <button key={t.id} onClick={() => !busy && handlePickTeacher(t.id)} disabled={!!busy}
-                                            className={`w-full text-left p-3 border-b border-gray-50 transition-all ${busy ? 'opacity-40 cursor-not-allowed bg-red-50' : isSelected ? 'bg-indigo-50' : 'hover:bg-blue-50'}`}>
-                                            <div className="flex items-center gap-2.5">
-                                              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-[10px] font-black flex-shrink-0 ${busy ? 'bg-red-400' : 'bg-gradient-to-br from-indigo-500 to-purple-600'}`}>
-                                                {t.name.charAt(0)}
-                                              </div>
-                                              <div className="flex-1 min-w-0">
-                                                <div className="flex items-center gap-1.5">
-                                                  <span className="font-bold text-xs text-gray-800 truncate">{t.name}</span>
-                                                  {isSelected && <FiCheck size={12} className="text-indigo-600 flex-shrink-0" />}
-                                                  {busy && <span className="text-[8px] font-bold text-red-600 bg-red-100 px-1.5 py-0.5 rounded-full flex-shrink-0">⚠️ BUSY</span>}
-                                                </div>
-                                                {/* Show REAL subjects with colors */}
-                                                <div className="flex flex-wrap gap-1 mt-1">
-                                                  {t.subjects.map(s => (
-                                                    <span key={s.id} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] font-bold" style={{ background: s.color.bg, color: s.color.text, border: `1px solid ${s.color.border}` }}>
-                                                      {s.name}
-                                                      <span className="opacity-50">({s.form} {s.stream})</span>
-                                                    </span>
-                                                  ))}
-                                                </div>
-                                              </div>
-                                            </div>
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
-                                </div>
+                              <div
+                                className="text-[11px] font-black pr-5 leading-tight truncate"
+                                style={{ color: sc?.text || '#1e40af' }}
+                              >
+                                {getSubjectName(entry.subject_id)}
                               </div>
-
-                              {/* ── STEP 2: SUBJECT PICKER ── */}
-                              {selectedTeacher && (
-                                <div>
-                                  <label className="text-[8px] font-black text-indigo-700 uppercase flex items-center gap-1 mb-1.5 tracking-wider"><FiBook size={9} /> Step 2 · Select Subject</label>
-                                  {teacherSubjects.length === 0 ? (
-                                    <p className="text-[10px] text-amber-600 italic px-2">No subjects linked</p>
-                                  ) : teacherSubjects.length === 1 ? (
-                                    <div className="rounded-xl p-2.5 flex items-center gap-2" style={{ background: teacherSubjects[0].color.bg, border: `2px solid ${teacherSubjects[0].color.border}` }}>
-                                      <FiCheck size={12} style={{ color: teacherSubjects[0].color.text }} />
-                                      <div>
-                                        <div className="font-black text-[11px]" style={{ color: teacherSubjects[0].color.text }}>{teacherSubjects[0].name}</div>
-                                        <div className="text-[8px] text-gray-500">{teacherSubjects[0].form} {teacherSubjects[0].stream}</div>
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <div className="space-y-1">
-                                      {teacherSubjects.map(s => (
-                                        <button key={s.id} onClick={() => setSelectedSubject(String(s.id))}
-                                          className={`w-full text-left rounded-xl p-2.5 flex items-center gap-2 transition-all ${String(s.id) === selectedSubject ? 'ring-2 ring-indigo-400 shadow-md' : 'hover:shadow-sm'}`}
-                                          style={{ background: s.color.bg, border: `1.5px solid ${s.color.border}` }}>
-                                          {String(s.id) === selectedSubject && <FiCheck size={11} style={{ color: s.color.text }} />}
-                                          <div>
-                                            <div className="font-black text-[11px]" style={{ color: s.color.text }}>{s.name}</div>
-                                            <div className="text-[8px] text-gray-500">🏫 {s.form} {s.stream}</div>
-                                          </div>
-                                        </button>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-
-                              {/* ── PREVIEW ── */}
-                              {selectedTeacher && selectedSubject && (() => {
-                                const clr = getSubjectColor(Number(selectedSubject), subjects);
-                                return (
-                                  <div className="rounded-xl p-2.5 flex items-center gap-2" style={{ background: `linear-gradient(135deg, ${clr.bg}, white)`, border: `2px solid ${clr.border}` }}>
-                                    <div className="w-7 h-7 rounded-lg flex items-center justify-center font-black text-[10px] text-white" style={{ background: clr.text }}>{getSubjectCode(Number(selectedSubject)).substring(0,2)}</div>
-                                    <div>
-                                      <div className="font-black text-[11px]" style={{ color: clr.text }}>{getSubjectName(Number(selectedSubject))}</div>
-                                      <div className="text-[9px] text-gray-600">👤 {getTeacherName(Number(selectedTeacher))}</div>
-                                      <div className="text-[8px] font-bold" style={{ color: clr.text, opacity: 0.7 }}>🏫 {getFormName(fId)} {getStreamName(sId)}</div>
-                                    </div>
-                                  </div>
-                                );
-                              })()}
-
-                              {/* ── ACTIONS ── */}
-                              <div className="flex gap-1.5 pt-1">
-                                <button onClick={handleSaveCell} disabled={savingCell || (!selectedTeacher && !selectedSubject)}
-                                  className="flex-1 px-3 py-2 bg-gradient-to-r from-blue-500 to-indigo-600 text-white rounded-xl text-xs font-bold shadow-lg shadow-blue-500/20 disabled:opacity-40 flex items-center justify-center gap-1.5 hover:shadow-xl transition-all">
-                                  <FiSave size={11} />{savingCell ? 'Saving...' : selectedTeacher ? 'Save Lesson' : 'Clear Cell'}
-                                </button>
-                                <button onClick={() => { setEditCell(null); setSelectedTeacher(''); setSelectedSubject(''); setShowTeacherPicker(false); }}
-                                  className="px-3 py-2 bg-gray-200 rounded-xl text-xs font-bold hover:bg-gray-300 transition-colors"><FiX size={11} /></button>
+                              <div className="text-[10px] font-bold text-slate-700 truncate mt-0.5">
+                                {entry.teacher_id ? getTeacherShort(entry.teacher_id) : 'No Teacher'}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1 mt-1">
+                                {entry.room && (
+                                  <span className="px-1.5 py-0.2 rounded bg-white/85 text-[9px] font-bold text-slate-700">
+                                    📍 {entry.room}
+                                  </span>
+                                )}
+                                {entry.is_double && (
+                                  <span className="px-1.5 py-0.2 rounded bg-indigo-600 text-white text-[8.5px] font-black">
+                                    2×
+                                  </span>
+                                )}
                               </div>
                             </div>
                           ) : (
-                            <button onClick={() => openEdit(day, p.id)} className="w-full h-full min-h-[60px] p-1 hover:bg-blue-50 transition-all text-center group">
-                              {entry && entry.subject_id ? (
-                                <div className="rounded-xl p-2 mx-0.5 transition-transform group-hover:scale-[1.02]" style={{ background: color?.bg, border: `2px solid ${color?.border}` }}>
-                                  <div className="font-black text-[11px] leading-tight" style={{ color: color?.text }}>{getSubjectCode(entry.subject_id)}</div>
-                                  <div className="text-[9px] text-gray-600 mt-0.5 font-semibold">👤 {getTeacherShort(entry.teacher_id)}</div>
-                                  <div className="text-[8px] font-bold mt-0.5" style={{ color: color?.text, opacity: 0.7 }}>🏫 {getFormName(entry.form_id)} {getStreamName(entry.stream_id)}</div>
-                                </div>
-                              ) : <span className="text-gray-300 text-xl group-hover:text-blue-400 transition-colors">+</span>}
-                            </button>
+                            <div className="h-14 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 text-slate-400 hover:border-blue-400 hover:text-blue-600 transition-colors">
+                              <Plus className="w-3.5 h-3.5" />
+                              {heat && (
+                                <span
+                                  className={`text-[8.5px] font-bold mt-0.5 ${
+                                    heat.tone === 'red'
+                                      ? 'text-rose-600'
+                                      : heat.tone === 'amber'
+                                        ? 'text-amber-700'
+                                        : 'text-emerald-700'
+                                  }`}
+                                >
+                                  {heat.tone === 'red'
+                                    ? 'Clash'
+                                    : heat.tone === 'amber'
+                                      ? 'Busy'
+                                      : 'Drop'}
+                                </span>
+                              )}
+                            </div>
                           )}
                         </td>
                       );
@@ -343,6 +848,145 @@ export default function EditorTab() {
           </table>
         </div>
       </div>
+
+      {/* ── MODAL: DIRECT CELL EDITOR ── */}
+      {cellModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-black uppercase">
+                  {cellModal.day} · {allPeriodsSorted.find((p) => p.id === cellModal.periodId)?.period_name}
+                </span>
+                <h3 className="text-base font-black text-slate-900 mt-1">
+                  {getClassName(selFormId, selStreamId)} — Edit Slot
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCellModal(null)}
+                className="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 uppercase">Subject</label>
+                <select
+                  value={mSubjId}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setMSubjId(v);
+                    if (v) {
+                      const defT = getTeacherForSubjectClass(Number(v), selFormId, selStreamId);
+                      if (defT) setMTeachId(String(defT));
+                    }
+                  }}
+                  className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+                >
+                  <option value="">Select Subject...</option>
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.subject_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 uppercase">Teacher (Live Conflict Check)</label>
+                <select
+                  value={mTeachId}
+                  onChange={(e) => setMTeachId(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+                >
+                  <option value="">Unassigned</option>
+                  {teachers.map((t) => {
+                    const busy = isTeacherBusy(
+                      t.id,
+                      cellModal.day,
+                      cellModal.periodId,
+                      selFormId,
+                      selStreamId
+                    );
+                    const unavail = !isAvailable(t.id, cellModal.day, cellModal.periodId);
+                    return (
+                      <option key={t.id} value={t.id}>
+                        {t.first_name} {t.last_name}
+                        {busy
+                          ? ` ⛔ CLASH (${getClassName(busy.form_id, busy.stream_id)})`
+                          : unavail
+                            ? ' ⚠️ Unavailable'
+                            : ' ✓ Free'}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 uppercase">Room / Lab</label>
+                  <select
+                    value={mRoom}
+                    onChange={(e) => setMRoom(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+                  >
+                    <option value="">Homeroom</option>
+                    {classrooms.map((r) => (
+                      <option key={r.id || r.room_name} value={r.room_name}>
+                        {r.room_name} ({r.room_type})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-end pb-1">
+                  <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 w-full cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={mIsDouble}
+                      onChange={(e) => setMIsDouble(e.target.checked)}
+                      className="rounded border-slate-300"
+                    />
+                    <span className="text-xs font-bold text-slate-800">2× Double Lab</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => handleDeleteCell(cellModal.day, cellModal.periodId)}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-extrabold cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Clear
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCellModal(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={busySaving}
+                  onClick={handleSaveModal}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-sm cursor-pointer disabled:opacity-60"
+                >
+                  Save Slot
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

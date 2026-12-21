@@ -3,10 +3,12 @@
 
 export type TTab =
   | 'dashboard' | 'cards' | 'availability' | 'classrooms'
-  | 'generate' | 'editor'
+  | 'generate' | 'editor' | 'remedials'
   | 'class' | 'teacher' | 'room' | 'master' | 'student'
   | 'verify' | 'substitutions' | 'stats' | 'print' | 'setup'
   | 'snapshots' | 'distribute' | 'cbc';
+
+export type CurriculumTrack = 'ALL' | 'CBC' | '844' | 'REMEDIAL';
 
 
 export interface Period {
@@ -14,7 +16,13 @@ export interface Period {
   start_time: string; end_time: string; period_type: string;
 }
 
-export interface Form { id: number; form_name: string; form_level: number; curriculum_type?: 'CBC' | '844' | 'mixed'; }
+export interface Form {
+  id: number;
+  form_name: string;
+  form_level: number;
+  curriculum_type?: 'CBC' | '844' | 'mixed';
+  education_system?: string;
+}
 export interface Stream { id: number; stream_name: string; pathway_type?: 'STEM' | 'Arts' | 'Social' | 'mixed'; }
 export interface Subject { id: number; subject_name: string; subject_code?: string; category?: string; cbc_subject_type?: 'Core' | 'Pathway' | 'CSL' | 'PE' | 'Practical' | 'Languages'; }
 export interface Teacher { id: number; first_name: string; last_name: string; tsc_number?: string; status: string; subjects?: string[]; }
@@ -61,6 +69,56 @@ export interface GenSettings {
   lockLunchPeriods: boolean;         // never schedule during break/lunch
   cbcPathwayMode: boolean;           // CBC: STEM→lab, CSL→Fri PM, PE→Mon+Thu
   enableSplitClass: boolean;         // allow class to be split into subgroups
+  solverPasses?: number;             // multi-pass optimization passes (default 8)
+  preservePinned?: boolean;          // keep manually pinned cells locked
+  enableRemedialScheduling?: boolean;// place overflow/target cards into remedial periods
+  includeSaturdayRemedials?: boolean;// allow Saturday morning clinics
+  targetCurriculum?: 'ALL' | 'CBC' | '844';
+}
+
+export interface RemedialProgram {
+  id: number;
+  name: string;
+  subject_id: number | null;
+  form_id: number | null;
+  term_id: number | null;
+  teacher_id: number | null;
+  start_date: string | null;
+  end_date: string | null;
+  schedule: string | null;
+  target_score: number | null;
+  max_students: number | null;
+  description: string | null;
+  status: string;
+}
+
+export interface UltraTimetableMeta {
+  pinnedKeys: string[]; // `${day_of_week}__${period_id}__${form_id}__${stream_id}`
+  includeSaturday: boolean;
+  remedialNotes: Record<string, string>;
+}
+
+export interface SchoolDetailsMeta {
+  school_name?: string;
+  school_motto?: string;
+  motto?: string;
+  registration_number?: string;
+  knec_code?: string;
+  county?: string;
+  postal_address?: string;
+  phone1?: string;
+}
+
+export interface TimetableQualityBreakdown {
+  overallScore: number;
+  placementRate: number;
+  clashFreeScore: number;
+  spreadScore: number;
+  teacherBalanceScore: number;
+  roomMatchScore: number;
+  remedialCoverageCount: number;
+  cbcCount: number;
+  eight44Count: number;
 }
 
 export interface ConflictItem {

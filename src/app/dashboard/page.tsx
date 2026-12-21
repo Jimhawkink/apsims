@@ -52,6 +52,7 @@ import StaffPanel from './components/StaffPanel';
 import StoresPanel from './components/StoresPanel';
 import PortalsPanel from './components/PortalsPanel';
 import AIInsightsWidget from './components/AIInsightsWidget';
+import TimetablePulseWidget from '@/components/dashboard/TimetablePulseWidget';
 import './components/ultra-dashboard.css';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, ArcElement, Title, Tooltip, Legend, Filler);
@@ -1162,6 +1163,9 @@ export default function DashboardPage() {
                         disciplineRate={disciplineCount <= 2 ? 100 : Math.max(80, 100 - disciplineCount * 2)}
                         monthlyData={monthlyFees.slice(-5).map(m => ({ month: m.month, amount: m.fees }))}
                     />
+
+                    {/* ── LIVE TIMETABLE, DUAL CBC/8-4-4 & REMEDIALS PULSE ── */}
+                    <TimetablePulseWidget />
 
                     {/* ── IMAGE-2 MOCKUP: 3 SIDE-BY-SIDE CARDS (RECENT ACTIVITY, UPCOMING EVENTS, TOP STUDENTS) ── */}
                     <UltraActivityRow

@@ -2,11 +2,20 @@
 import type { Subject } from './timetable-types';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
+export const ALL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 export const DAY_SHORT: Record<string, string> = {
-  Monday: 'Mon', Tuesday: 'Tue', Wednesday: 'Wed', Thursday: 'Thu', Friday: 'Fri'
+  Monday: 'Mon', Tuesday: 'Tue', Wednesday: 'Wed', Thursday: 'Thu', Friday: 'Fri', Saturday: 'Sat'
 };
 export const DAY_EMOJI: Record<string, string> = {
-  Monday: '🔵', Tuesday: '🟢', Wednesday: '🟡', Thursday: '🟠', Friday: '🔴'
+  Monday: '🔵', Tuesday: '🟢', Wednesday: '🟡', Thursday: '🟠', Friday: '🔴', Saturday: '🟣'
+};
+export const DAY_COLORS: Record<string, string> = {
+  Monday: '#2563eb',
+  Tuesday: '#059669',
+  Wednesday: '#d97706',
+  Thursday: '#ea580c',
+  Friday: '#7c3aed',
+  Saturday: '#0d9488',
 };
 
 // Premium 24-color palette for subjects — vibrant, accessible, distinct
@@ -39,7 +48,8 @@ export const SUBJECT_COLORS = [
 
 export function getSubjectColor(subjectId: number, subjects: Subject[]) {
   const idx = subjects.findIndex(s => s.id === subjectId);
-  return SUBJECT_COLORS[idx % SUBJECT_COLORS.length] || SUBJECT_COLORS[0];
+  const safeIdx = idx >= 0 ? idx : Math.abs(Number(subjectId) || 0);
+  return SUBJECT_COLORS[safeIdx % SUBJECT_COLORS.length] || SUBJECT_COLORS[0];
 }
 
 export const ROOM_TYPE_COLORS: Record<string, { bg: string; text: string; icon: string; gradient: string }> = {
@@ -68,9 +78,16 @@ export const SUBJECT_CATEGORIES: Record<string, { label: string; icon: string; c
 // Period type styling
 export const PERIOD_TYPE_STYLES: Record<string, { bg: string; text: string; icon: string; label: string }> = {
   lesson:   { bg: 'bg-blue-50', text: 'text-blue-700', icon: '📖', label: 'Lesson' },
-  break:    { bg: 'bg-amber-50', text: 'text-amber-700', icon: '☕', label: 'Break' },
-  assembly: { bg: 'bg-purple-50', text: 'text-purple-700', icon: '🎤', label: 'Assembly' },
-  games:    { bg: 'bg-green-50', text: 'text-green-700', icon: '⚽', label: 'Games' },
-  lunch:    { bg: 'bg-orange-50', text: 'text-orange-700', icon: '🍽️', label: 'Lunch' },
-  prep:     { bg: 'bg-indigo-50', text: 'text-indigo-700', icon: '📝', label: 'Prep' },
+  remedial: { bg: 'bg-amber-50', text: 'text-amber-800', icon: '⚡', label: 'Remedial' },
+  prep:     { bg: 'bg-purple-50', text: 'text-purple-700', icon: '🌙', label: 'Night Prep' },
+  break:    { bg: 'bg-orange-50', text: 'text-orange-700', icon: '☕', label: 'Break' },
+  assembly: { bg: 'bg-sky-50', text: 'text-sky-700', icon: '🎤', label: 'Assembly' },
+  games:    { bg: 'bg-emerald-50', text: 'text-emerald-700', icon: '⚽', label: 'Games' },
+  lunch:    { bg: 'bg-rose-50', text: 'text-rose-700', icon: '🍽️', label: 'Lunch' },
+  csl:      { bg: 'bg-teal-50', text: 'text-teal-700', icon: '🤝', label: 'CSL / CLP' },
+  clubs:    { bg: 'bg-indigo-50', text: 'text-indigo-700', icon: '🎯', label: 'Clubs' },
 };
+
+export function makePinKey(day: string, periodId: number, formId: number, streamId: number): string {
+  return `${day}__${periodId}__${formId}__${streamId}`;
+}

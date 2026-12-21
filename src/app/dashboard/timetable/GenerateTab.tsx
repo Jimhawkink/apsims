@@ -1,231 +1,506 @@
 'use client';
-import { useState } from 'react';
+
+import React, { useMemo, useState } from 'react';
+import {
+  Zap,
+  Sliders,
+  Eye,
+  AlertTriangle,
+  CheckCircle2,
+  Cpu,
+  ShieldCheck,
+  Sparkles,
+  Lock,
+  Flame,
+  Compass,
+} from 'lucide-react';
 import { useTimetable } from './TimetableProvider';
 import { getSubjectColor } from './timetable-colors';
-import type { GenSettings, UnplacedCard, Entry } from './timetable-types';
-import { FiZap, FiSliders, FiEye, FiAlertTriangle, FiCheckCircle, FiCpu, FiActivity } from 'react-icons/fi';
+import type { GenSettings, UnplacedCard, Entry, TimetableQualityBreakdown } from './timetable-types';
+import {
+  APSIMSToggleSwitch,
+  CurriculumPill,
+  Orb3D,
+  WaveOrbKpiCard,
+} from './MobileUltraPrimitives';
 
 export default function GenerateTab() {
   const ctx = useTimetable();
-  const { termReqs, termEntries, lessonPeriods, subjects, setTab, handleGenerate, bTerm, bYear,
-    getSubjectName, getFormName, getStreamName } = ctx;
+  const {
+    termReqs,
+    termEntries,
+    lessonPeriods,
+    remedialPeriods,
+    subjects,
+    forms,
+    pinnedKeys,
+    qualityBreakdown,
+    setTab,
+    handleGenerate,
+    bTerm,
+    bYear,
+    getSubjectName,
+    getFormName,
+    getStreamName,
+    getCurriculumForForm,
+  } = ctx;
 
   const [generating, setGenerating] = useState(false);
   const [genProgress, setGenProgress] = useState(0);
-  const [genResults, setGenResults] = useState<{ placed: Entry[]; unplaced: UnplacedCard[] } | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
+  const [progressMsg, setProgressMsg] = useState('');
+  const [genResults, setGenResults] = useState<{
+    placed: Entry[];
+    unplaced: UnplacedCard[];
+    swapsMade?: number;
+    passWon?: number;
+    quality?: TimetableQualityBreakdown;
+  } | null>(null);
+  const [showSettings, setShowSettings] = useState(true);
   const [settings, setSettings] = useState<GenSettings>({
-    maxConsecutiveSameSubject: 2, spreadEvenly: true,
-    avoidLastPeriod: [], maxTeacherLessonsPerDay: 7,
-    maxWeeklyTeacherLessons: 27, enableRoomTypeMatching: false,
-    minimizeTeacherGaps: false, lockLunchPeriods: false,
-    cbcPathwayMode: false, enableSplitClass: false,
+    maxConsecutiveSameSubject: 1,
+    spreadEvenly: true,
+    avoidLastPeriod: ['Mathematics', 'Chemistry', 'Physics'],
+    maxTeacherLessonsPerDay: 6,
+    maxWeeklyTeacherLessons: 27,
+    enableRoomTypeMatching: true,
+    minimizeTeacherGaps: true,
+    lockLunchPeriods: true,
+    cbcPathwayMode: true,
+    enableSplitClass: false,
+    solverPasses: 8,
+    preservePinned: true,
+    enableRemedialScheduling: false,
+    includeSaturdayRemedials: false,
+    targetCurriculum: 'ALL',
   });
 
-  const totalLessons = termReqs.reduce((s, r) => s + r.lessons_per_week, 0);
-  const totalClasses = new Set(termReqs.map(r => `${r.form_id}-${r.stream_id}`)).size;
+  const scopedReqs = useMemo(() => {
+    const trk = settings.targetCurriculum || 'ALL';
+    if (trk === 'ALL') return termReqs;
+    return termReqs.filter((r) => getCurriculumForForm(r.form_id) === trk);
+  }, [termReqs, settings.targetCurriculum, getCurriculumForForm]);
+
+  const totalLessons = scopedReqs.reduce((s, r) => s + r.lessons_per_week, 0);
+  const totalClasses = new Set(scopedReqs.map((r) => `${r.form_id}-${r.stream_id}`)).size;
   const slotsPerClass = lessonPeriods.length * 5;
 
+  const cbcCardCount = termReqs.filter((r) => getCurriculumForForm(r.form_id) === 'CBC').length;
+  const kc844CardCount = termReqs.filter((r) => getCurriculumForForm(r.form_id) === '844').length;
+
   const doGenerate = async () => {
-    setGenerating(true); setGenProgress(0); setGenResults(null);
-    setGenProgress(15);
-    await new Promise(r => setTimeout(r, 300));
-    setGenProgress(30);
-    const result = await handleGenerate(settings);
-    setGenProgress(70);
-    await new Promise(r => setTimeout(r, 200));
-    setGenProgress(100);
+    setGenerating(true);
+    setGenProgress(4);
+    setProgressMsg('Initializing APSIMS v3.0 Multi-Pass Constraint Solver...');
+    setGenResults(null);
+    const result = await handleGenerate(settings, (pct, msg) => {
+      setGenProgress(pct);
+      setProgressMsg(msg);
+    });
     if (result) setGenResults(result);
+    setGenProgress(100);
     setGenerating(false);
   };
 
+  // Fixed clash scanner using day_of_week & period_id accurately
+  const clashesFound = useMemo(() => {
+    if (!genResults) return 0;
+    const seen = new Set<string>();
+    let count = 0;
+    genResults.placed.forEach((e) => {
+      if (!e.teacher_id) return;
+      const k = `${e.teacher_id}__${e.day_of_week}__${e.period_id}`;
+      if (seen.has(k)) count++;
+      else seen.add(k);
+    });
+    return count;
+  }, [genResults]);
+
+  const qualityShown = genResults?.quality || qualityBreakdown;
+
   return (
     <div className="space-y-5">
-      {/* Hero Panel */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-purple-600 to-violet-700 p-7 text-white">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-white/5 rounded-full -translate-y-40 translate-x-40 blur-2xl" />
-        <div className="absolute bottom-0 left-0 w-60 h-60 bg-white/5 rounded-full translate-y-30 -translate-x-30 blur-2xl" />
-        <div className="relative z-10">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-sm flex items-center justify-center border border-white/20">
-              <FiCpu size={26} className="text-white" />
-            </div>
+      {/* ── CANOPY AI SOLVER HERO ── */}
+      <div
+        className="relative overflow-hidden rounded-3xl p-6 text-white shadow-xl"
+        style={{
+          background: 'linear-gradient(125deg, #0b1e38 0%, #1e3a8a 46%, #047857 100%)',
+        }}
+      >
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <Orb3D icon={<Cpu className="w-6 h-6" />} tone="cyan" size="lg" />
             <div>
-              <h2 className="text-2xl font-black tracking-tight">Auto-Generate Engine</h2>
-              <p className="text-indigo-200 text-sm">Smart constraint-based scheduling • {bTerm} {bYear}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-black uppercase tracking-wider text-emerald-200">
+                  APSIMS ENGINE v3.0 · DEFEATING ASc TIMETABLES
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/30 text-[10px] font-black uppercase text-amber-200">
+                  {settings.solverPasses || 8}-Pass + Kempe Swap + Remedials
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight mt-1">
+                Dual-Curriculum Auto-Generate Engine
+              </h1>
+              <p className="text-xs text-sky-100/90 mt-0.5">
+                {bTerm} {bYear} • {cbcCardCount} CBC Cards · {kc844CardCount} 8-4-4 Cards · {pinnedKeys.size} Pinned Cell Locks
+              </p>
             </div>
           </div>
 
-          {/* Stats Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 my-6">
-            {[
-              { v: termReqs.length, l: 'Subject Cards', icon: '📋' },
-              { v: totalLessons, l: 'Total Lessons', icon: '📖' },
-              { v: totalClasses, l: 'Classes', icon: '🏫' },
-              { v: slotsPerClass, l: 'Slots / Class', icon: '📊' },
-            ].map((s, i) => (
-              <div key={i} className="bg-white/10 backdrop-blur-sm rounded-xl p-4 text-center border border-white/10 hover:bg-white/15 transition-colors">
-                <p className="text-2xl mb-1">{s.icon}</p>
-                <p className="text-2xl font-black">{s.v}</p>
-                <p className="text-[10px] text-indigo-200 uppercase font-bold tracking-wide">{s.l}</p>
-              </div>
-            ))}
-          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowSettings((v) => !v)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/12 hover:bg-white/20 border border-white/20 text-xs font-extrabold cursor-pointer transition-all"
+            >
+              <Sliders className="w-4 h-4" />
+              {showSettings ? 'Hide Constraints' : 'Configure Constraints'}
+            </button>
 
-          {/* Action Buttons */}
-          <div className="flex gap-3 items-center flex-wrap">
-            <button onClick={doGenerate} disabled={generating || termReqs.length === 0}
-              className="px-8 py-3.5 bg-white text-indigo-700 rounded-xl text-sm font-black shadow-xl shadow-black/10 hover:shadow-2xl hover:-translate-y-0.5 transition-all disabled:opacity-50 flex items-center gap-2.5">
+            <button
+              type="button"
+              disabled={generating || scopedReqs.length === 0 || lessonPeriods.length === 0}
+              onClick={doGenerate}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-emerald-50 text-xs font-black shadow-lg hover:-translate-y-0.5 transition-all disabled:opacity-50 cursor-pointer"
+            >
               {generating ? (
-                <><div className="w-5 h-5 border-2 border-indigo-200 border-t-indigo-700 rounded-full animate-spin" /> Generating...</>
+                <>
+                  <span className="w-4 h-4 border-2 border-blue-200 border-t-blue-700 rounded-full animate-spin" />
+                  Optimizing ({genProgress}%)...
+                </>
               ) : (
-                <><FiZap size={18} /> Generate Timetable</>
+                <>
+                  <Zap className="w-4 h-4 text-blue-600" />
+                  Run {settings.solverPasses || 8}-Pass Solver Now
+                </>
               )}
             </button>
-            <button onClick={() => setShowSettings(!showSettings)}
-              className="px-5 py-3.5 bg-white/10 backdrop-blur-sm rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-white/20 border border-white/20 transition-all">
-              <FiSliders size={16} /> Constraints
-            </button>
-            {termReqs.length === 0 && (
-              <button onClick={() => setTab('cards')} className="px-5 py-3.5 bg-amber-400/20 rounded-xl text-sm font-bold flex items-center gap-2 border border-amber-400/30">
-                <FiAlertTriangle size={16} /> Add Cards First
-              </button>
-            )}
+          </div>
+        </div>
+
+        {/* Scope Selector & Metrics Strip */}
+        <div className="relative z-10 grid grid-cols-2 sm:grid-cols-5 gap-3 mt-5">
+          <div className="rounded-2xl bg-white/10 border border-white/15 p-3">
+            <div className="text-[10px] font-bold uppercase text-sky-200">Target Track</div>
+            <div className="flex gap-1 mt-1.5">
+              {(['ALL', 'CBC', '844'] as const).map((trk) => (
+                <button
+                  key={trk}
+                  type="button"
+                  onClick={() => setSettings((s) => ({ ...s, targetCurriculum: trk }))}
+                  className={`flex-1 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+                    (settings.targetCurriculum || 'ALL') === trk
+                      ? 'bg-white text-slate-900'
+                      : 'bg-white/10 text-white hover:bg-white/20'
+                  }`}
+                >
+                  {trk === '844' ? '8-4-4' : trk}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* Progress Bar */}
-          {generating && (
-            <div className="mt-6">
-              <div className="flex items-center justify-between text-xs mb-2">
-                <span className="flex items-center gap-2"><FiActivity size={14} className="animate-pulse" /> Processing constraints...</span>
-                <span className="font-bold">{genProgress}%</span>
-              </div>
-              <div className="h-3 bg-white/10 rounded-full overflow-hidden backdrop-blur-sm">
-                <div className="h-full bg-gradient-to-r from-emerald-400 via-green-400 to-teal-400 rounded-full transition-all duration-500 shadow-lg shadow-emerald-500/30" style={{ width: `${genProgress}%` }} />
-              </div>
+          <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center">
+            <div className="text-xl font-black">{scopedReqs.length}</div>
+            <div className="text-[10px] font-bold uppercase text-sky-200">Active Subject Cards</div>
+          </div>
+          <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center">
+            <div className="text-xl font-black">{totalLessons}</div>
+            <div className="text-[10px] font-bold uppercase text-sky-200">Lessons to Place</div>
+          </div>
+          <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center">
+            <div className="text-xl font-black">{totalClasses}</div>
+            <div className="text-[10px] font-bold uppercase text-sky-200">Classes / Streams</div>
+          </div>
+          <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center">
+            <div className="text-xl font-black">
+              {slotsPerClass} <span className="text-xs font-bold text-amber-200">+{remedialPeriods.length * 6}R</span>
             </div>
-          )}
+            <div className="text-[10px] font-bold uppercase text-sky-200">Regular + Rem Capacity</div>
+          </div>
         </div>
+
+        {/* Live Progress Bar */}
+        {generating && (
+          <div className="relative z-10 mt-4 rounded-2xl bg-slate-950/35 p-3 border border-white/15">
+            <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+              <span>{progressMsg || 'Optimizing schedule...'}</span>
+              <span className="font-mono">{genProgress}%</span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-emerald-300 via-cyan-300 to-white transition-all duration-300"
+                style={{ width: `${genProgress}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Settings Panel */}
+      {/* Missing setup warning */}
+      {(scopedReqs.length === 0 || lessonPeriods.length === 0) && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+            <div className="text-xs text-amber-950">
+              <span className="font-black">Setup Required:</span>{' '}
+              {lessonPeriods.length === 0
+                ? 'Configure school bell periods in Setup first.'
+                : 'Add or Auto-Fill Subject Cards before running the solver.'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTab(lessonPeriods.length === 0 ? 'setup' : 'cards')}
+            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black cursor-pointer"
+          >
+            Open {lessonPeriods.length === 0 ? 'Bell Setup' : 'Lesson Cards'} →
+          </button>
+        </div>
+      )}
+
+      {/* ── CONSTRAINTS STUDIO ── */}
       {showSettings && (
-        <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
-          <h3 className="font-bold text-gray-800 mb-5 flex items-center gap-2 text-sm"><FiSliders className="text-blue-500" /> Generation Constraints</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="rounded-3xl bg-white/95 border border-slate-200/80 p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <label className="text-[10px] font-bold text-gray-500 uppercase block mb-1.5">Max Consecutive Same Subject</label>
-              <input type="number" min={1} max={4} value={settings.maxConsecutiveSameSubject} onChange={e => setSettings({ ...settings, maxConsecutiveSameSubject: Number(e.target.value) })} className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm font-medium focus:border-blue-400 outline-none" />
-              <p className="text-[9px] text-gray-400 mt-1">Prevents monotony — Kenya MoE recommends 2</p>
+              <h2 className="text-sm font-black text-slate-900">
+                Solver Constraint Rules & Kenyan MoE Policy Controls
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Fine-tune TSC weekly caps, double science lab blocks, CBC KICD rules, pinned locks, and remedial overflow
+              </p>
             </div>
-            <div>
-              <label className="text-[10px] font-bold text-gray-500 uppercase block mb-1.5">Max Teacher Lessons/Day</label>
-              <input type="number" min={3} max={10} value={settings.maxTeacherLessonsPerDay} onChange={e => setSettings({ ...settings, maxTeacherLessonsPerDay: Number(e.target.value) })} className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm font-medium focus:border-blue-400 outline-none" />
-              <p className="text-[9px] text-gray-400 mt-1">TSC guideline: 6–8 lessons per day</p>
+            <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-black">
+              {pinnedKeys.size} Pinned Slots Active
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <APSIMSToggleSwitch
+              checked={settings.preservePinned !== false}
+              onChange={(v) => setSettings((s) => ({ ...s, preservePinned: v }))}
+              label={`Preserve Pinned Locks (${pinnedKeys.size})`}
+              description="Keep locked cells intact when regenerating or re-optimizing"
+              tone="blue"
+            />
+            <APSIMSToggleSwitch
+              checked={settings.spreadEvenly}
+              onChange={(v) => setSettings((s) => ({ ...s, spreadEvenly: v }))}
+              label="Spread Subjects Across Week"
+              description="Distribute Mathematics, English & sciences evenly Mon–Fri"
+              tone="emerald"
+            />
+            <APSIMSToggleSwitch
+              checked={settings.enableRoomTypeMatching}
+              onChange={(v) => setSettings((s) => ({ ...s, enableRoomTypeMatching: v }))}
+              label="Auto-Match Labs & Computer Rooms"
+              description="Book Science Labs for Bio/Chem/Phy & ICT Labs for Computer"
+              tone="blue"
+            />
+            <APSIMSToggleSwitch
+              checked={settings.minimizeTeacherGaps}
+              onChange={(v) => setSettings((s) => ({ ...s, minimizeTeacherGaps: v }))}
+              label="Minimize Teacher Free-Period Gaps"
+              description="Compact each teacher's daily lessons together like ASc Pro"
+              tone="purple"
+            />
+            <APSIMSToggleSwitch
+              checked={settings.cbcPathwayMode}
+              onChange={(v) => setSettings((s) => ({ ...s, cbcPathwayMode: v }))}
+              label="CBC KICD & Senior Pathway Rules"
+              description="CSL Fri afternoon, PE Mon/Thu, morning STEM concentration"
+              tone="emerald"
+            />
+            <APSIMSToggleSwitch
+              checked={Boolean(settings.enableRemedialScheduling)}
+              onChange={(v) => setSettings((s) => ({ ...s, enableRemedialScheduling: v }))}
+              label="Remedial Overflow Scheduling"
+              description="Place any unplaced tight slots into Dawn/Evening/Prep bells"
+              tone="amber"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+              <label className="text-[10px] font-black uppercase text-slate-500">
+                Multi-Pass Search Depth
+              </label>
+              <select
+                value={settings.solverPasses || 8}
+                onChange={(e) => setSettings((s) => ({ ...s, solverPasses: Number(e.target.value) }))}
+                className="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-extrabold"
+              >
+                <option value={3}>3 Passes (Fast)</option>
+                <option value={6}>6 Passes (Balanced)</option>
+                <option value={8}>8 Passes (Pro Recommended)</option>
+                <option value={12}>12 Passes (Maximum Quality)</option>
+              </select>
             </div>
-            <div className="flex items-start gap-3 pt-5">
-              <input type="checkbox" checked={settings.spreadEvenly} onChange={e => setSettings({ ...settings, spreadEvenly: e.target.checked })} className="w-5 h-5 rounded-lg mt-0.5" id="se" />
-              <label htmlFor="se"><span className="text-sm font-bold text-gray-700 block">Spread Evenly</span><span className="text-[10px] text-gray-400">Distribute same subject across all 5 days</span></label>
+
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+              <label className="text-[10px] font-black uppercase text-slate-500">
+                Max Teacher / Week (TSC)
+              </label>
+              <input
+                type="number"
+                min={10}
+                max={45}
+                value={settings.maxWeeklyTeacherLessons}
+                onChange={(e) =>
+                  setSettings((s) => ({ ...s, maxWeeklyTeacherLessons: Number(e.target.value) || 27 }))
+                }
+                className="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-extrabold"
+              />
+            </div>
+
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+              <label className="text-[10px] font-black uppercase text-slate-500">
+                Max Teacher / Day
+              </label>
+              <input
+                type="number"
+                min={3}
+                max={10}
+                value={settings.maxTeacherLessonsPerDay}
+                onChange={(e) =>
+                  setSettings((s) => ({ ...s, maxTeacherLessonsPerDay: Number(e.target.value) || 6 }))
+                }
+                className="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-extrabold"
+              />
+            </div>
+
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+              <label className="text-[10px] font-black uppercase text-slate-500">
+                Saturday Clinics
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setSettings((s) => ({
+                    ...s,
+                    includeSaturdayRemedials: !s.includeSaturdayRemedials,
+                  }))
+                }
+                className={`mt-1 w-full px-2.5 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer ${
+                  settings.includeSaturdayRemedials
+                    ? 'bg-teal-600 text-white border-teal-700'
+                    : 'bg-white text-slate-700 border-slate-200'
+                }`}
+              >
+                {settings.includeSaturdayRemedials ? '✓ Saturday Enabled' : 'Mon–Fri Only'}
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Results */}
+      {/* ── SOLVER QUALITY SCORECARD & RESULTS ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <WaveOrbKpiCard
+          label="Overall Quality"
+          value={`${qualityShown.overallScore}%`}
+          subtext={genResults?.passWon ? `Won on Pass #${genResults.passWon}` : 'Live term score'}
+          icon={<Sparkles className="w-5 h-5" />}
+          tone="blue"
+          progress={qualityShown.overallScore}
+          waveSeed={1}
+        />
+        <WaveOrbKpiCard
+          label="Placement Rate"
+          value={`${qualityShown.placementRate}%`}
+          subtext={`${genResults ? genResults.placed.length : termEntries.length} total slots`}
+          icon={<CheckCircle2 className="w-5 h-5" />}
+          tone="emerald"
+          progress={qualityShown.placementRate}
+          waveSeed={2}
+        />
+        <WaveOrbKpiCard
+          label="Clash-Free Health"
+          value={`${qualityShown.clashFreeScore}%`}
+          subtext={genResults ? `${clashesFound} clashes found` : 'Zero overlapping slots'}
+          icon={<ShieldCheck className="w-5 h-5" />}
+          tone="purple"
+          waveSeed={3}
+        />
+        <WaveOrbKpiCard
+          label="Kempe Swaps"
+          value={genResults?.swapsMade ?? 0}
+          subtext="Backtrack conflict resolves"
+          icon={<Lock className="w-5 h-5" />}
+          tone="indigo"
+          waveSeed={1}
+        />
+        <WaveOrbKpiCard
+          label="Remedial Slots"
+          value={qualityShown.remedialCoverageCount}
+          subtext={`${qualityShown.cbcCount} CBC · ${qualityShown.eight44Count} 8-4-4`}
+          icon={<Flame className="w-5 h-5" />}
+          tone="amber"
+          waveSeed={2}
+        />
+      </div>
+
+      {/* Results Banner & Unplaced List */}
       {genResults && (
-        <div className="space-y-4">
-          <div className={`rounded-2xl p-6 border-2 ${genResults.unplaced.length === 0 ? 'bg-gradient-to-br from-emerald-50 to-green-50 border-emerald-200' : 'bg-gradient-to-br from-amber-50 to-orange-50 border-amber-200'}`}>
-            <h3 className={`font-black text-xl mb-4 flex items-center gap-2 ${genResults.unplaced.length === 0 ? 'text-emerald-800' : 'text-amber-800'}`}>
-              {genResults.unplaced.length === 0 ? <><FiCheckCircle size={22} /> Perfect Generation!</> : <><FiAlertTriangle size={22} /> Partial Generation</>}
-            </h3>
-            <div className="grid grid-cols-3 gap-4">
-              <div className="bg-white rounded-xl p-4 text-center shadow-sm">
-                <p className="text-3xl font-black text-emerald-600">{genResults.placed.length}</p>
-                <p className="text-[10px] text-gray-500 uppercase font-bold mt-1">Placed ✅</p>
-              </div>
-              <div className="bg-white rounded-xl p-4 text-center shadow-sm">
-                <p className="text-3xl font-black text-red-500">{genResults.unplaced.reduce((s, u) => s + u.remaining, 0)}</p>
-                <p className="text-[10px] text-gray-500 uppercase font-bold mt-1">Unplaced ❌</p>
-              </div>
-              <div className="bg-white rounded-xl p-4 text-center shadow-sm">
-                <p className="text-3xl font-black text-blue-600">{Math.round(genResults.placed.length / Math.max(1, genResults.placed.length + genResults.unplaced.reduce((s, u) => s + u.remaining, 0)) * 100)}%</p>
-                <p className="text-[10px] text-gray-500 uppercase font-bold mt-1">Success Rate</p>
-              </div>
+        <div className="rounded-3xl bg-white/95 border border-slate-200/80 p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-black text-slate-900">
+                Generation Summary — {genResults.placed.length} Lessons Placed
+              </h3>
+              <p className="text-xs text-slate-500">
+                {genResults.unplaced.length === 0
+                  ? 'All lesson cards placed cleanly! Open Class View, Master View, or Drag-Drop Editor to inspect.'
+                  : `${genResults.unplaced.reduce((a, u) => a + u.remaining, 0)} tight card(s) could not fit without violating hard constraints — place via Drag-Drop Editor or enable Remedial Overflow.`}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTab('editor')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                Open Drag-Drop Editor
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('verify')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Run 14-Point Verifier
+              </button>
             </div>
           </div>
 
           {genResults.unplaced.length > 0 && (
-            <div className="bg-white rounded-2xl border-2 border-red-100 overflow-hidden">
-              <div className="p-4 border-b bg-red-50/50 flex items-center gap-2">
-                <FiAlertTriangle className="text-red-500" size={16} />
-                <h3 className="font-bold text-red-800 text-sm">Unplaced Cards ({genResults.unplaced.reduce((s, u) => s + u.remaining, 0)})</h3>
-              </div>
-              <div className="divide-y divide-red-50">
-                {genResults.unplaced.map((u, i) => {
-                  const color = getSubjectColor(u.req.subject_id, subjects);
-                  return (
-                    <div key={i} className="p-4 flex items-center gap-4">
-                      <div className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-black" style={{ background: color.bg, color: color.text, border: `2px solid ${color.border}` }}>{u.remaining}</div>
-                      <div className="flex-1">
-                        <p className="text-sm font-bold text-gray-800">{getSubjectName(u.req.subject_id)} — {getFormName(u.req.form_id)} {getStreamName(u.req.stream_id)}</p>
-                        <p className="text-xs text-gray-500">{u.reason}</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {genResults.unplaced.map((u, idx) => {
+                const col = getSubjectColor(u.req.subject_id, subjects);
+                return (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-2xl border border-amber-200 bg-amber-50/70 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-black truncate" style={{ color: col.text }}>
+                          {getSubjectName(u.req.subject_id)}
+                        </span>
+                        <CurriculumPill track={getCurriculumForForm(u.req.form_id)} />
                       </div>
+                      <div className="text-[11px] font-bold text-slate-700">
+                        {getFormName(u.req.form_id)} {getStreamName(u.req.stream_id)} · {u.remaining} missing
+                      </div>
+                      <div className="text-[10px] text-amber-800 truncate">{u.reason}</div>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })}
             </div>
           )}
-
-          <button onClick={() => setTab('class')} className="px-6 py-3 bg-gradient-to-r from-blue-500 to-indigo-600 text-white rounded-xl text-sm font-bold hover:shadow-lg flex items-center gap-2 shadow-lg shadow-blue-500/20 transition-all">
-            <FiEye size={16} /> View Generated Timetable
-          </button>
-
-          {/* ── Clash Detection Panel ─────────────────────────────────────── */}
-          {(() => {
-            const clashes: { teacher: string; period: string; day: string; classes: string[] }[] = [];
-            const grouped: Record<string, { teacherId: number; period: number; day: number; classLabel: string }[]> = {};
-            genResults.placed.forEach(e => {
-              if (!e.teacher_id) return;
-              const key = `t${e.teacher_id}-d${e.day}-p${e.period}`;
-              if (!grouped[key]) grouped[key] = [];
-              grouped[key].push({ teacherId: e.teacher_id, period: e.period, day: e.day, classLabel: `${e.form_id}-${e.stream_id || ''}` });
-            });
-            Object.entries(grouped).forEach(([, entries]) => {
-              if (entries.length > 1) {
-                const days = ['Mon','Tue','Wed','Thu','Fri'];
-                clashes.push({ teacher: `Teacher #${entries[0].teacherId}`, period: `Period ${entries[0].period}`, day: days[entries[0].day] || `Day ${entries[0].day}`, classes: entries.map(e => e.classLabel) });
-              }
-            });
-            if (clashes.length === 0) return (
-              <div className="flex items-center gap-2 p-4 bg-emerald-50 border-2 border-emerald-200 rounded-2xl">
-                <FiCheckCircle className="text-emerald-600" size={18} />
-                <div>
-                  <p className="text-sm font-bold text-emerald-800">✅ No Teacher Clashes Detected</p>
-                  <p className="text-xs text-emerald-600">All teachers are scheduled in one class per time slot.</p>
-                </div>
-              </div>
-            );
-            return (
-              <div className="bg-red-50 border-2 border-red-200 rounded-2xl overflow-hidden">
-                <div className="p-4 border-b border-red-200 flex items-center gap-2">
-                  <FiAlertTriangle className="text-red-600" size={16} />
-                  <h3 className="font-bold text-red-800 text-sm">⚠️ {clashes.length} Teacher Clash{clashes.length > 1 ? 'es' : ''} Detected — Fix Before Publishing</h3>
-                </div>
-                <div className="divide-y divide-red-100">
-                  {clashes.map((c, i) => (
-                    <div key={i} className="p-4 flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-red-100 flex items-center justify-center text-red-600 font-black text-xs flex-shrink-0">⚠️</div>
-                      <div>
-                        <p className="text-sm font-bold text-red-800">{c.teacher} — {c.day} {c.period}</p>
-                        <p className="text-xs text-red-600">Assigned to: {c.classes.join(', ')} at the same time</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
         </div>
       )}
     </div>

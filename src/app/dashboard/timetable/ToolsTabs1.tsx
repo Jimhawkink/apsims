@@ -10,10 +10,10 @@ import toast from 'react-hot-toast';
 // ═══ VERIFICATION TAB ════════════════════════════════════════════
 export function VerifyTab() {
   const ctx = useTimetable();
-  const { runVerification, forms } = ctx;
+  const { runVerification, forms, setTab } = ctx;
   const [conflicts, setConflicts] = useState<ConflictItem[]>([]);
   const [verifying, setVerifying] = useState(false);
-  const [settings] = useState<GenSettings>({ maxConsecutiveSameSubject: 2, spreadEvenly: true, avoidLastPeriod: [], maxTeacherLessonsPerDay: 7, maxWeeklyTeacherLessons: 27, enableRoomTypeMatching: false, minimizeTeacherGaps: false, lockLunchPeriods: false, cbcPathwayMode: false, enableSplitClass: false });
+  const [settings] = useState<GenSettings>({ maxConsecutiveSameSubject: 1, spreadEvenly: true, avoidLastPeriod: [], maxTeacherLessonsPerDay: 6, maxWeeklyTeacherLessons: 27, enableRoomTypeMatching: true, minimizeTeacherGaps: true, lockLunchPeriods: true, cbcPathwayMode: true, enableSplitClass: false });
 
   const doVerify = () => {
     setVerifying(true);
@@ -119,6 +119,13 @@ export function VerifyTab() {
                       </p>
                     )}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab(c.type === 'missing_assignment' ? 'cards' : 'editor')}
+                    className="shrink-0 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer"
+                  >
+                    Fix in {c.type === 'missing_assignment' ? 'Cards' : 'Editor'} →
+                  </button>
                 </div>
               ))}
             </div>
@@ -204,23 +211,23 @@ export function StatsTab() {
 // ═══ PRINT CENTER TAB — ASC-STYLE ROBUST REPORTS ════════════════
 export function PrintTab() {
   const ctx = useTimetable();
-  const { classStats, teacherLoads, termEntries, entries, allPeriodsSorted, subjects, teachers, bTerm, bYear, setTab, lessonPeriods,
+  const { classStats, teacherLoads, termEntries, entries, allPeriodsSorted, subjects, teachers, bTerm, bYear, setTab, lessonPeriods, activeDays, exportMasterExcel,
     getSubjectName, getSubjectCode, getTeacherShort, getTeacherName, getFormName, getStreamName, printTimetable, buildPrintRows, classKeys } = ctx;
 
   const printClassTT = (fId: number, sId: number) => {
     printTimetable(`Class Timetable — ${getFormName(fId)} ${getStreamName(sId)}`,
-      buildPrintRows((day, p) => entries.find(e => e.day_of_week === day && e.period_id === p.id && e.form_id === fId && e.stream_id === sId && e.term === bTerm && e.year === bYear)));
+      buildPrintRows((day, p) => entries.find(e => e.day_of_week === day && e.period_id === p.id && e.form_id === fId && e.stream_id === sId && e.term === bTerm && e.year === bYear), activeDays), activeDays);
   };
   const printTeacherTT = (tid: number) => {
     const rows = allPeriodsSorted.map(p => ({
       period: p.period_name, time: `${p.start_time?.substring(0, 5)} - ${p.end_time?.substring(0, 5)}`, type: p.period_type,
-      cells: DAYS.map(day => {
+      cells: activeDays.map(day => {
         const e = termEntries.find(x => x.teacher_id === tid && x.day_of_week === day && x.period_id === p.id);
         const color = e?.subject_id ? getSubjectColor(e.subject_id, subjects) : undefined;
         return { subj: e?.subject_id ? getSubjectName(e.subject_id) : '', teacher: e ? `${getFormName(e.form_id)} ${getStreamName(e.stream_id)}` : '', room: e?.room || '', color, classLabel: e ? `🏫 ${getFormName(e.form_id)} ${getStreamName(e.stream_id)}` : '' };
       })
     }));
-    printTimetable(`Teacher Timetable — ${getTeacherName(tid)}`, rows);
+    printTimetable(`Teacher Timetable — ${getTeacherName(tid)}`, rows, activeDays);
   };
   const printAllClassTT = () => { classStats.forEach((c, i) => setTimeout(() => printClassTT(c.formId, c.streamId), i * 300)); };
   const printAllTeacherTT = () => { teacherLoads.forEach((t, i) => setTimeout(() => printTeacherTT(t.id), i * 300)); };
@@ -364,12 +371,13 @@ export function PrintTab() {
       {/* Print Actions */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {[
+          { title: '📊 5-Sheet Styled Excel', desc: 'Master Broadsheet, Class Audits, Remedials, TSC Load & Labs (.xlsx)', action: exportMasterExcel, gradient: 'from-emerald-600 to-green-700', shadow: 'shadow-emerald-500/25' },
           { title: '📅 Print All Classes', desc: `Batch print all ${classStats.length} class timetables`, action: printAllClassTT, gradient: 'from-blue-500 to-indigo-600', shadow: 'shadow-blue-500/20' },
-          { title: '👤 Print All Teachers', desc: `Batch print all ${teacherLoads.length} teacher schedules`, action: printAllTeacherTT, gradient: 'from-emerald-500 to-teal-600', shadow: 'shadow-emerald-500/20' },
-          { title: '📋 Master Full-Week', desc: 'All classes × all days on separate pages (ASC-style)', action: printMasterFullWeek, gradient: 'from-violet-500 to-purple-600', shadow: 'shadow-violet-500/20' },
+          { title: '👤 Print All Teachers', desc: `Batch print all ${teacherLoads.length} teacher schedules`, action: printAllTeacherTT, gradient: 'from-teal-500 to-emerald-600', shadow: 'shadow-teal-500/20' },
+          { title: '📋 Master Full-Week', desc: 'All classes × all days on separate pages (ASc-style)', action: printMasterFullWeek, gradient: 'from-violet-500 to-purple-600', shadow: 'shadow-violet-500/20' },
           { title: '📊 Print Workload Report', desc: 'TSC-format lessons/week, daily breakdown, free slots', action: printWorkloadReport, gradient: 'from-amber-500 to-orange-600', shadow: 'shadow-amber-500/20' },
-          { title: '📥 Export Master CSV', desc: 'All classes × all days — open in Excel or Sheets', action: exportMasterCSV, gradient: 'from-green-500 to-emerald-600', shadow: 'shadow-green-500/20' },
-          { title: '📥 Export Workload CSV', desc: 'TSC workload per teacher — Excel/Sheets ready', action: exportWorkloadCSV, gradient: 'from-teal-500 to-cyan-600', shadow: 'shadow-teal-500/20' },
+          { title: '📥 Export Master CSV', desc: 'All classes × all days — open in Excel or Sheets', action: exportMasterCSV, gradient: 'from-cyan-500 to-blue-600', shadow: 'shadow-cyan-500/20' },
+          { title: '📥 Export Workload CSV', desc: 'TSC workload per teacher — Excel/Sheets ready', action: exportWorkloadCSV, gradient: 'from-slate-700 to-slate-900', shadow: 'shadow-slate-500/20' },
         ].map((item, i) => (
           <button key={i} onClick={item.action} className="bg-white rounded-2xl border border-gray-100 p-6 text-left hover:shadow-xl transition-all group hover:-translate-y-0.5">
             <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${item.gradient} flex items-center justify-center text-2xl shadow-lg ${item.shadow} mb-4 group-hover:scale-110 transition-transform`}>{item.title.substring(0, 2)}</div>

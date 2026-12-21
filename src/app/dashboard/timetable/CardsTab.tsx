@@ -1,44 +1,146 @@
 'use client';
-import { useState } from 'react';
+
+import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 import { useTimetable } from './TimetableProvider';
 import { getSubjectColor } from './timetable-colors';
-import { FiPlus, FiTrash2, FiSave, FiChevronDown, FiChevronUp, FiCopy, FiList, FiTarget, FiLayers, FiZap, FiLink, FiAlertTriangle } from 'react-icons/fi';
+import { CurriculumPill, Orb3D } from './MobileUltraPrimitives';
+import {
+  Plus,
+  Trash2,
+  Copy,
+  Zap,
+  Link2,
+  AlertTriangle,
+  Sparkles,
+  LayoutGrid,
+  List,
+} from 'lucide-react';
+
+const PRESET_844_WEIGHTS: Record<string, { lessons: number; maxDay: number; double: boolean }> = {
+  math: { lessons: 6, maxDay: 2, double: false },
+  eng: { lessons: 6, maxDay: 2, double: false },
+  kisw: { lessons: 5, maxDay: 2, double: false },
+  chem: { lessons: 4, maxDay: 2, double: true },
+  bio: { lessons: 4, maxDay: 2, double: true },
+  phy: { lessons: 4, maxDay: 2, double: true },
+  hist: { lessons: 3, maxDay: 1, double: false },
+  geo: { lessons: 3, maxDay: 1, double: false },
+  cre: { lessons: 3, maxDay: 1, double: false },
+  ire: { lessons: 3, maxDay: 1, double: false },
+  bus: { lessons: 3, maxDay: 1, double: false },
+  agri: { lessons: 3, maxDay: 2, double: true },
+  comp: { lessons: 3, maxDay: 2, double: true },
+  home: { lessons: 3, maxDay: 2, double: true },
+};
+
+const PRESET_CBC_WEIGHTS: Record<string, { lessons: number; maxDay: number; double: boolean }> = {
+  math: { lessons: 5, maxDay: 2, double: false },
+  eng: { lessons: 5, maxDay: 2, double: false },
+  kisw: { lessons: 4, maxDay: 2, double: false },
+  'integrated science': { lessons: 5, maxDay: 2, double: true },
+  'pre-technical': { lessons: 4, maxDay: 2, double: true },
+  'social studies': { lessons: 3, maxDay: 1, double: false },
+  'creative arts': { lessons: 4, maxDay: 2, double: true },
+  'agriculture': { lessons: 4, maxDay: 2, double: true },
+  cre: { lessons: 3, maxDay: 1, double: false },
+  ire: { lessons: 3, maxDay: 1, double: false },
+  csl: { lessons: 2, maxDay: 2, double: true },
+  pe: { lessons: 2, maxDay: 1, double: false },
+  physical: { lessons: 2, maxDay: 1, double: false },
+};
+
+function matchPresetWeight(subjectName: string, isCBC: boolean) {
+  const low = subjectName.toLowerCase();
+  const table = isCBC ? PRESET_CBC_WEIGHTS : PRESET_844_WEIGHTS;
+  for (const [k, v] of Object.entries(table)) {
+    if (low.includes(k)) return v;
+  }
+  return { lessons: 3, maxDay: 1, double: false };
+}
 
 export default function CardsTab() {
   const ctx = useTimetable();
-  const { forms, streams, subjects, teachers, requirements, termEntries, termReqs, lessonPeriods, totalAvailableSlots,
-    fetchAll, bTerm, bYear, getSubjectName, getSubjectCode, getTeacherName, getFormName, getStreamName,
-    getAssignmentsForClass, getTeacherForSubjectClass, subjectTeachers } = ctx;
+  const {
+    forms,
+    streams,
+    subjects,
+    teachers,
+    requirements,
+    termEntries,
+    totalAvailableSlots,
+    fetchAll,
+    bTerm,
+    bYear,
+    getSubjectName,
+    getSubjectCode,
+    getTeacherName,
+    getFormName,
+    getStreamName,
+    getCurriculumForForm,
+    getAssignmentsForClass,
+    getTeacherForSubjectClass,
+  } = ctx;
 
   const [reqForm, setReqForm] = useState(forms[0]?.id ? String(forms[0].id) : '');
   const [reqStream, setReqStream] = useState(streams[0]?.id ? String(streams[0].id) : '');
   const [autoFilling, setAutoFilling] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+
+  // Custom Add Card state
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newSubjId, setNewSubjId] = useState('');
+  const [newTeachId, setNewTeachId] = useState('');
+  const [newLessons, setNewLessons] = useState(4);
+  const [newMaxDay, setNewMaxDay] = useState(2);
+  const [newAllowDouble, setNewAllowDouble] = useState(false);
+
+  useEffect(() => {
+    if (!reqForm && forms.length > 0) setReqForm(String(forms[0].id));
+    if (!reqStream && streams.length > 0) setReqStream(String(streams[0].id));
+  }, [forms, streams, reqForm, reqStream]);
 
   const fId = Number(reqForm);
   const sId = Number(reqStream);
+  const track = fId ? getCurriculumForForm(fId) : '844';
 
-  const classRequirements = requirements.filter(r => r.form_id === fId && r.stream_id === sId && r.term === bTerm && r.year === bYear);
+  const classRequirements = useMemo(
+    () =>
+      requirements.filter(
+        (r) => r.form_id === fId && r.stream_id === sId && r.term === bTerm && r.year === bYear
+      ),
+    [requirements, fId, sId, bTerm, bYear]
+  );
+
   const totalRequiredLessons = classRequirements.reduce((sum, r) => sum + r.lessons_per_week, 0);
-  const capacityPct = totalAvailableSlots ? Math.round(totalRequiredLessons / totalAvailableSlots * 100) : 0;
+  const capacityPct = totalAvailableSlots
+    ? Math.round((totalRequiredLessons / totalAvailableSlots) * 100)
+    : 0;
 
-  // Get subject-teacher assignments for this class from Settings
   const classAssignments = getAssignmentsForClass(fId, sId);
-  // Subjects that are assigned but don't have a requirement card yet
-  const missingCards = classAssignments.filter(a => !classRequirements.some(r => r.subject_id === a.subject_id));
+  const missingCards = classAssignments.filter(
+    (a) => !classRequirements.some((r) => r.subject_id === a.subject_id)
+  );
 
-  // ==================== AUTO-FILL FROM SETTINGS ====================
   const handleAutoFill = async () => {
     if (classAssignments.length === 0) {
-      toast.error(`No subject-teacher links found for ${getFormName(fId)} ${getStreamName(sId)}. Go to Settings → Subject-Teacher to set them up.`);
+      toast.error(
+        `No subject-teacher links found for ${getFormName(fId)} ${getStreamName(sId)}. Use "+ Add Card" or link teachers in Settings.`
+      );
       return;
     }
     if (missingCards.length === 0) {
       toast.success('All subject-teacher links already have cards!');
       return;
     }
-    if (!confirm(`Auto-create ${missingCards.length} lesson cards from Settings for ${getFormName(fId)} ${getStreamName(sId)}?`)) return;
+    if (
+      !confirm(
+        `Auto-create ${missingCards.length} lesson cards (using Kenyan ${track === 'CBC' ? 'CBC KICD' : '8-4-4 KCSE'} standard weekly weights) for ${getFormName(fId)} ${getStreamName(sId)}?`
+      )
+    )
+      return;
+
     setAutoFilling(true);
     let created = 0;
     const seenSubjects = new Set<number>();
@@ -47,7 +149,6 @@ export default function CardsTab() {
       if (seenSubjects.has(a.subject_id)) continue;
       seenSubjects.add(a.subject_id);
 
-      // First check if record already exists (avoids onConflict DB constraint dependency)
       const { data: existing } = await supabase
         .from('school_timetable_requirements')
         .select('id')
@@ -58,30 +159,103 @@ export default function CardsTab() {
         .eq('year', bYear)
         .maybeSingle();
 
-      if (existing) { created++; continue; } // already exists — count it as done
-
-      const data = {
-        form_id: fId, stream_id: sId,
-        subject_id: a.subject_id,
-        teacher_id: a.teacher_id || null,
-        lessons_per_week: 3, max_per_day: 2, allow_double: false,
-        term: bTerm, year: bYear,
-      };
-      const { error } = await supabase.from('school_timetable_requirements').insert([data]);
-      if (!error) {
+      if (existing) {
         created++;
-      } else {
-        // If duplicate key — still count as success
-        if (error.code === '23505') { created++; }
-        else console.error('AutoFill insert error:', error.message, data);
+        continue;
       }
+
+      const preset = matchPresetWeight(getSubjectName(a.subject_id), track === 'CBC');
+      const { error } = await supabase.from('school_timetable_requirements').insert([
+        {
+          form_id: fId,
+          stream_id: sId,
+          subject_id: a.subject_id,
+          teacher_id: a.teacher_id || null,
+          lessons_per_week: preset.lessons,
+          max_per_day: preset.maxDay,
+          allow_double: preset.double,
+          term: bTerm,
+          year: bYear,
+        },
+      ]);
+      if (!error || error.code === '23505') created++;
     }
-    toast.success(`✅ Auto-filled ${created} lesson cards from Settings`);
+
+    toast.success(`Auto-filled ${created} cards with ${track} weights!`);
     await fetchAll();
     setAutoFilling(false);
   };
 
-  // ==================== CARD OPERATIONS ====================
+  const applyKenyaWeightsToExisting = async () => {
+    if (classRequirements.length === 0) {
+      toast.error('No cards in this class to optimize');
+      return;
+    }
+    setAutoFilling(true);
+    try {
+      for (const req of classRequirements) {
+        const preset = matchPresetWeight(getSubjectName(req.subject_id), track === 'CBC');
+        await supabase
+          .from('school_timetable_requirements')
+          .update({
+            lessons_per_week: preset.lessons,
+            max_per_day: preset.maxDay,
+            allow_double: preset.double,
+          })
+          .eq('id', req.id);
+      }
+      toast.success(`Applied Kenyan ${track === 'CBC' ? 'CBC KICD' : '8-4-4 KCSE'} weekly periods & double labs!`);
+      await fetchAll();
+    } finally {
+      setAutoFilling(false);
+    }
+  };
+
+  const handleAddCustomCard = async () => {
+    if (!newSubjId || !fId || !sId) {
+      toast.error('Select a subject and class');
+      return;
+    }
+    const subId = Number(newSubjId);
+    const { data: ex } = await supabase
+      .from('school_timetable_requirements')
+      .select('id')
+      .eq('form_id', fId)
+      .eq('stream_id', sId)
+      .eq('subject_id', subId)
+      .eq('term', bTerm)
+      .eq('year', bYear)
+      .maybeSingle();
+
+    if (ex) {
+      toast.error(`${getSubjectName(subId)} already has a card for this class`);
+      return;
+    }
+
+    const { error } = await supabase.from('school_timetable_requirements').insert([
+      {
+        form_id: fId,
+        stream_id: sId,
+        subject_id: subId,
+        teacher_id: newTeachId ? Number(newTeachId) : null,
+        lessons_per_week: newLessons,
+        max_per_day: newMaxDay,
+        allow_double: newAllowDouble,
+        term: bTerm,
+        year: bYear,
+      },
+    ]);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(`Added ${getSubjectName(subId)} card!`);
+    setShowAddModal(false);
+    setNewSubjId('');
+    setNewTeachId('');
+    await fetchAll();
+  };
+
   const handleDeleteRequirement = async (id: number) => {
     if (!confirm('Remove this subject requirement?')) return;
     await supabase.from('school_timetable_requirements').delete().eq('id', id);
@@ -96,31 +270,59 @@ export default function CardsTab() {
   };
 
   const handleUpdateMaxPerDay = async (req: any, n: number) => {
-    if (n < 1 || n > 5) return;
+    if (n < 1 || n > 4) return;
     await supabase.from('school_timetable_requirements').update({ max_per_day: n }).eq('id', req.id);
     fetchAll();
   };
 
+  const handleToggleDouble = async (req: any) => {
+    await supabase
+      .from('school_timetable_requirements')
+      .update({ allow_double: !req.allow_double })
+      .eq('id', req.id);
+    fetchAll();
+  };
+
   const handleUpdateReqTeacher = async (req: any, tid: string) => {
-    await supabase.from('school_timetable_requirements').update({ teacher_id: tid ? Number(tid) : null }).eq('id', req.id);
+    await supabase
+      .from('school_timetable_requirements')
+      .update({ teacher_id: tid ? Number(tid) : null })
+      .eq('id', req.id);
     fetchAll();
   };
 
   const handleCopyRequirements = async () => {
-    if (!confirm(`Copy all requirements from ${getFormName(fId)} ${getStreamName(sId)} to all other streams of the same form?`)) return;
-    if (!classRequirements.length) { toast.error('No requirements'); return; }
-    const tgt = streams.filter(s => s.id !== sId);
+    if (
+      !confirm(
+        `Copy all requirements from ${getFormName(fId)} ${getStreamName(sId)} to all other streams?`
+      )
+    )
+      return;
+    if (!classRequirements.length) {
+      toast.error('No requirements');
+      return;
+    }
+    const tgt = streams.filter((s) => s.id !== sId);
     let c = 0;
     for (const s of tgt) {
       for (const r of classRequirements) {
-        // Auto-resolve teacher for target stream from settings
         const teacherId = getTeacherForSubjectClass(r.subject_id, fId, s.id);
-        await supabase.from('school_timetable_requirements').upsert([{
-          form_id: r.form_id, stream_id: s.id, subject_id: r.subject_id,
-          teacher_id: teacherId || r.teacher_id, // use Settings teacher if available, otherwise copy original
-          lessons_per_week: r.lessons_per_week, max_per_day: r.max_per_day,
-          allow_double: r.allow_double, term: bTerm, year: bYear
-        }], { onConflict: 'form_id,stream_id,subject_id,term,year' });
+        await supabase.from('school_timetable_requirements').upsert(
+          [
+            {
+              form_id: r.form_id,
+              stream_id: s.id,
+              subject_id: r.subject_id,
+              teacher_id: teacherId || r.teacher_id,
+              lessons_per_week: r.lessons_per_week,
+              max_per_day: r.max_per_day,
+              allow_double: r.allow_double,
+              term: bTerm,
+              year: bYear,
+            },
+          ],
+          { onConflict: 'form_id,stream_id,subject_id,term,year' }
+        );
         c++;
       }
     }
@@ -131,179 +333,483 @@ export default function CardsTab() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-black text-gray-800 flex items-center gap-2">📋 Lesson Cards</h1>
-        <p className="text-sm text-gray-500 mt-0.5">Auto-fill from Settings or manually configure — set lessons/week & max/day for each subject</p>
-      </div>
-
-      {/* Filter Bar */}
-      <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
-        <div className="flex gap-3 items-end flex-wrap">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Orb3D icon={<Sparkles className="w-5 h-5" />} tone="blue" size="md" />
           <div>
-            <label className="text-[10px] font-bold text-gray-500 uppercase block mb-1">Form / Grade</label>
-            <select value={reqForm} onChange={e => setReqForm(e.target.value)} className="px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-blue-400 outline-none font-medium bg-white min-w-[130px]">{forms.map(f => <option key={f.id} value={f.id}>{f.form_name}</option>)}</select>
-          </div>
-          <div>
-            <label className="text-[10px] font-bold text-gray-500 uppercase block mb-1">Stream</label>
-            <select value={reqStream} onChange={e => setReqStream(e.target.value)} className="px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm focus:border-blue-400 outline-none font-medium bg-white min-w-[130px]">{streams.map(s => <option key={s.id} value={s.id}>{s.stream_name}</option>)}</select>
-          </div>
-          <div className="flex-1" />
-
-          {/* Stats */}
-          <div className="flex items-center gap-3 px-4 py-2.5 bg-gray-50 rounded-xl border border-gray-200">
-            <div className="relative w-10 h-10">
-              <svg viewBox="0 0 36 36" className="w-10 h-10 -rotate-90">
-                <circle cx="18" cy="18" r="14" fill="none" stroke="#e5e7eb" strokeWidth="3" />
-                <circle cx="18" cy="18" r="14" fill="none" stroke={capacityPct > 100 ? '#ef4444' : capacityPct > 80 ? '#f59e0b' : '#22c55e'} strokeWidth="3" strokeDasharray={`${Math.min(capacityPct, 100) * 0.88} 88`} strokeLinecap="round" />
-              </svg>
-              <span className="absolute inset-0 flex items-center justify-center text-[9px] font-black text-gray-700">{capacityPct}%</span>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-black text-slate-900">Subject Lesson Cards Studio</h1>
+              {fId > 0 && <CurriculumPill track={track} size="sm" />}
             </div>
-            <div>
-              <p className="text-xs font-bold text-gray-700">{totalRequiredLessons}<span className="text-gray-400 font-normal">/{totalAvailableSlots}</span></p>
-              <p className="text-[9px] text-gray-500">Slots Used</p>
-            </div>
-            {capacityPct > 100 && <span className="text-red-600 font-bold text-xs animate-pulse">⚠️ OVER!</span>}
+            <p className="text-xs text-slate-500 mt-0.5">
+              Configure weekly lessons, max/day, teacher assignment, and 2× Double Labs for CBC & 8-4-4 classes
+            </p>
           </div>
+        </div>
 
-          {/* Settings link count */}
-          <div className="px-3 py-2 bg-purple-50 border border-purple-200 rounded-xl text-xs font-bold text-purple-700 flex items-center gap-1.5">
-            <FiLink size={12} /> {classAssignments.length} links in Settings
-          </div>
-
-          {/* Auto-Fill Button */}
-          <button onClick={handleAutoFill} disabled={autoFilling || classAssignments.length === 0}
-            className="px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-sm font-bold flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 hover:shadow-xl hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:hover:translate-y-0">
-            <FiZap size={15} /> {autoFilling ? 'Filling...' : 'Auto-Fill from Settings'}
-          </button>
-
-          {classRequirements.length > 0 && (
-            <button onClick={handleCopyRequirements} className="px-4 py-2.5 bg-white border-2 border-gray-200 text-gray-700 rounded-xl text-sm font-bold flex items-center gap-1.5 hover:border-blue-300 hover:bg-blue-50 transition-all">
-              <FiCopy size={14} /> Copy to Streams
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex bg-slate-100 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`p-1.5 rounded-lg cursor-pointer ${
+                viewMode === 'grid' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-500'
+              }`}
+              title="Card Grid View"
+            >
+              <LayoutGrid className="w-4 h-4" />
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`p-1.5 rounded-lg cursor-pointer ${
+                viewMode === 'table' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-500'
+              }`}
+              title="Compact Table View"
+            >
+              <List className="w-4 h-4" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setNewSubjId(subjects[0]?.id ? String(subjects[0].id) : '');
+              setShowAddModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Add Subject Card
+          </button>
         </div>
       </div>
 
-      {/* Warning if no assignments in settings */}
-      {classAssignments.length === 0 && (
-        <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-2xl">
-          <FiAlertTriangle className="text-amber-500 mt-0.5 flex-shrink-0" size={18} />
+      {/* Filter & Actions Bar */}
+      <div className="rounded-3xl bg-white/95 border border-slate-200/80 p-4 shadow-sm flex flex-wrap items-end gap-3">
+        <div>
+          <label className="text-[10px] font-black text-slate-500 uppercase block mb-1">
+            Form / Grade
+          </label>
+          <select
+            value={reqForm}
+            onChange={(e) => setReqForm(e.target.value)}
+            className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-extrabold bg-white min-w-[150px]"
+          >
+            {forms.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.form_name} ({getCurriculumForForm(f.id) === 'CBC' ? 'CBC' : '8-4-4'})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="text-[10px] font-black text-slate-500 uppercase block mb-1">
+            Stream
+          </label>
+          <select
+            value={reqStream}
+            onChange={(e) => setReqStream(e.target.value)}
+            className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-extrabold bg-white min-w-[130px]"
+          >
+            {streams.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.stream_name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Capacity Ring */}
+        <div className="flex items-center gap-3 px-4 py-2 bg-slate-50 rounded-2xl border border-slate-200">
+          <div className="relative w-10 h-10">
+            <svg viewBox="0 0 36 36" className="w-10 h-10 -rotate-90">
+              <circle cx="18" cy="18" r="14" fill="none" stroke="#e2e8f0" strokeWidth="3.5" />
+              <circle
+                cx="18"
+                cy="18"
+                r="14"
+                fill="none"
+                stroke={capacityPct > 100 ? '#ef4444' : capacityPct > 85 ? '#f59e0b' : '#10b981'}
+                strokeWidth="3.5"
+                strokeDasharray={`${Math.min(capacityPct, 100) * 0.88} 88`}
+                strokeLinecap="round"
+              />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center text-[9px] font-black text-slate-800">
+              {capacityPct}%
+            </span>
+          </div>
           <div>
-            <p className="text-sm font-bold text-amber-800">No subject-teacher assignments found for {getFormName(fId)} {getStreamName(sId)}</p>
-            <p className="text-xs text-amber-600 mt-1">Go to <strong>Settings → Subject-Teacher</strong> tab to assign teachers to subjects first. Then come back and click &quot;Auto-Fill from Settings&quot;.</p>
+            <p className="text-xs font-black text-slate-800">
+              {totalRequiredLessons}
+              <span className="text-slate-400 font-semibold">/{totalAvailableSlots}</span>
+            </p>
+            <p className="text-[10px] text-slate-500">Weekly Capacity</p>
+          </div>
+        </div>
+
+        <div className="px-3 py-2 bg-purple-50 border border-purple-200 rounded-xl text-xs font-bold text-purple-700 flex items-center gap-1.5">
+          <Link2 className="w-3.5 h-3.5" /> {classAssignments.length} Settings Links
+        </div>
+
+        <div className="flex-1" />
+
+        <button
+          type="button"
+          onClick={handleAutoFill}
+          disabled={autoFilling || classAssignments.length === 0}
+          className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-black flex items-center gap-1.5 shadow-sm hover:shadow-md disabled:opacity-50 cursor-pointer"
+        >
+          <Zap className="w-3.5 h-3.5" /> {autoFilling ? 'Working...' : 'Auto-Fill from Settings'}
+        </button>
+
+        {classRequirements.length > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={applyKenyaWeightsToExisting}
+              disabled={autoFilling}
+              className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-extrabold cursor-pointer"
+            >
+              Apply Kenya {track === 'CBC' ? 'CBC' : '8-4-4'} Standard
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyRequirements}
+              className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" /> Copy to Streams
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* Warning if empty links */}
+      {classAssignments.length === 0 && classRequirements.length === 0 && (
+        <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-2xl">
+          <AlertTriangle className="text-amber-600 mt-0.5 shrink-0 w-4 h-4" />
+          <div className="text-xs text-amber-900">
+            <p className="font-black">
+              No subject-teacher links or cards yet for {getFormName(fId)} {getStreamName(sId)}
+            </p>
+            <p className="mt-0.5">
+              Click <strong>&ldquo;Add Subject Card&rdquo;</strong> above to add subjects directly, or configure links under Settings → Subject-Teacher.
+            </p>
           </div>
         </div>
       )}
 
-      {/* Cards Grid */}
-      <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
-        <div className="p-5 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-blue-50/30 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
-              <FiLayers className="text-white" size={18} />
-            </div>
-            <div>
-              <h3 className="font-bold text-gray-800">{getFormName(fId)} {getStreamName(sId)}</h3>
-              <p className="text-[10px] text-gray-500">{classRequirements.length} subjects • {totalRequiredLessons} lessons/week</p>
-            </div>
-          </div>
-          <span className="px-3 py-1.5 bg-blue-100 text-blue-700 rounded-full text-[10px] font-bold">{bTerm} {bYear}</span>
+      {/* Cards Grid or Table */}
+      {classRequirements.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-slate-300 bg-white/70 p-10 text-center text-xs text-slate-500">
+          No cards added yet for {getFormName(fId)} {getStreamName(sId)}. Use <strong>+ Add Subject Card</strong> or <strong>Auto-Fill from Settings</strong>.
         </div>
+      ) : viewMode === 'grid' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {classRequirements.map((req) => {
+            const col = getSubjectColor(req.subject_id, subjects);
+            const placed = termEntries.filter(
+              (e) =>
+                e.form_id === req.form_id &&
+                e.stream_id === req.stream_id &&
+                e.subject_id === req.subject_id
+            ).length;
+            const sName = getSubjectName(req.subject_id);
+            const sCode = getSubjectCode(req.subject_id);
 
-        {classRequirements.length === 0 ? (
-          <div className="text-center py-16">
-            <FiList size={48} className="mx-auto mb-4 text-gray-200" />
-            <p className="font-bold text-gray-400 text-lg">No Lesson Cards Yet</p>
-            <p className="text-sm text-gray-300 mt-1">Click &quot;Auto-Fill from Settings&quot; to create cards from your subject-teacher assignments</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-5">
-            {classRequirements.map(req => {
-              const color = getSubjectColor(req.subject_id, subjects);
-              const placed = termEntries.filter(e => e.form_id === req.form_id && e.stream_id === req.stream_id && e.subject_id === req.subject_id).length;
-              const pct = req.lessons_per_week ? Math.round(placed / req.lessons_per_week * 100) : 0;
-              const isComplete = placed >= req.lessons_per_week;
-              const linkedTeachers = classAssignments.filter(a => a.subject_id === req.subject_id).map(a => ({ id: a.teacher_id, name: getTeacherName(a.teacher_id) }));
-              const assignedTeacherName = req.teacher_id ? getTeacherName(req.teacher_id) : null;
-
-              return (
-                <div key={req.id} className="group relative rounded-2xl border-2 p-0 overflow-hidden transition-all duration-300 hover:shadow-xl hover:-translate-y-1" style={{ borderColor: color.border, background: `linear-gradient(135deg, ${color.bg}, white)` }}>
-                  {/* Color Header Bar */}
-                  <div className="px-4 py-3 flex items-center gap-3" style={{ background: `linear-gradient(135deg, ${color.text}15, ${color.text}08)`, borderBottom: `2px solid ${color.border}` }}>
-                    <div className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm text-white shadow-lg flex-shrink-0" style={{ background: `linear-gradient(135deg, ${color.text}, ${color.text}cc)` }}>
-                      {getSubjectCode(req.subject_id).substring(0,3)}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h4 className="font-black text-sm leading-tight truncate" style={{ color: color.text }}>{getSubjectName(req.subject_id)}</h4>
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <span className="px-2 py-0.5 rounded-full text-[8px] font-bold bg-white/80 border" style={{ borderColor: color.border, color: color.text }}>🏫 {getFormName(fId)} {getStreamName(sId)}</span>
-                        {isComplete && <span className="px-1.5 py-0.5 rounded-full text-[8px] font-black bg-emerald-100 text-emerald-700">✅</span>}
+            return (
+              <div
+                key={req.id}
+                className="rounded-2xl bg-white border p-4 shadow-2xs hover:shadow-md transition-all space-y-3"
+                style={{ borderColor: col.border }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-xs font-black shrink-0"
+                      style={{ backgroundColor: col.bg, color: col.text }}
+                    >
+                      {sCode}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-black text-slate-900 truncate">{sName}</h3>
+                      <div className="text-[11px] font-bold text-slate-500">
+                        Placed: {placed}/{req.lessons_per_week} lessons
                       </div>
-                    </div>
-                    {/* Progress Ring */}
-                    <div className="relative w-11 h-11 flex-shrink-0">
-                      <svg viewBox="0 0 36 36" className="w-11 h-11 -rotate-90">
-                        <circle cx="18" cy="18" r="14" fill="none" stroke={color.border} strokeWidth="2.5" opacity="0.3" />
-                        <circle cx="18" cy="18" r="14" fill="none" stroke={isComplete ? '#22c55e' : color.text} strokeWidth="2.5" strokeDasharray={`${Math.min(pct, 100) * 0.88} 88`} strokeLinecap="round" />
-                      </svg>
-                      <span className="absolute inset-0 flex items-center justify-center text-[9px] font-black" style={{ color: isComplete ? '#22c55e' : color.text }}>{placed}/{req.lessons_per_week}</span>
                     </div>
                   </div>
-
-                  <div className="p-4 space-y-3">
-                    {/* Teacher Badge */}
-                    <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/80 border border-white/50 shadow-sm">
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-[10px] font-black flex-shrink-0">
-                        {assignedTeacherName ? assignedTeacherName.charAt(0) : '?'}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[9px] font-bold text-gray-400 uppercase">Assigned Teacher</p>
-                        <p className="text-xs font-bold text-gray-800 truncate">{assignedTeacherName || 'Not assigned'}</p>
-                      </div>
-                      {linkedTeachers.length > 0 && <span className="px-1.5 py-0.5 rounded text-[7px] font-bold bg-emerald-100 text-emerald-700 flex-shrink-0">Settings ✓</span>}
-                    </div>
-
-                    {/* Lessons/Week + Max/Day Controls */}
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1.5 bg-white/70 rounded-xl px-3 py-2 border border-white/50 shadow-sm flex-1">
-                        <button onClick={() => handleUpdateReqLessons(req, req.lessons_per_week - 1)} className="w-6 h-6 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors"><FiChevronDown size={12} /></button>
-                        <span className="text-lg font-black min-w-[24px] text-center" style={{ color: color.text }}>{req.lessons_per_week}</span>
-                        <button onClick={() => handleUpdateReqLessons(req, req.lessons_per_week + 1)} className="w-6 h-6 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors"><FiChevronUp size={12} /></button>
-                        <span className="text-[9px] text-gray-500 font-bold ml-1">L/wk</span>
-                      </div>
-                      <div className="flex items-center gap-1 bg-white/70 rounded-xl px-2.5 py-2 border border-white/50 shadow-sm">
-                        <button onClick={() => handleUpdateMaxPerDay(req, req.max_per_day - 1)} className="w-5 h-5 rounded bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors"><FiChevronDown size={10} /></button>
-                        <span className="text-sm font-black min-w-[16px] text-center" style={{ color: color.text }}>{req.max_per_day}</span>
-                        <button onClick={() => handleUpdateMaxPerDay(req, req.max_per_day + 1)} className="w-5 h-5 rounded bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors"><FiChevronUp size={10} /></button>
-                        <span className="text-[8px] text-gray-500 font-bold">max/d</span>
-                      </div>
-                    </div>
-
-                    {/* Teacher Selector */}
-                    <select value={req.teacher_id || ''} onChange={e => handleUpdateReqTeacher(req, e.target.value)} className="w-full px-3 py-2 rounded-xl text-xs border-2 bg-white/80 font-medium focus:border-blue-300 outline-none" style={{ borderColor: color.border + '60' }}>
-                      <option value="">— Any Available Teacher —</option>
-                      {linkedTeachers.length > 0 && <optgroup label="✅ From Settings">
-                        {linkedTeachers.map(t => <option key={t.id} value={t.id}>✅ {t.name}</option>)}
-                      </optgroup>}
-                      <optgroup label="All Teachers">
-                        {teachers.filter(t => !linkedTeachers.some(lt => lt.id === t.id)).map(t => <option key={t.id} value={t.id}>{t.first_name} {t.last_name}</option>)}
-                      </optgroup>
-                    </select>
-
-                    {/* Progress bar + Delete */}
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 h-1.5 bg-white/50 rounded-full overflow-hidden">
-                        <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.min(pct, 100)}%`, background: isComplete ? '#22c55e' : color.text }} />
-                      </div>
-                      <button onClick={() => handleDeleteRequirement(req.id!)} className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 p-1 rounded-lg hover:bg-red-50 transition-all" title="Remove"><FiTrash2 size={12} /></button>
-                    </div>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => req.id && handleDeleteRequirement(req.id)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-              );
-            })}
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="p-2 rounded-xl bg-slate-50 border border-slate-100 text-center">
+                    <div className="text-[9px] font-black uppercase text-slate-400">L / Wk</div>
+                    <div className="flex items-center justify-center gap-1.5 mt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateReqLessons(req, req.lessons_per_week - 1)}
+                        className="w-5 h-5 rounded bg-white border border-slate-200 text-xs font-black cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <span className="text-xs font-black text-slate-900 w-4">{req.lessons_per_week}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateReqLessons(req, req.lessons_per_week + 1)}
+                        className="w-5 h-5 rounded bg-white border border-slate-200 text-xs font-black cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-2 rounded-xl bg-slate-50 border border-slate-100 text-center">
+                    <div className="text-[9px] font-black uppercase text-slate-400">Max / Day</div>
+                    <div className="flex items-center justify-center gap-1.5 mt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateMaxPerDay(req, req.max_per_day - 1)}
+                        className="w-5 h-5 rounded bg-white border border-slate-200 text-xs font-black cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <span className="text-xs font-black text-slate-900 w-4">{req.max_per_day}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateMaxPerDay(req, req.max_per_day + 1)}
+                        className="w-5 h-5 rounded bg-white border border-slate-200 text-xs font-black cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleToggleDouble(req)}
+                    className={`p-2 rounded-xl border text-center cursor-pointer transition-colors ${
+                      req.allow_double
+                        ? 'bg-indigo-600 text-white border-indigo-700'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <div className="text-[9px] font-black uppercase opacity-80">Double Lab</div>
+                    <div className="text-xs font-black mt-1">{req.allow_double ? '2× ON' : 'Single'}</div>
+                  </button>
+                </div>
+
+                <div>
+                  <select
+                    value={req.teacher_id || ''}
+                    onChange={(e) => handleUpdateReqTeacher(req, e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800"
+                  >
+                    <option value="">-- Assign Teacher --</option>
+                    {teachers.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.first_name} {t.last_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="rounded-3xl bg-white border border-slate-200 overflow-x-auto shadow-sm">
+          <table className="w-full text-xs">
+            <thead className="bg-slate-900 text-white">
+              <tr>
+                <th className="p-3 text-left font-black">Subject</th>
+                <th className="p-3 text-left font-black">Teacher</th>
+                <th className="p-3 text-center font-black">Lessons/Wk</th>
+                <th className="p-3 text-center font-black">Max/Day</th>
+                <th className="p-3 text-center font-black">Double Period</th>
+                <th className="p-3 text-center font-black">Placed</th>
+                <th className="p-3 text-center font-black">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {classRequirements.map((req) => {
+                const placed = termEntries.filter(
+                  (e) =>
+                    e.form_id === req.form_id &&
+                    e.stream_id === req.stream_id &&
+                    e.subject_id === req.subject_id
+                ).length;
+                return (
+                  <tr key={req.id} className="border-t border-slate-100 hover:bg-slate-50">
+                    <td className="p-3 font-black text-slate-900">{getSubjectName(req.subject_id)}</td>
+                    <td className="p-3">
+                      <select
+                        value={req.teacher_id || ''}
+                        onChange={(e) => handleUpdateReqTeacher(req, e.target.value)}
+                        className="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold"
+                      >
+                        <option value="">Unassigned</option>
+                        {teachers.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.first_name} {t.last_name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="p-3 text-center font-black">{req.lessons_per_week}</td>
+                    <td className="p-3 text-center font-bold">{req.max_per_day}</td>
+                    <td className="p-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleDouble(req)}
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-black cursor-pointer ${
+                          req.allow_double ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {req.allow_double ? '2× Double' : 'Single'}
+                      </button>
+                    </td>
+                    <td className="p-3 text-center font-mono font-bold">
+                      {placed}/{req.lessons_per_week}
+                    </td>
+                    <td className="p-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => req.id && handleDeleteRequirement(req.id)}
+                        className="text-rose-600 hover:underline font-bold cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Modal: Add Custom Subject Card */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900">
+                Add Lesson Card — {getFormName(fId)} {getStreamName(sId)}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 uppercase">Subject</label>
+                <select
+                  value={newSubjId}
+                  onChange={(e) => {
+                    const sid = e.target.value;
+                    setNewSubjId(sid);
+                    if (sid) {
+                      const preset = matchPresetWeight(getSubjectName(Number(sid)), track === 'CBC');
+                      setNewLessons(preset.lessons);
+                      setNewMaxDay(preset.maxDay);
+                      setNewAllowDouble(preset.double);
+                      const defT = getTeacherForSubjectClass(Number(sid), fId, sId);
+                      if (defT) setNewTeachId(String(defT));
+                    }
+                  }}
+                  className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+                >
+                  <option value="">Choose Subject...</option>
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.subject_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 uppercase">Assigned Teacher</label>
+                <select
+                  value={newTeachId}
+                  onChange={(e) => setNewTeachId(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold"
+                >
+                  <option value="">Assign later...</option>
+                  {teachers.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.first_name} {t.last_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">Lessons/Wk</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={newLessons}
+                    onChange={(e) => setNewLessons(Number(e.target.value) || 1)}
+                    className="mt-1 w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-black"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">Max/Day</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={4}
+                    value={newMaxDay}
+                    onChange={(e) => setNewMaxDay(Number(e.target.value) || 1)}
+                    className="mt-1 w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-black"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <label className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 w-full cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newAllowDouble}
+                      onChange={(e) => setNewAllowDouble(e.target.checked)}
+                    />
+                    <span className="text-[11px] font-bold">2× Lab</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleAddCustomCard}
+                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black cursor-pointer"
+              >
+                Save Card
+              </button>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

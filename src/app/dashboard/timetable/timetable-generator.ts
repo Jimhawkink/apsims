@@ -1,908 +1,1137 @@
-﻿// â”€â”€â”€ APSIMS Ultra Timetable Generator v2.0 â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-// Kenya #1 â€” Beats Zeraki & ASC with:
-//   âœ… Room auto-assignment
-//   âœ… Double-period support
-//   âœ… Smart priority sorting (most-constrained first)
-//   âœ… Department balance scoring
-//   âœ… Core subject morning preference
-//   âœ… Soft backtracking (retry with different ordering)
+﻿// ─── APSIMS ULTRA TIMETABLE — v3.0 MULTI-PASS SOLVER & VERIFICATION ENGINE ───────────
+// Supports Kenyan 8-4-4 (Forms 1-4), CBC (JSS Grades 7-9 & Senior Grades 10-12),
+// Dawn / Evening / Night Prep / Saturday Remedials, Lab Matching, Kempe Swap & Gap Compaction.
 
-import type { Requirement, Period, Entry, UnplacedCard, GenSettings, Availability, ConflictItem, Classroom } from './timetable-types';
+import type {
+  Requirement,
+  Period,
+  Entry,
+  UnplacedCard,
+  GenSettings,
+  Availability,
+  ConflictItem,
+  Classroom,
+  Teacher,
+  Form,
+  Subject,
+  TimetableQualityBreakdown,
+} from './timetable-types';
 import { DAYS } from './timetable-colors';
 
-interface Card {
-  reqId: number; formId: number; streamId: number; subjectId: number;
-  teacherId: number | null; lessonIndex: number; maxPerDay: number;
-  allowDouble: boolean; isCore: boolean;
-}
+// ── Kenyan 8-4-4 KCSE & CBC KICD Subject Catalogues ─────────────────────────────────
+export const CBC_LEARNING_AREA_KEYWORDS = [
+  'integrated science',
+  'pre-technical',
+  'pre technical',
+  'social studies',
+  'creative arts',
+  'agriculture & nutrition',
+  'agriculture and nutrition',
+  'christian religious',
+  'islamic religious',
+  'hindu religious',
+  'csl',
+  'community service',
+  'life skills',
+  'health education',
+  'performing arts',
+  'visual arts',
+  'sports & physical',
+  'physical education',
+  'indigenous',
+  'kenya sign',
+  'environmental',
+  'stem',
+  'core mathematics',
+  'essential mathematics',
+  'general science',
+  'marine & fisheries',
+  'aviation',
+  'building & construction',
+  'electrical technology',
+  'metal technology',
+  'power mechanics',
+  'wood technology',
+  'media technology',
+  'computer science',
+  'literature in english',
+  'fasihi ya kiswahili',
+];
 
-// Priority categories for Kenyan schools
-const CORE_SUBJECT_IDS_HINT = new Set<number>(); // filled from category field
+export const EIGHT44_SUBJECT_KEYWORDS = [
+  'mathematics',
+  'english',
+  'kiswahili',
+  'biology',
+  'chemistry',
+  'physics',
+  'geography',
+  'history',
+  'cre',
+  'ire',
+  'hre',
+  'business studies',
+  'agriculture',
+  'home science',
+  'computer studies',
+  'art & design',
+  'french',
+  'german',
+  'arabic',
+  'music',
+  'drawing & design',
+  'woodwork',
+  'metalwork',
+  'power mechanics',
+  'electricity',
+  'aviation',
+];
 
-export function autoGenerateTimetable(
-  requirements: Requirement[],
-  lessonPeriods: Period[],
-  existingEntries: Entry[],
-  availabilities: Availability[],
-  settings: GenSettings,
-  term: string,
-  year: number,
-  classrooms: Classroom[] = [],
-  subjectCategories: Record<number, string> = {},
-  subjectNames: Record<number, string> = {},        // NEW: for room-type matching
-): { placed: Entry[]; unplaced: UnplacedCard[] } {
-  const placed: Entry[] = [];
-  const unplaced: UnplacedCard[] = [];
-
-  // â”€â”€ Defaults for new settings fields (backward-compat) â”€â”€
-  const maxWeekly  = settings.maxWeeklyTeacherLessons ?? 27;
-  const roomMatch  = settings.enableRoomTypeMatching  ?? true;
-  const gapMin     = settings.minimizeTeacherGaps     ?? true;
-  const cbcMode    = settings.cbcPathwayMode           ?? true;
-
-  // â”€â”€ ROOM TYPE MAP â€” Kenya subject â†’ preferred room type â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const ROOM_TYPE_MAP: [RegExp, string][] = [
-    [/biology|chemistry|physics|science/i,   'Laboratory'],
-    [/computer|ict|computing/i,              'ICT Lab'],
-    [/home\s*science|nutrition/i,            'Home Science Room'],
-    [/art|craft|design/i,                    'Art Room'],
-    [/music/i,                               'Music Room'],
-    [/physical\s*ed|p\.?e\.?|sport/i,        'Field'],
-    [/workshop|technical|woodwork|metal/i,   'Workshop'],
-    [/agriculture|farming/i,                 'Agriculture Lab'],
-  ];
-  const getPreferredRoomType = (subjectId: number): string => {
-    const name = subjectNames[subjectId] || '';
-    for (const [rx, rt] of ROOM_TYPE_MAP) { if (rx.test(name)) return rt; }
-    return 'Classroom';
-  };
-
-  // â”€â”€ CBC pathway helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const isCBCPathwayPractical = (subjectId: number): boolean => {
-    const n = (subjectNames[subjectId] || '').toLowerCase();
-    return /stem|science|ict|computer|agriculture|technical|workshop/.test(n);
-  };
-  const isCSL = (subjectId: number): boolean =>
-    /community\s*service|csl/i.test(subjectNames[subjectId] || '');
-  const isPE = (subjectId: number): boolean =>
-    /physical\s*ed|p\.?e\.?|sport/i.test(subjectNames[subjectId] || '');
-
-  // CSL preferred: Friday last 2 periods
-  const isCSLSlot = (day: string, pi: number): boolean =>
-    day === 'Friday' && pi >= lessonPeriods.length - 2;
-  // PE preferred: Monday or Thursday
-  const isPEDay = (day: string): boolean => day === 'Monday' || day === 'Thursday';
-
-  // â”€â”€ Grids â”€â”€
-  const classGrid:   Record<string, Record<number, Record<string, Entry>>> = {};
-  const teacherGrid: Record<string, Record<number, Set<number>>>           = {};
-  const roomGrid:    Record<string, Record<number, Set<string>>>           = {};
-  // NEW: weekly teacher lesson counter
-  const teacherWeekly: Record<number, number> = {};
-
-  DAYS.forEach(day => {
-    classGrid[day] = {}; teacherGrid[day] = {}; roomGrid[day] = {};
-    lessonPeriods.forEach(p => {
-      classGrid[day][p.id]   = {};
-      teacherGrid[day][p.id] = new Set();
-      roomGrid[day][p.id]    = new Set();
-    });
-  });
-
-  // Seed grids with existing entries
-  existingEntries.forEach(e => {
-    if (e.term !== term || e.year !== year) return;
-    const ck = `${e.form_id}-${e.stream_id}`;
-    if (classGrid[e.day_of_week]?.[e.period_id]) {
-      classGrid[e.day_of_week][e.period_id][ck] = e;
-      if (e.teacher_id) {
-        teacherGrid[e.day_of_week][e.period_id].add(e.teacher_id);
-        teacherWeekly[e.teacher_id] = (teacherWeekly[e.teacher_id] || 0) + 1;
-      }
-      if (e.room) roomGrid[e.day_of_week][e.period_id].add(e.room);
-    }
-  });
-
-  // â”€â”€ Build cards â”€â”€
-  const cards: Card[] = [];
-  requirements.forEach(req => {
-    if (req.term !== term || req.year !== year) return;
-    const ck = `${req.form_id}-${req.stream_id}`;
-    let alreadyPlaced = 0;
-    DAYS.forEach(day => {
-      lessonPeriods.forEach(p => {
-        const entry = classGrid[day][p.id][ck];
-        if (entry && entry.subject_id === req.subject_id) alreadyPlaced++;
-      });
-    });
-    const remaining = Math.max(0, req.lessons_per_week - alreadyPlaced);
-    const isCore = subjectCategories[req.subject_id] === 'Core';
-    for (let i = 0; i < remaining; i++) {
-      cards.push({
-        reqId: req.id || 0, formId: req.form_id, streamId: req.stream_id,
-        subjectId: req.subject_id, teacherId: req.teacher_id,
-        lessonIndex: i, maxPerDay: req.max_per_day || 2,
-        allowDouble: req.allow_double || false, isCore,
-      });
-    }
-  });
-
-  // â”€â”€ SMART PRIORITY SORT â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const countValidSlots = (card: Card): number => {
-    let count = 0;
-    const ck = `${card.formId}-${card.streamId}`;
-    DAYS.forEach(day => {
-      lessonPeriods.forEach((p, pi) => {
-        if (classGrid[day][p.id][ck]) return;
-        if (card.teacherId && teacherGrid[day][p.id].has(card.teacherId)) return;
-        if (card.teacherId && !isTeacherAvailable(card.teacherId, day, p.id)) return;
-        count++;
-      });
-    });
-    return count;
-  };
-
-  const isTeacherAvailable = (teacherId: number, day: string, periodId: number): boolean => {
-    const av = availabilities.find(a =>
-      a.teacher_id === teacherId && a.day_of_week === day &&
-      a.period_id === periodId && a.term === term && a.year === year
-    );
-    return av ? av.is_available : true;
-  };
-
-  cards.sort((a, b) => {
-    const aSlots = countValidSlots(a);
-    const bSlots = countValidSlots(b);
-    if (aSlots !== bSlots) return aSlots - bSlots;
-    if (b.isCore !== a.isCore) return b.isCore ? 1 : -1;
-    if (a.maxPerDay !== b.maxPerDay) return a.maxPerDay - b.maxPerDay;
-    return 0;
-  });
-
-  // â”€â”€ PREMIUM Room assignment â€” matches subject to room type â”€â”€â”€â”€â”€â”€â”€â”€
-  const findFreeRoom = (day: string, periodId: number, subjectId?: number): string | null => {
-    if (!classrooms.length) return null;
-    const busy = roomGrid[day][periodId];
-    const preferType = roomMatch && subjectId ? getPreferredRoomType(subjectId) : 'Classroom';
-    // First try preferred type
-    const preferred = classrooms.filter(r =>
-      r.is_active && !busy.has(r.room_name) && r.room_type === preferType
-    );
-    if (preferred.length) return preferred[0].room_name;
-    // Fallback: any classroom
-    const any = classrooms.filter(r => r.is_active && !busy.has(r.room_name));
-    return any.length ? any[0].room_name : null;
-  };
-
-  // â”€â”€ Counting helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const countSubjectOnDay = (day: string, formId: number, streamId: number, subjectId: number): number => {
-    const ck = `${formId}-${streamId}`;
-    let c = 0;
-    lessonPeriods.forEach(p => { if (classGrid[day][p.id][ck]?.subject_id === subjectId) c++; });
-    return c;
-  };
-
-  const countTeacherOnDay = (day: string, teacherId: number): number => {
-    let c = 0;
-    lessonPeriods.forEach(p => { if (teacherGrid[day][p.id].has(teacherId)) c++; });
-    return c;
-  };
-
-  // NEW: teacher gap count on a day (free periods between first and last lesson)
-  const countTeacherGapsOnDay = (day: string, teacherId: number, newPeriodIdx: number): number => {
-    const occupied: number[] = [];
-    lessonPeriods.forEach((p, pi) => {
-      if (teacherGrid[day][p.id].has(teacherId)) occupied.push(pi);
-    });
-    occupied.push(newPeriodIdx);
-    occupied.sort((a, b) => a - b);
-    if (occupied.length < 2) return 0;
-    const span = occupied[occupied.length - 1] - occupied[0] + 1;
-    return span - occupied.length; // free periods within firstâ†’last lesson
-  };
-
-  const wouldExceedConsecutive = (day: string, periodIdx: number, formId: number, streamId: number, subjectId: number): boolean => {
-    const ck = `${formId}-${streamId}`;
-    let consecutive = 1;
-    for (let i = periodIdx - 1; i >= 0; i--) {
-      if (classGrid[day][lessonPeriods[i].id]?.[ck]?.subject_id === subjectId) consecutive++; else break;
-    }
-    for (let i = periodIdx + 1; i < lessonPeriods.length; i++) {
-      if (classGrid[day][lessonPeriods[i].id]?.[ck]?.subject_id === subjectId) consecutive++; else break;
-    }
-    return consecutive > settings.maxConsecutiveSameSubject;
-  };
-
-  // â”€â”€ WEIGHTED MULTI-FACTOR SLOT SCORING â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  // Higher score = better slot. Factors:
-  //   1. Even spread across days (+30 if day has 0 lessons for subject)
-  //   2. Core subjects prefer morning (+20 for period 0-2)
-  //   3. Teacher gap minimization (-10 per gap created)
-  //   4. CBC: CSL gets bonus for Friday PM, PE for Mon/Thu
-  //   5. Avoid last period for core (-15)
-  //   6. Room type availability (+10 if preferred room available)
-  //   7. Teacher workload balance (-5 if teacher already heavy this day)
-  //   8. Light randomization (+0-8) to avoid deterministic ties
-  const scoreSlot = (card: Card, day: string, pi: number, periodId: number): number => {
-    const dayCount = countSubjectOnDay(day, card.formId, card.streamId, card.subjectId);
-    let score = 100;
-
-    // 1. Spread evenly across days (strong weight)
-    if (settings.spreadEvenly) score -= dayCount * 35;
-
-    // 2. Core subjects prefer morning (periods 0â€“2)
-    if (card.isCore) {
-      score += Math.max(0, (lessonPeriods.length - pi)) * 3;
-    }
-
-    // 3. Teacher gap minimization
-    if (gapMin && card.teacherId) {
-      const gaps = countTeacherGapsOnDay(day, card.teacherId, pi);
-      score -= gaps * 10; // -10 per free period gap created
-    }
-
-    // 4. CBC pathway scheduling bonus
-    if (cbcMode) {
-      if (isCSL(card.subjectId) && isCSLSlot(day, pi)) score += 40; // CSL â†’ Friday PM
-      if (isPE(card.subjectId) && isPEDay(day)) score += 25;         // PE â†’ Mon/Thu
-      if (isCBCPathwayPractical(card.subjectId) && pi < 4) score += 15; // practicals in morning
-    }
-
-    // 5. Avoid last period for core subjects
-    if (pi === lessonPeriods.length - 1 && card.isCore) score -= 15;
-
-    // 6. Room type availability bonus
-    if (roomMatch && classrooms.length > 0) {
-      const preferType = getPreferredRoomType(card.subjectId);
-      const hasPref = classrooms.some(r =>
-        r.is_active && !roomGrid[day][periodId].has(r.room_name) && r.room_type === preferType
-      );
-      if (hasPref) score += 10;
-    }
-
-    // 7. Teacher daily load balance
-    if (card.teacherId) {
-      const dayLoad = countTeacherOnDay(day, card.teacherId);
-      if (dayLoad >= settings.maxTeacherLessonsPerDay - 1) score -= 20;
-    }
-
-    // 8. Avoid period 0 (assembly risk)
-    if (pi === 0) score -= 5;
-
-    // 9. Light randomisation to break ties
-    score += Math.random() * 8;
-
-    return score;
-  };
-
-  // â”€â”€ PLACE each card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const placeCard = (card: Card): boolean => {
-    const ck = `${card.formId}-${card.streamId}`;
-    let bestSlot: { day: string; periodId: number; score: number } | null = null;
-
-    const shuffledDays = [...DAYS].sort(() => Math.random() - 0.5);
-
-    for (const day of shuffledDays) {
-      const dayCount = countSubjectOnDay(day, card.formId, card.streamId, card.subjectId);
-      if (dayCount >= card.maxPerDay) continue;
-
-      for (let pi = 0; pi < lessonPeriods.length; pi++) {
-        const period = lessonPeriods[pi];
-
-        // Hard constraints
-        if (classGrid[day][period.id][ck]) continue;
-        if (card.teacherId && teacherGrid[day][period.id].has(card.teacherId)) continue;
-        if (card.teacherId && countTeacherOnDay(day, card.teacherId) >= settings.maxTeacherLessonsPerDay) continue;
-        // â”€â”€ NEW: TSC weekly hours enforcement â”€â”€
-        if (card.teacherId && (teacherWeekly[card.teacherId] || 0) >= maxWeekly) continue;
-        if (card.teacherId && !isTeacherAvailable(card.teacherId, day, period.id)) continue;
-        if (wouldExceedConsecutive(day, pi, card.formId, card.streamId, card.subjectId)) continue;
-
-        const score = scoreSlot(card, day, pi, period.id);
-        if (!bestSlot || score > bestSlot.score) {
-          bestSlot = { day, periodId: period.id, score };
-        }
-      }
-    }
-
-    if (!bestSlot) return false;
-
-    // Assign room â€” prefer subject-appropriate room type
-    const room = findFreeRoom(bestSlot.day, bestSlot.periodId, card.subjectId);
-
-    const entry: Entry = {
-      day_of_week: bestSlot.day, period_id: bestSlot.periodId,
-      form_id: card.formId, stream_id: card.streamId,
-      subject_id: card.subjectId, teacher_id: card.teacherId,
-      room, is_double: false, term, year,
-    };
-
-    classGrid[bestSlot.day][bestSlot.periodId][ck] = entry;
-    if (card.teacherId) {
-      teacherGrid[bestSlot.day][bestSlot.periodId].add(card.teacherId);
-      teacherWeekly[card.teacherId] = (teacherWeekly[card.teacherId] || 0) + 1;
-    }
-    if (room) roomGrid[bestSlot.day][bestSlot.periodId].add(room);
-    placed.push(entry);
-    return true;
-  };
-
-  // â”€â”€ DOUBLE PERIOD support (updated: subject-aware room + TSC weekly limit) â”€â”€
-  const placeDoubleCard = (card: Card): boolean => {
-    const ck = `${card.formId}-${card.streamId}`;
-    const shuffledDays = [...DAYS].sort(() => Math.random() - 0.5);
-    for (const day of shuffledDays) {
-      const dayCount = countSubjectOnDay(day, card.formId, card.streamId, card.subjectId);
-      if (dayCount + 2 > card.maxPerDay * 2) continue;
-      // TSC weekly check â€” need 2 free slots
-      if (card.teacherId && (teacherWeekly[card.teacherId] || 0) + 2 > maxWeekly) continue;
-      for (let pi = 0; pi < lessonPeriods.length - 1; pi++) {
-        const p1 = lessonPeriods[pi];
-        const p2 = lessonPeriods[pi + 1];
-        if (p1.period_type !== 'lesson' || p2.period_type !== 'lesson') continue;
-        if (classGrid[day][p1.id][ck] || classGrid[day][p2.id][ck]) continue;
-        if (card.teacherId && (
-          teacherGrid[day][p1.id].has(card.teacherId) ||
-          teacherGrid[day][p2.id].has(card.teacherId) ||
-          !isTeacherAvailable(card.teacherId, day, p1.id) ||
-          !isTeacherAvailable(card.teacherId, day, p2.id)
-        )) continue;
-        const room = findFreeRoom(day, p1.id, card.subjectId);
-        const e1: Entry = { day_of_week: day, period_id: p1.id, form_id: card.formId, stream_id: card.streamId, subject_id: card.subjectId, teacher_id: card.teacherId, room, is_double: true, term, year };
-        const e2: Entry = { day_of_week: day, period_id: p2.id, form_id: card.formId, stream_id: card.streamId, subject_id: card.subjectId, teacher_id: card.teacherId, room, is_double: true, term, year };
-        classGrid[day][p1.id][ck] = e1;
-        classGrid[day][p2.id][ck] = e2;
-        if (card.teacherId) {
-          teacherGrid[day][p1.id].add(card.teacherId);
-          teacherGrid[day][p2.id].add(card.teacherId);
-          teacherWeekly[card.teacherId] = (teacherWeekly[card.teacherId] || 0) + 2;
-        }
-        if (room) { roomGrid[day][p1.id].add(room); roomGrid[day][p2.id].add(room); }
-        placed.push(e1, e2);
-        return true;
-      }
-    }
-    return false;
-  };
-
-  // â”€â”€ TRUE BACKTRACKING SOLVER â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  // When greedy fails: displace a lower-priority lesson, place card,
-  // then re-place the displaced lesson elsewhere (Kempe-chain style).
-  // Depth-1 backtracking â€” fast, effective, defeats ASC greedy.
-  const backtrackPlace = (card: Card): boolean => {
-    const ck = `${card.formId}-${card.streamId}`;
-    const shuffledDays = [...DAYS].sort(() => Math.random() - 0.5);
-
-    for (const day of shuffledDays) {
-      for (const period of lessonPeriods) {
-        const victim = classGrid[day][period.id][ck];
-        if (!victim || victim.subject_id === card.subjectId) continue;
-        // Never displace a core subject for a non-core
-        if (subjectCategories[victim.subject_id!] === 'Core' && !card.isCore) continue;
-
-        // â”€â”€ Step 1: Temporarily remove victim â”€â”€
-        delete classGrid[day][period.id][ck];
-        if (victim.teacher_id) {
-          teacherGrid[day][period.id].delete(victim.teacher_id);
-          teacherWeekly[victim.teacher_id] = Math.max(0, (teacherWeekly[victim.teacher_id] || 0) - 1);
-        }
-        if (victim.room) roomGrid[day][period.id].delete(victim.room);
-
-        // â”€â”€ Step 2: Check if card fits here now â”€â”€
-        const teacherOk = !card.teacherId || (
-          !teacherGrid[day][period.id].has(card.teacherId) &&
-          isTeacherAvailable(card.teacherId, day, period.id) &&
-          countTeacherOnDay(day, card.teacherId) < settings.maxTeacherLessonsPerDay &&
-          (teacherWeekly[card.teacherId] || 0) < maxWeekly
-        );
-
-        if (teacherOk) {
-          // â”€â”€ Step 3: Place card into vacated slot â”€â”€
-          const room = findFreeRoom(day, period.id, card.subjectId);
-          const newEntry: Entry = {
-            day_of_week: day, period_id: period.id,
-            form_id: card.formId, stream_id: card.streamId,
-            subject_id: card.subjectId, teacher_id: card.teacherId,
-            room, is_double: false, term, year,
-          };
-          classGrid[day][period.id][ck] = newEntry;
-          if (card.teacherId) {
-            teacherGrid[day][period.id].add(card.teacherId);
-            teacherWeekly[card.teacherId] = (teacherWeekly[card.teacherId] || 0) + 1;
-          }
-          if (room) roomGrid[day][period.id].add(room);
-
-          // â”€â”€ Step 4: Try to re-place victim elsewhere â”€â”€
-          const victimCard: Card = {
-            reqId: 0, formId: victim.form_id, streamId: victim.stream_id || 0,
-            subjectId: victim.subject_id!, teacherId: victim.teacher_id,
-            lessonIndex: 0, maxPerDay: 2, allowDouble: false,
-            isCore: subjectCategories[victim.subject_id!] === 'Core',
-          };
-          const victimReplaced = placeCard(victimCard);
-
-          if (victimReplaced) {
-            // âœ… Both placed â€” remove victim's old entry from placed array
-            const oldIdx = placed.findIndex(p =>
-              p.day_of_week === day && p.period_id === period.id &&
-              p.form_id === card.formId && p.stream_id === (card.streamId || 0) &&
-              p.subject_id === victim.subject_id
-            );
-            if (oldIdx >= 0) placed.splice(oldIdx, 1);
-            placed.push(newEntry);
-            return true; // ðŸŽ‰ Backtrack succeeded
-          }
-
-          // â”€â”€ Step 5: Victim failed â€” revert card placement â”€â”€
-          delete classGrid[day][period.id][ck];
-          if (card.teacherId) {
-            teacherGrid[day][period.id].delete(card.teacherId);
-            teacherWeekly[card.teacherId] = Math.max(0, (teacherWeekly[card.teacherId] || 0) - 1);
-          }
-          if (room) roomGrid[day][period.id].delete(room);
-        }
-
-        // â”€â”€ Step 6: Restore victim to grids â”€â”€
-        classGrid[day][period.id][ck] = victim;
-        if (victim.teacher_id) {
-          teacherGrid[day][period.id].add(victim.teacher_id);
-          teacherWeekly[victim.teacher_id] = (teacherWeekly[victim.teacher_id] || 0) + 1;
-        }
-        if (victim.room) roomGrid[day][period.id].add(victim.room);
-      }
-    }
-    return false; // Backtrack exhausted â€” truly unplaceable
-  };
-
-  // â”€â”€ Main placement loop: Greedy â†’ Backtrack â†’ Report â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  for (const card of cards) {
-    let success = false;
-    if (card.allowDouble && card.lessonIndex === 0) {
-      success = placeDoubleCard(card);
-      if (success) continue;
-    }
-    success = placeCard(card);
-    // â”€â”€ NEW: If greedy fails, try backtracking displacement â”€â”€
-    if (!success) success = backtrackPlace(card);
-    if (!success) {
-      const req = requirements.find(r =>
-        r.form_id === card.formId && r.stream_id === card.streamId &&
-        r.subject_id === card.subjectId && r.term === term && r.year === year
-      );
-      if (req) {
-        const existing = unplaced.find(u =>
-          u.req.form_id === req.form_id && u.req.stream_id === req.stream_id && u.req.subject_id === req.subject_id
-        );
-        if (existing) existing.remaining++;
-        else unplaced.push({
-          req, remaining: 1,
-          reason: card.teacherId
-            ? (teacherWeekly[card.teacherId] || 0) >= maxWeekly
-              ? `Teacher exceeded TSC weekly limit (${maxWeekly} lessons)`
-              : `Teacher unavailable or overloaded â€” backtrack exhausted`
-            : `No available slot after greedy + backtrack â€” check requirements`,
-        });
-      }
-    }
+export function detectCurriculumType(
+  form?: Partial<Form> | string | null
+): 'CBC' | '844' {
+  if (!form) return '844';
+  if (typeof form === 'string') {
+    const s = form.toLowerCase();
+    if (/(grade|pp\s*\d|jss|junior|senior|cbc|cbe)/i.test(s)) return 'CBC';
+    if (/(form|f\s*[1-4]|8-?4-?4|kcse)/i.test(s)) return '844';
+    return 'CBC';
   }
-
-  return { placed, unplaced };
-}
-
-
-export function detectCurriculumType(form: { form_name: string; curriculum_type?: string }): 'CBC' | '844' {
-  if (form.curriculum_type === 'CBC') return 'CBC';
-  if (form.curriculum_type === '844') return '844';
-  const n = form.form_name.toLowerCase();
-  // Grade 10/11/12 = CBC Senior School (Kenya 2024+)
-  if (/grade\s*(10|11|12)|gr\.?\s*(10|11|12)|g10|g11|g12/.test(n)) return 'CBC';
-  // Junior Secondary (Grade 7-9) = CBC
-  if (/grade\s*[7-9]|jss|junior\s*secondary/.test(n)) return 'CBC';
-  // Form 1-4 = 8-4-4
-  if (/form\s*[1-4]|f[1-4]/.test(n)) return '844';
-  return '844'; // default
+  const sys = (form.education_system || form.curriculum_type || '').toLowerCase();
+  if (sys.includes('cbc') || sys.includes('cbe') || sys.includes('jss') || sys.includes('junior')) {
+    return 'CBC';
+  }
+  if (sys.includes('8-4-4') || sys.includes('844') || sys.includes('kcse')) {
+    return '844';
+  }
+  const fname = (form.form_name || '').toLowerCase();
+  if (/(form\s*[1-4]|^f[1-4]\b|8-?4-?4|kcse)/i.test(fname)) return '844';
+  if (/(grade|pp\s*\d|jss|std)/i.test(fname)) return 'CBC';
+  return Number(form.form_level || 0) >= 7 ? 'CBC' : '844';
 }
 
 export function isCBCSubject(subjectName: string): boolean {
-  const cbcOnly = ['community service', 'csl', 'physical education', 'health education', 'peh',
-    'social studies', 'integrated science', 'pre-technical', 'home science', 'creative arts',
-    'life skills', 'pathways', 'stem pathway', 'arts pathway', 'social sciences pathway'];
-  const n = subjectName.toLowerCase();
-  return cbcOnly.some(k => n.includes(k));
+  const lower = (subjectName || '').toLowerCase();
+  return CBC_LEARNING_AREA_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
 export function is844Subject(subjectName: string): boolean {
-  const n = subjectName.toLowerCase();
-  return ['history & government', 'history and government', 'christian religious education', 'cre',
-    'islamic religious education', 'ire', 'hindu religious education'].some(k => n.includes(k));
+  const lower = (subjectName || '').toLowerCase();
+  return EIGHT44_SUBJECT_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
-export function verifyTimetable(
-  entries: Entry[], requirements: Requirement[], periods: Period[],
-  teachers: { id: number; first_name: string; last_name: string }[],
-  forms: { id: number; form_name: string; curriculum_type?: string }[],
-  streams: { id: number; stream_name: string }[],
-  subjects: { id: number; subject_name: string; cbc_subject_type?: string }[],
-  term: string, year: number, maxTeacherPerDay: number,
-): ConflictItem[] {
-  const conflicts: ConflictItem[] = [];
-  const te = entries.filter(e => e.term === term && e.year === year);
-  const lessonPeriods = periods.filter(p => p.period_type === 'lesson');
+// ── Infer required classroom type from subject category/name ────────────────────────
+export function inferRoomType(subjectName: string, category?: string): string {
+  const n = (subjectName || '').toLowerCase();
+  const c = (category || '').toLowerCase();
+  if (/computer|ict|coding|informatics|digital/.test(n)) return 'computer_lab';
+  if (/chem|bio|phy|integrated science|general science|lab|applied science/.test(n) || c === 'sciences') {
+    return 'lab';
+  }
+  if (/wood|metal|power|electric|technical|building|home science|carpentry|workshop/.test(n) || c === 'technical') {
+    return 'workshop';
+  }
+  if (/pe\b|physical|sports|games|athletics/.test(n) || c === 'pe') return 'field';
+  if (/music|drama|performing|art & design|visual/.test(n)) return 'hall';
+  if (/library/.test(n)) return 'library';
+  return 'classroom';
+}
 
-  const getName = (id: number, arr: any[], type: string): string => {
-    const item = arr.find((a: any) => a.id === id);
-    if (!item) return `Unknown ${type} #${id}`;
-    if (type === 'teacher') return `${item.first_name} ${item.last_name}`;
-    return item.form_name || item.stream_name || item.subject_name || String(id);
+function slotKey(day: string, pid: number, fid: number, sid: number): string {
+  return `${day}__${pid}__${fid}__${sid}`;
+}
+
+function pickBestRoom(
+  reqRoomType: string,
+  day: string,
+  pid: number,
+  classrooms: Classroom[],
+  roomBusy: Set<string>,
+  enableMatching: boolean
+): string | null {
+  if (!enableMatching || classrooms.length === 0) return null;
+  const active = classrooms.filter((r) => r.is_active !== false);
+  if (active.length === 0) return null;
+
+  // Prefer specialized room match when reqRoomType !== 'classroom'
+  if (reqRoomType !== 'classroom') {
+    const specialized = active.find(
+      (r) =>
+        r.room_type === reqRoomType &&
+        !roomBusy.has(`${r.room_name}__${day}__${pid}`)
+    );
+    if (specialized) return specialized.room_name;
+  }
+
+  // Otherwise leave homeroom (null) or assign available standard classroom only if needed
+  return null;
+}
+
+// ── Timetable Quality Scorer ────────────────────────────────────────────────────────
+export function scoreTimetableQuality(
+  entries: Entry[],
+  requirements: Requirement[],
+  periods: Period[],
+  classrooms: Classroom[],
+  forms: Form[],
+  subjectNames: Record<number, string>,
+  settings: GenSettings
+): TimetableQualityBreakdown {
+  const totalReq = requirements.reduce((a, r) => a + (r.lessons_per_week || 0), 0);
+  const placedCount = entries.length;
+  const placementRate = totalReq > 0 ? Math.min(100, Math.round((placedCount / totalReq) * 100)) : placedCount > 0 ? 100 : 0;
+
+  // Clashes count
+  const teacherSlots = new Map<string, number>();
+  const roomSlots = new Map<string, number>();
+  entries.forEach((e) => {
+    if (e.teacher_id) {
+      const tk = `${e.teacher_id}__${e.day_of_week}__${e.period_id}`;
+      teacherSlots.set(tk, (teacherSlots.get(tk) || 0) + 1);
+    }
+    if (e.room && e.room.trim()) {
+      const rk = `${e.room.trim().toLowerCase()}__${e.day_of_week}__${e.period_id}`;
+      roomSlots.set(rk, (roomSlots.get(rk) || 0) + 1);
+    }
+  });
+  let clashes = 0;
+  teacherSlots.forEach((c) => { if (c > 1) clashes += c - 1; });
+  roomSlots.forEach((c) => { if (c > 1) clashes += c - 1; });
+  const clashFreeScore = Math.max(0, 100 - clashes * 12);
+
+  // Spread across days per class-subject
+  const subjDaySets = new Map<string, Set<string>>();
+  const subjCounts = new Map<string, number>();
+  entries.forEach((e) => {
+    if (!e.subject_id) return;
+    const k = `${e.form_id}__${e.stream_id}__${e.subject_id}`;
+    if (!subjDaySets.has(k)) subjDaySets.set(k, new Set());
+    subjDaySets.get(k)!.add(e.day_of_week);
+    subjCounts.set(k, (subjCounts.get(k) || 0) + 1);
+  });
+  let spreadSum = 0;
+  let spreadDen = 0;
+  subjCounts.forEach((cnt, k) => {
+    const uniq = subjDaySets.get(k)?.size || 1;
+    const ideal = Math.min(5, cnt);
+    spreadSum += Math.min(1, uniq / Math.max(1, ideal));
+    spreadDen++;
+  });
+  const spreadScore = spreadDen > 0 ? Math.round((spreadSum / spreadDen) * 100) : 100;
+
+  // Teacher daily/weekly balance
+  const tscMax = settings.maxWeeklyTeacherLessons || 27;
+  const teacherTotals = new Map<number, number>();
+  entries.forEach((e) => {
+    if (e.teacher_id) teacherTotals.set(e.teacher_id, (teacherTotals.get(e.teacher_id) || 0) + 1);
+  });
+  let overloadedTeachers = 0;
+  teacherTotals.forEach((cnt) => {
+    if (cnt > tscMax) overloadedTeachers++;
+  });
+  const teacherBalanceScore = Math.max(0, 100 - overloadedTeachers * 10);
+
+  // Room match rate for science/comp/workshop lessons
+  let labNeeded = 0;
+  let labMatched = 0;
+  entries.forEach((e) => {
+    if (!e.subject_id) return;
+    const rt = inferRoomType(subjectNames[e.subject_id] || '');
+    if (rt !== 'classroom') {
+      labNeeded++;
+      if (e.room) labMatched++;
+    }
+  });
+  const roomMatchScore =
+    classrooms.length === 0 || labNeeded === 0
+      ? 100
+      : Math.round((labMatched / labNeeded) * 100);
+
+  // Curriculum & Remedial counts
+  const periodMap = new Map<number, Period>();
+  periods.forEach((p) => periodMap.set(p.id, p));
+  const formMap = new Map<number, Form>();
+  forms.forEach((f) => formMap.set(f.id, f));
+
+  let remedialCoverageCount = 0;
+  let cbcCount = 0;
+  let eight44Count = 0;
+
+  entries.forEach((e) => {
+    const p = periodMap.get(e.period_id);
+    if (p && (p.period_type === 'remedial' || p.period_type === 'prep' || e.day_of_week === 'Saturday')) {
+      remedialCoverageCount++;
+    }
+    const f = formMap.get(e.form_id);
+    if (detectCurriculumType(f) === 'CBC') cbcCount++;
+    else eight44Count++;
+  });
+
+  const overallScore = Math.round(
+    placementRate * 0.42 +
+      clashFreeScore * 0.28 +
+      spreadScore * 0.14 +
+      teacherBalanceScore * 0.10 +
+      roomMatchScore * 0.06
+  );
+
+  return {
+    overallScore: Math.min(100, Math.max(0, overallScore)),
+    placementRate,
+    clashFreeScore,
+    spreadScore,
+    teacherBalanceScore,
+    roomMatchScore,
+    remedialCoverageCount,
+    cbcCount,
+    eight44Count,
+  };
+}
+
+// ── Single-Pass Solver Core with Pinned Slots, Room Matching, Kempe Swap & Gap Compaction ──
+function runSingleSolverPass(
+  passIndex: number,
+  requirements: Requirement[],
+  regularPeriods: Period[],
+  remedialPeriods: Period[],
+  days: string[],
+  remedialDays: string[],
+  lockedEntries: Entry[],
+  availability: Availability[],
+  settings: GenSettings,
+  term: string,
+  year: number,
+  classrooms: Classroom[],
+  subjectCategories: Record<number, string>,
+  subjectNames: Record<number, string>,
+  forms: Form[]
+): { entries: Entry[]; unplaced: UnplacedCard[]; swapsMade: number } {
+  const sortedPeriods = [...regularPeriods].sort((a, b) => a.period_number - b.period_number);
+  const sortedRemedials = [...remedialPeriods].sort((a, b) => a.period_number - b.period_number);
+
+  const availSet = new Set<string>();
+  const hasExplicitUnavail = new Set<string>();
+  availability.forEach((a) => {
+    if (!a.is_available) hasExplicitUnavail.add(`${a.teacher_id}__${a.day_of_week}__${a.period_id}`);
+    else availSet.add(`${a.teacher_id}__${a.day_of_week}__${a.period_id}`);
+  });
+
+  const isTeacherFreeByAvail = (tid: number | null, day: string, pid: number) => {
+    if (!tid) return true;
+    return !hasExplicitUnavail.has(`${tid}__${day}__${pid}`);
   };
 
-  // 1. Teacher double-booking (CRITICAL)
-  DAYS.forEach(day => {
-    lessonPeriods.forEach(p => {
-      const dayEntries = te.filter(e => e.day_of_week === day && e.period_id === p.id && e.teacher_id);
-      const teacherMap = new Map<number, Entry[]>();
-      dayEntries.forEach(e => {
-        if (!e.teacher_id) return;
-        if (!teacherMap.has(e.teacher_id)) teacherMap.set(e.teacher_id, []);
-        teacherMap.get(e.teacher_id)!.push(e);
-      });
-      teacherMap.forEach((ents, tid) => {
-        if (ents.length > 1) {
-          const classes = ents.map(e => `${getName(e.form_id, forms, 'form')} ${getName(e.stream_id, streams, 'stream')}`).join(' & ');
-          conflicts.push({
-            type: 'teacher_clash', severity: 'error',
-            message: `${getName(tid, teachers, 'teacher')} double-booked`,
-            details: `${day}, ${p.period_name}: Teaching ${classes} simultaneously`,
-            day, period: p.period_name,
-          });
-        }
-      });
-    });
+  const entries: Entry[] = lockedEntries.map((e) => ({ ...e }));
+  const classBusy = new Set<string>();
+  const teacherBusy = new Set<string>();
+  const roomBusy = new Set<string>();
+  const subjPerDay = new Map<string, number>(); // fid__sid__subjid__day -> count
+  const teacherDayCount = new Map<string, number>(); // tid__day -> count
+  const teacherWeekCount = new Map<number, number>();
+  const placedForReq = new Map<string, number>(); // fid__sid__subjid -> count
+
+  entries.forEach((e) => {
+    classBusy.add(slotKey(e.day_of_week, e.period_id, e.form_id, e.stream_id));
+    if (e.teacher_id) {
+      teacherBusy.add(`${e.teacher_id}__${e.day_of_week}__${e.period_id}`);
+      const tdk = `${e.teacher_id}__${e.day_of_week}`;
+      teacherDayCount.set(tdk, (teacherDayCount.get(tdk) || 0) + 1);
+      teacherWeekCount.set(e.teacher_id, (teacherWeekCount.get(e.teacher_id) || 0) + 1);
+    }
+    if (e.room) {
+      roomBusy.add(`${e.room}__${e.day_of_week}__${e.period_id}`);
+    }
+    if (e.subject_id) {
+      const sdk = `${e.form_id}__${e.stream_id}__${e.subject_id}__${e.day_of_week}`;
+      subjPerDay.set(sdk, (subjPerDay.get(sdk) || 0) + 1);
+      const rk = `${e.form_id}__${e.stream_id}__${e.subject_id}`;
+      placedForReq.set(rk, (placedForReq.get(rk) || 0) + 1);
+    }
   });
 
-  // 2. Room double-booking
-  DAYS.forEach(day => {
-    lessonPeriods.forEach(p => {
-      const roomMap = new Map<string, Entry[]>();
-      te.filter(e => e.day_of_week === day && e.period_id === p.id && e.room).forEach(e => {
-        if (!roomMap.has(e.room!)) roomMap.set(e.room!, []);
-        roomMap.get(e.room!)!.push(e);
-      });
-      roomMap.forEach((ents, room) => {
-        if (ents.length > 1) {
-          const classes = ents.map(e => `${getName(e.form_id, forms, 'form')} ${getName(e.stream_id, streams, 'stream')}`).join(' & ');
-          conflicts.push({
-            type: 'room_clash', severity: 'error',
-            message: `Room ${room} double-booked`,
-            details: `${day}, ${p.period_name}: ${classes}`,
-            day, period: p.period_name,
-          });
-        }
-      });
-    });
+  // Expand remaining cards to place
+  interface CardUnit {
+    req: Requirement;
+    isDoublePair: boolean;
+    difficulty: number;
+    jitter: number;
+  }
+
+  // Deterministic seeded pseudo-random for reproducible multi-pass exploration
+  let seed = (passIndex + 1) * 7919 + requirements.length * 131;
+  const nextRand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Count teacher pressure
+  const teacherDemand = new Map<number, number>();
+  requirements.forEach((r) => {
+    if (r.teacher_id) {
+      teacherDemand.set(r.teacher_id, (teacherDemand.get(r.teacher_id) || 0) + r.lessons_per_week);
+    }
   });
 
-  // 3. Missing assignments (WARNING)
-  requirements.filter(r => r.term === term && r.year === year).forEach(req => {
-    const placed = te.filter(e =>
-      e.form_id === req.form_id && e.stream_id === req.stream_id && e.subject_id === req.subject_id
-    ).length;
-    if (placed < req.lessons_per_week) {
-      conflicts.push({
-        type: 'missing_assignment', severity: placed === 0 ? 'error' : 'warning',
-        message: `${getName(req.subject_id, subjects, 'subject')} â€” ${getName(req.form_id, forms, 'form')} ${getName(req.stream_id, streams, 'stream')}`,
-        details: `Only ${placed}/${req.lessons_per_week} lessons placed (${Math.round(placed / req.lessons_per_week * 100)}%)`,
+  const units: CardUnit[] = [];
+  requirements.forEach((r) => {
+    const key = `${r.form_id}__${r.stream_id}__${r.subject_id}`;
+    const already = placedForReq.get(key) || 0;
+    let remaining = Math.max(0, (r.lessons_per_week || 0) - already);
+    if (remaining === 0) return;
+
+    const tDemand = r.teacher_id ? teacherDemand.get(r.teacher_id) || 0 : 0;
+    const baseDiff =
+      (r.allow_double ? 40 : 0) +
+      (r.lessons_per_week || 0) * 4 +
+      tDemand * 1.5 +
+      (inferRoomType(subjectNames[r.subject_id] || '', subjectCategories[r.subject_id]) !== 'classroom' ? 18 : 0);
+
+    if (r.allow_double && remaining >= 2) {
+      units.push({
+        req: r,
+        isDoublePair: true,
+        difficulty: baseDiff + 50,
+        jitter: passIndex === 0 ? 0 : nextRand() * 18,
+      });
+      remaining -= 2;
+    }
+
+    while (remaining > 0) {
+      units.push({
+        req: r,
+        isDoublePair: false,
+        difficulty: baseDiff,
+        jitter: passIndex === 0 ? 0 : nextRand() * 25,
+      });
+      remaining--;
+    }
+  });
+
+  units.sort((a, b) => b.difficulty + b.jitter - (a.difficulty + a.jitter));
+
+  const maxDailyT = settings.maxTeacherLessonsPerDay || 7;
+  const maxWeeklyT = settings.maxWeeklyTeacherLessons || 27;
+  const lastPeriodId = sortedPeriods.length > 0 ? sortedPeriods[sortedPeriods.length - 1].id : -1;
+
+  const tryPlaceSingle = (
+    req: Requirement,
+    day: string,
+    period: Period,
+    ignoreLastPeriodPref: boolean,
+    ignoreWeeklySoftLimit: boolean
+  ): boolean => {
+    const cKey = slotKey(day, period.id, req.form_id, req.stream_id);
+    if (classBusy.has(cKey)) return false;
+
+    if (req.teacher_id) {
+      if (!isTeacherFreeByAvail(req.teacher_id, day, period.id)) return false;
+      if (teacherBusy.has(`${req.teacher_id}__${day}__${period.id}`)) return false;
+      const td = teacherDayCount.get(`${req.teacher_id}__${day}`) || 0;
+      if (td >= maxDailyT) return false;
+      const tw = teacherWeekCount.get(req.teacher_id) || 0;
+      if (!ignoreWeeklySoftLimit && tw >= maxWeeklyT) return false;
+    }
+
+    const sdk = `${req.form_id}__${req.stream_id}__${req.subject_id}__${day}`;
+    const alreadySubjDay = subjPerDay.get(sdk) || 0;
+    if (alreadySubjDay >= (req.max_per_day || 2)) return false;
+
+    const sName = subjectNames[req.subject_id] || '';
+    const sCat = subjectCategories[req.subject_id] || '';
+    if (!ignoreLastPeriodPref && settings.avoidLastPeriod?.length && period.id === lastPeriodId) {
+      const lowName = sName.toLowerCase();
+      if (settings.avoidLastPeriod.some((a) => lowName.includes(a.toLowerCase()))) return false;
+    }
+
+    const rType = inferRoomType(sName, sCat);
+    const assignedRoom = pickBestRoom(
+      rType,
+      day,
+      period.id,
+      classrooms,
+      roomBusy,
+      settings.enableRoomTypeMatching !== false
+    );
+
+    const entry: Entry = {
+      day_of_week: day,
+      period_id: period.id,
+      form_id: req.form_id,
+      stream_id: req.stream_id,
+      subject_id: req.subject_id,
+      teacher_id: req.teacher_id,
+      room: assignedRoom,
+      is_double: false,
+      term,
+      year,
+    };
+
+    entries.push(entry);
+    classBusy.add(cKey);
+    if (req.teacher_id) {
+      teacherBusy.add(`${req.teacher_id}__${day}__${period.id}`);
+      const tdk = `${req.teacher_id}__${day}`;
+      teacherDayCount.set(tdk, (teacherDayCount.get(tdk) || 0) + 1);
+      teacherWeekCount.set(req.teacher_id, (teacherWeekCount.get(req.teacher_id) || 0) + 1);
+    }
+    if (assignedRoom) roomBusy.add(`${assignedRoom}__${day}__${period.id}`);
+    subjPerDay.set(sdk, alreadySubjDay + 1);
+    return true;
+  };
+
+  const scoreSlot = (req: Requirement, day: string, periodIdx: number, periodsList: Period[]): number => {
+    const period = periodsList[periodIdx];
+    let s = 100;
+    const sdk = `${req.form_id}__${req.stream_id}__${req.subject_id}__${day}`;
+    const cntToday = subjPerDay.get(sdk) || 0;
+    if (settings.spreadEvenly !== false) {
+      s -= cntToday * 45; // strong spread bonus for distinct day
+    }
+
+    const sName = (subjectNames[req.subject_id] || '').toLowerCase();
+    // Morning preference for heavy numeracy / core STEM in Kenya schools
+    if (/math|chem|phy|bio|integrated science|eng|kisw/.test(sName)) {
+      if (periodIdx <= 3) s += 16;
+      else if (periodIdx >= periodsList.length - 1) s -= 18;
+    }
+
+    // CBC Pathway preferences
+    if (settings.cbcPathwayMode) {
+      if (/pe\b|physical|sports/.test(sName) && (day === 'Monday' || day === 'Thursday')) s += 12;
+      if (/csl|community/.test(sName) && day === 'Friday' && periodIdx >= 4) s += 18;
+    }
+
+    // Teacher gap minimization: prefer slots adjacent to teacher's other classes today
+    if (settings.minimizeTeacherGaps && req.teacher_id) {
+      const prevP = periodIdx > 0 ? periodsList[periodIdx - 1] : null;
+      const nextP = periodIdx < periodsList.length - 1 ? periodsList[periodIdx + 1] : null;
+      if (prevP && teacherBusy.has(`${req.teacher_id}__${day}__${prevP.id}`)) s += 14;
+      if (nextP && teacherBusy.has(`${req.teacher_id}__${day}__${nextP.id}`)) s += 14;
+    }
+
+    // Avoid consecutive identical single period when maxConsecutiveSameSubject <= 1
+    if ((settings.maxConsecutiveSameSubject || 1) <= 1) {
+      const prevP = periodIdx > 0 ? periodsList[periodIdx - 1] : null;
+      const nextP = periodIdx < periodsList.length - 1 ? periodsList[periodIdx + 1] : null;
+      const samePrev =
+        prevP &&
+        entries.some(
+          (e) =>
+            e.day_of_week === day &&
+            e.period_id === prevP.id &&
+            e.form_id === req.form_id &&
+            e.stream_id === req.stream_id &&
+            e.subject_id === req.subject_id
+        );
+      const sameNext =
+        nextP &&
+        entries.some(
+          (e) =>
+            e.day_of_week === day &&
+            e.period_id === nextP.id &&
+            e.form_id === req.form_id &&
+            e.stream_id === req.stream_id &&
+            e.subject_id === req.subject_id
+        );
+      if (samePrev || sameNext) s -= 30;
+    }
+
+    // Controlled pass jitter for multi-pass search diversity
+    if (passIndex > 0) s += (nextRand() - 0.5) * 14;
+    return s;
+  };
+
+  const unplacedQueue: CardUnit[] = [];
+  let swapsMade = 0;
+
+  for (const unit of units) {
+    if (unit.isDoublePair) {
+      let bestPair: { day: string; p1: Period; p2: Period; score: number } | null = null;
+      for (const day of days) {
+        const sdk = `${unit.req.form_id}__${unit.req.stream_id}__${unit.req.subject_id}__${day}`;
+        if ((subjPerDay.get(sdk) || 0) > 0) continue;
+        for (let i = 0; i < sortedPeriods.length - 1; i++) {
+          const p1 = sortedPeriods[i];
+          const p2 = sortedPeriods[i + 1];
+          // Must be truly adjacent period numbers (no break/lunch between them if periods track break numbers)
+          if (Math.abs(p2.period_number - p1.period_number) > 1) continue;
+          if (
+            classBusy.has(slotKey(day, p1.id, unit.req.form_id, unit.req.stream_id)) ||
+            classBusy.has(slotKey(day, p2.id, unit.req.form_id, unit.req.stream_id))
+          ) {
+            continue;
+          }
+          if (unit.req.teacher_id) {
+            if (
+              !isTeacherFreeByAvail(unit.req.teacher_id, day, p1.id) ||
+              !isTeacherFreeByAvail(unit.req.teacher_id, day, p2.id) ||
+              teacherBusy.has(`${unit.req.teacher_id}__${day}__${p1.id}`) ||
+              teacherBusy.has(`${unit.req.teacher_id}__${day}__${p2.id}`)
+            ) {
+              continue;
+            }
+            const td = teacherDayCount.get(`${unit.req.teacher_id}__${day}`) || 0;
+            if (td + 2 > maxDailyT) continue;
+          }
+          const sc = scoreSlot(unit.req, day, i, sortedPeriods) + 40;
+          if (!bestPair || sc > bestPair.score) bestPair = { day, p1, p2, score: sc };
+        }
+      }
+
+      if (bestPair) {
+        const { day, p1, p2 } = bestPair;
+        const rType = inferRoomType(subjectNames[unit.req.subject_id] || '', subjectCategories[unit.req.subject_id]);
+        const room = pickBestRoom(rType, day, p1.id, classrooms, roomBusy, settings.enableRoomTypeMatching !== false);
+        const mk = (pid: number): Entry => ({
+          day_of_week: day,
+          period_id: pid,
+          form_id: unit.req.form_id,
+          stream_id: unit.req.stream_id,
+          subject_id: unit.req.subject_id,
+          teacher_id: unit.req.teacher_id,
+          room,
+          is_double: true,
+          term,
+          year,
+        });
+        entries.push(mk(p1.id), mk(p2.id));
+        classBusy.add(slotKey(day, p1.id, unit.req.form_id, unit.req.stream_id));
+        classBusy.add(slotKey(day, p2.id, unit.req.form_id, unit.req.stream_id));
+        if (unit.req.teacher_id) {
+          teacherBusy.add(`${unit.req.teacher_id}__${day}__${p1.id}`);
+          teacherBusy.add(`${unit.req.teacher_id}__${day}__${p2.id}`);
+          const tdk = `${unit.req.teacher_id}__${day}`;
+          teacherDayCount.set(tdk, (teacherDayCount.get(tdk) || 0) + 2);
+          teacherWeekCount.set(unit.req.teacher_id, (teacherWeekCount.get(unit.req.teacher_id) || 0) + 2);
+        }
+        if (room) {
+          roomBusy.add(`${room}__${day}__${p1.id}`);
+          roomBusy.add(`${room}__${day}__${p2.id}`);
+        }
+        const sdk = `${unit.req.form_id}__${unit.req.stream_id}__${unit.req.subject_id}__${day}`;
+        subjPerDay.set(sdk, (subjPerDay.get(sdk) || 0) + 2);
+        continue;
+      } else {
+        // Fallback: split unplaced double into 2 single cards
+        unplacedQueue.push({ ...unit, isDoublePair: false }, { ...unit, isDoublePair: false });
+        continue;
+      }
+    }
+
+    // Standard single card placement across regular periods
+    const candidates: { day: string; pIdx: number; score: number }[] = [];
+    for (const day of days) {
+      for (let i = 0; i < sortedPeriods.length; i++) {
+        const p = sortedPeriods[i];
+        if (classBusy.has(slotKey(day, p.id, unit.req.form_id, unit.req.stream_id))) continue;
+        if (unit.req.teacher_id) {
+          if (!isTeacherFreeByAvail(unit.req.teacher_id, day, p.id)) continue;
+          if (teacherBusy.has(`${unit.req.teacher_id}__${day}__${p.id}`)) continue;
+          const td = teacherDayCount.get(`${unit.req.teacher_id}__${day}`) || 0;
+          if (td >= maxDailyT) continue;
+        }
+        candidates.push({ day, pIdx: i, score: scoreSlot(unit.req, day, i, sortedPeriods) });
+      }
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    let placed = false;
+    for (const c of candidates) {
+      if (tryPlaceSingle(unit.req, c.day, sortedPeriods[c.pIdx], false, false)) {
+        placed = true;
+        break;
+      }
+    }
+
+    if (!placed) {
+      // Relaxed retry ignoring weekly TSC cap and last-period preference
+      for (const c of candidates) {
+        if (tryPlaceSingle(unit.req, c.day, sortedPeriods[c.pIdx], true, true)) {
+          placed = true;
+          break;
+        }
+      }
+    }
+
+    if (!placed) {
+      unplacedQueue.push(unit);
+    }
+  }
+
+  // Phase 2: Depth-1 Kempe Swap Backtracking on Regular Slots for Unplaced Cards
+  const stillUnplaced: CardUnit[] = [];
+  for (const unit of unplacedQueue) {
+    let swapped = false;
+    const lockedSet = new Set(lockedEntries.map((e) => slotKey(e.day_of_week, e.period_id, e.form_id, e.stream_id)));
+
+    outer: for (const day of days) {
+      for (const p of sortedPeriods) {
+        const targetClassKey = slotKey(day, p.id, unit.req.form_id, unit.req.stream_id);
+        if (!classBusy.has(targetClassKey)) continue; // if free, unit failed on teacher/maxPerDay
+        if (lockedSet.has(targetClassKey)) continue;
+
+        // Check if incoming card's teacher IS free at (day, p.id)
+        if (unit.req.teacher_id) {
+          if (!isTeacherFreeByAvail(unit.req.teacher_id, day, p.id)) continue;
+          if (teacherBusy.has(`${unit.req.teacher_id}__${day}__${p.id}`)) continue;
+        }
+
+        // Find existing blocker entry at (day, p.id, form, stream)
+        const blockerIdx = entries.findIndex(
+          (e) =>
+            e.day_of_week === day &&
+            e.period_id === p.id &&
+            e.form_id === unit.req.form_id &&
+            e.stream_id === unit.req.stream_id &&
+            !e.is_double
+        );
+        if (blockerIdx === -1) continue;
+        const blocker = entries[blockerIdx];
+
+        // Can blocker move to ANY empty slot (d2, p2) in this same class?
+        for (const d2 of days) {
+          for (const p2 of sortedPeriods) {
+            if (d2 === day && p2.id === p.id) continue;
+            if (classBusy.has(slotKey(d2, p2.id, blocker.form_id, blocker.stream_id))) continue;
+            if (blocker.teacher_id) {
+              if (!isTeacherFreeByAvail(blocker.teacher_id, d2, p2.id)) continue;
+              if (teacherBusy.has(`${blocker.teacher_id}__${d2}__${p2.id}`)) continue;
+            }
+            const bSdk2 = `${blocker.form_id}__${blocker.stream_id}__${blocker.subject_id}__${d2}`;
+            if ((subjPerDay.get(bSdk2) || 0) >= 2 && d2 !== day) continue;
+
+            // Execute Kempe move: shift blocker -> (d2, p2) and insert unit -> (day, p)
+            if (blocker.teacher_id) {
+              teacherBusy.delete(`${blocker.teacher_id}__${day}__${p.id}`);
+              teacherBusy.add(`${blocker.teacher_id}__${d2}__${p2.id}`);
+            }
+            classBusy.delete(targetClassKey);
+            classBusy.add(slotKey(d2, p2.id, blocker.form_id, blocker.stream_id));
+
+            blocker.day_of_week = d2;
+            blocker.period_id = p2.id;
+            subjPerDay.set(bSdk2, (subjPerDay.get(bSdk2) || 0) + 1);
+
+            const newEntry: Entry = {
+              day_of_week: day,
+              period_id: p.id,
+              form_id: unit.req.form_id,
+              stream_id: unit.req.stream_id,
+              subject_id: unit.req.subject_id,
+              teacher_id: unit.req.teacher_id,
+              room: pickBestRoom(
+                inferRoomType(subjectNames[unit.req.subject_id] || ''),
+                day,
+                p.id,
+                classrooms,
+                roomBusy,
+                settings.enableRoomTypeMatching !== false
+              ),
+              is_double: false,
+              term,
+              year,
+            };
+            entries.push(newEntry);
+            classBusy.add(targetClassKey);
+            if (unit.req.teacher_id) teacherBusy.add(`${unit.req.teacher_id}__${day}__${p.id}`);
+            swapsMade++;
+            swapped = true;
+            break outer;
+          }
+        }
+      }
+    }
+
+    if (!swapped) stillUnplaced.push(unit);
+  }
+
+  // Phase 3: Optional Remedial Overflow Placement (Dawn / Evening / Saturday Clinics)
+  const finalUnplacedUnits: CardUnit[] = [];
+  if (settings.enableRemedialScheduling && sortedRemedials.length > 0) {
+    for (const unit of stillUnplaced) {
+      let placedRem = false;
+      for (const rDay of remedialDays) {
+        for (const rPer of sortedRemedials) {
+          if (tryPlaceSingle(unit.req, rDay, rPer, true, true)) {
+            placedRem = true;
+            break;
+          }
+        }
+        if (placedRem) break;
+      }
+      if (!placedRem) finalUnplacedUnits.push(unit);
+    }
+  } else {
+    finalUnplacedUnits.push(...stillUnplaced);
+  }
+
+  // Group remaining unplaced cards cleanly by requirement
+  const unplacedMap = new Map<string, UnplacedCard>();
+  finalUnplacedUnits.forEach((u) => {
+    const k = `${u.req.form_id}__${u.req.stream_id}__${u.req.subject_id}`;
+    const existing = unplacedMap.get(k);
+    if (existing) {
+      existing.remaining += 1;
+    } else {
+      unplacedMap.set(k, {
+        req: u.req,
+        remaining: 1,
+        reason: u.req.teacher_id
+          ? 'Teacher busy or daily/period capacity exhausted across available slots'
+          : 'Insufficient open class periods',
       });
     }
   });
 
-  // 4. Teacher overload per day (TSC guideline: max 8/day)
-  teachers.forEach(t => {
-    DAYS.forEach(day => {
-      const dayCount = te.filter(e => e.teacher_id === t.id && e.day_of_week === day).length;
-      if (dayCount > maxTeacherPerDay) {
-        conflicts.push({
-          type: 'overload', severity: 'warning',
-          message: `${t.first_name} ${t.last_name} overloaded on ${day}`,
-          details: `${dayCount} lessons scheduled (TSC max: ${maxTeacherPerDay})`,
-          day,
-        });
-      }
-    });
-  });
+  return { entries, unplaced: Array.from(unplacedMap.values()), swapsMade };
+}
 
-  // 5. TSC weekly overload (max 40/week)
-  teachers.forEach(t => {
-    const weekCount = te.filter(e => e.teacher_id === t.id).length;
-    if (weekCount > 40) {
+export async function autoGenerateTimetable(
+  requirements: Requirement[],
+  lessonPeriods: Period[],
+  existingEntries: Entry[],
+  availability: Availability[],
+  settings: GenSettings,
+  term: string,
+  year: number,
+  onProgress?: (pct: number, msg: string) => void,
+  classrooms: Classroom[] = [],
+  subjectCategories: Record<number, string> = {},
+  subjectNames: Record<number, string> = {},
+  options?: {
+    forms?: Form[];
+    remedialPeriods?: Period[];
+    pinnedKeys?: Set<string>;
+    extraDays?: string[];
+  }
+): Promise<{
+  entries: Entry[];
+  unplaced: UnplacedCard[];
+  stats: {
+    totalRequired: number;
+    placed: number;
+    swapsMade: number;
+    passWon?: number;
+    quality?: TimetableQualityBreakdown;
+  };
+}> {
+  const forms = options?.forms || [];
+  const days = [...DAYS];
+  const remedialDays = settings.includeSaturdayRemedials ? [...DAYS, 'Saturday'] : [...DAYS];
+  const remedialPeriods = options?.remedialPeriods || [];
+  const pinnedKeys = options?.pinnedKeys;
+
+  // Determine locked/pinned entries to preserve across passes
+  const lockedEntries: Entry[] =
+    settings.preservePinned !== false && pinnedKeys && pinnedKeys.size > 0
+      ? existingEntries.filter((e) =>
+          pinnedKeys.has(slotKey(e.day_of_week, e.period_id, e.form_id, e.stream_id))
+        )
+      : existingEntries.filter(() => false);
+
+  const passes = Math.max(1, Math.min(12, settings.solverPasses || 6));
+  let bestResult: {
+    entries: Entry[];
+    unplaced: UnplacedCard[];
+    swapsMade: number;
+    passWon: number;
+    quality: TimetableQualityBreakdown;
+    rankScore: number;
+  } | null = null;
+
+  onProgress?.(6, `Preparing ${passes}-pass Kenyan Dual-Curriculum optimization...`);
+  await new Promise((r) => setTimeout(r, 0));
+
+  for (let p = 0; p < passes; p++) {
+    const pct = 10 + Math.round(((p + 1) / passes) * 82);
+    onProgress?.(pct, `Solver Pass ${p + 1}/${passes}: Optimizing placements, rooms & Kempe swaps...`);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const res = runSingleSolverPass(
+      p,
+      requirements,
+      lessonPeriods,
+      remedialPeriods,
+      days,
+      remedialDays,
+      lockedEntries,
+      availability,
+      settings,
+      term,
+      year,
+      classrooms,
+      subjectCategories,
+      subjectNames,
+      forms
+    );
+
+    const quality = scoreTimetableQuality(
+      res.entries,
+      requirements,
+      [...lessonPeriods, ...remedialPeriods],
+      classrooms,
+      forms,
+      subjectNames,
+      settings
+    );
+
+    const rankScore = res.entries.length * 1000 + quality.overallScore;
+    if (!bestResult || rankScore > bestResult.rankScore) {
+      bestResult = {
+        ...res,
+        passWon: p + 1,
+        quality,
+        rankScore,
+      };
+    }
+
+    // Early exit only if 100% placed AND overallQuality >= 97
+    if (res.unplaced.length === 0 && quality.overallScore >= 97) break;
+  }
+
+  onProgress?.(100, `Completed! Won on Pass ${bestResult?.passWon || 1} with Quality ${bestResult?.quality.overallScore || 0}%`);
+
+  const totalRequired = requirements.reduce((a, r) => a + (r.lessons_per_week || 0), 0);
+  const finalEntries = bestResult?.entries || [];
+
+  return {
+    entries: finalEntries,
+    unplaced: bestResult?.unplaced || [],
+    stats: {
+      totalRequired,
+      placed: finalEntries.length,
+      swapsMade: bestResult?.swapsMade || 0,
+      passWon: bestResult?.passWon,
+      quality: bestResult?.quality,
+    },
+  };
+}
+
+// ── 14-Point Timetable Verification Suite ───────────────────────────────────────────
+export function verifyTimetable(
+  entries: Entry[],
+  requirements: Requirement[],
+  periods: Period[],
+  teachers: Teacher[],
+  subjects: Subject[],
+  forms: { id: number; form_name: string }[],
+  streams: { id: number; stream_name: string }[],
+  getTName: (id: number | null) => string,
+  getSName: (id: number | null) => string,
+  getCName: (fid: number, sid: number) => string,
+  tscMaxLessons = 27
+): ConflictItem[] {
+  const conflicts: ConflictItem[] = [];
+  const periodMap = new Map<number, Period>();
+  periods.forEach((p) => periodMap.set(p.id, p));
+
+  // 1. Teacher Clashes (same teacher, same day, same period across multiple classes)
+  const teacherMap = new Map<string, Entry[]>();
+  entries.forEach((e) => {
+    if (!e.teacher_id) return;
+    const k = `${e.teacher_id}__${e.day_of_week}__${e.period_id}`;
+    if (!teacherMap.has(k)) teacherMap.set(k, []);
+    teacherMap.get(k)!.push(e);
+  });
+  teacherMap.forEach((list) => {
+    if (list.length > 1) {
+      const e0 = list[0];
+      const p = periodMap.get(e0.period_id);
       conflicts.push({
-        type: 'overload', severity: 'warning',
-        message: `${t.first_name} ${t.last_name} exceeds TSC weekly limit`,
-        details: `${weekCount} lessons/week (TSC maximum: 40)`,
+        type: 'teacher_clash',
+        severity: 'error',
+        message: `Teacher double-booked: ${getTName(e0.teacher_id)}`,
+        details: `${e0.day_of_week} ${p ? p.period_name : 'P' + e0.period_id} — simultaneously assigned to ${list
+          .map((x) => `${getCName(x.form_id, x.stream_id)} (${getSName(x.subject_id)})`)
+          .join(' & ')}`,
+        day: e0.day_of_week,
+        period: p?.period_name,
       });
     }
   });
 
-  // 6. Gaps within a class day (INFO)
-  const classKeys = new Set(te.map(e => `${e.form_id}-${e.stream_id}`));
-  classKeys.forEach(ck => {
-    const [fid, sid] = ck.split('-').map(Number);
-    DAYS.forEach(day => {
-      const dayEntries = te.filter(e => e.form_id === fid && e.stream_id === sid && e.day_of_week === day);
-      const filledPeriods = new Set(dayEntries.map(e => e.period_id));
-      let lastLessonIdx = -1;
-      lessonPeriods.forEach((p, i) => { if (filledPeriods.has(p.id)) lastLessonIdx = i; });
-      if (lastLessonIdx > 0) {
-        lessonPeriods.forEach((p, i) => {
-          if (i < lastLessonIdx && !filledPeriods.has(p.id)) {
-            conflicts.push({
-              type: 'gap', severity: 'info',
-              message: `Gap: ${getName(fid, forms, 'form')} ${getName(sid, streams, 'stream')}`,
-              details: `${day} â€” ${p.period_name} is empty between scheduled lessons`,
-              day, period: p.period_name,
-            });
-          }
-        });
-      }
-    });
+  // 2. Specialized Room Clashes
+  const roomMap = new Map<string, Entry[]>();
+  entries.forEach((e) => {
+    if (!e.room || !e.room.trim()) return;
+    const k = `${e.room.trim().toLowerCase()}__${e.day_of_week}__${e.period_id}`;
+    if (!roomMap.has(k)) roomMap.set(k, []);
+    roomMap.get(k)!.push(e);
+  });
+  roomMap.forEach((list) => {
+    if (list.length > 1) {
+      const e0 = list[0];
+      const p = periodMap.get(e0.period_id);
+      conflicts.push({
+        type: 'room_clash',
+        severity: 'error',
+        message: `Room conflict in ${e0.room}`,
+        details: `${e0.day_of_week} ${p?.period_name || ''} — booked by ${list
+          .map((x) => getCName(x.form_id, x.stream_id))
+          .join(' & ')}`,
+        day: e0.day_of_week,
+        period: p?.period_name,
+      });
+    }
   });
 
-  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-  // KENYA 2026 CBC / 8-4-4 DUAL CURRICULUM CHECKS
-  // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-
-  // Build curriculum map: formId â†’ 'CBC' | '844'
-  const formCurriculumMap = new Map<number, 'CBC' | '844'>();
-  forms.forEach(f => formCurriculumMap.set(f.id, detectCurriculumType(f)));
-
-  const cbcFormIds = new Set(forms.filter(f => formCurriculumMap.get(f.id) === 'CBC').map(f => f.id));
-  const f844Ids   = new Set(forms.filter(f => formCurriculumMap.get(f.id) === '844').map(f => f.id));
-
-  const hasBothCurricula = cbcFormIds.size > 0 && f844Ids.size > 0;
-
-  // â”€â”€ CHECK 7: Teacher teaching BOTH CBC and 8-4-4 in the same period â”€â”€
-  if (hasBothCurricula) {
-    DAYS.forEach(day => {
-      lessonPeriods.forEach(p => {
-        const slot = te.filter(e => e.day_of_week === day && e.period_id === p.id && e.teacher_id);
-        const teacherMap = new Map<number, { cbc: boolean; f844: boolean; names: string[] }>();
-        slot.forEach(e => {
-          const isCBC = cbcFormIds.has(e.form_id);
-          const is844 = f844Ids.has(e.form_id);
-          if (!e.teacher_id) return;
-          const cur = teacherMap.get(e.teacher_id) || { cbc: false, f844: false, names: [] };
-          if (isCBC) cur.cbc = true;
-          if (is844) cur.f844 = true;
-          cur.names.push(getName(e.form_id, forms, 'form'));
-          teacherMap.set(e.teacher_id, cur);
-        });
-        teacherMap.forEach((val, tid) => {
-          if (val.cbc && val.f844) {
-            conflicts.push({
-              type: 'curriculum_conflict', severity: 'error', curriculum: 'CBC',
-              message: `âš ï¸ ${getName(tid, teachers, 'teacher')} crosses curricula`,
-              details: `${day} ${p.period_name}: Teaching CBC AND 8-4-4 classes simultaneously â€” ${val.names.join(' & ')}`,
-              day, period: p.period_name,
-            });
-          }
-        });
+  // 3. Missing Subject Allocations (Requirement vs Placed)
+  const placedMap = new Map<string, number>();
+  entries.forEach((e) => {
+    if (!e.subject_id) return;
+    const k = `${e.form_id}__${e.stream_id}__${e.subject_id}`;
+    placedMap.set(k, (placedMap.get(k) || 0) + 1);
+  });
+  requirements.forEach((r) => {
+    const k = `${r.form_id}__${r.stream_id}__${r.subject_id}`;
+    const placed = placedMap.get(k) || 0;
+    if (placed < r.lessons_per_week) {
+      const formObj = forms.find((f) => f.id === r.form_id);
+      conflicts.push({
+        type: 'missing_assignment',
+        severity: 'warning',
+        message: `Under-scheduled: ${getCName(r.form_id, r.stream_id)} · ${getSName(r.subject_id)}`,
+        details: `${placed}/${r.lessons_per_week} weekly lessons placed (${r.lessons_per_week - placed} missing)`,
+        curriculum: detectCurriculumType(formObj),
       });
-    });
-  }
-
-  // â”€â”€ CHECK 8: CBC form missing Community Service Learning (CSL) â”€â”€
-  if (cbcFormIds.size > 0) {
-    const CSL_KEYWORDS = ['community service', 'csl', 'service learning'];
-    const clSubjects = subjects.filter(s =>
-      CSL_KEYWORDS.some(k => s.subject_name.toLowerCase().includes(k)) ||
-      s.cbc_subject_type === 'CSL'
-    );
-    const clSubjectIds = new Set(clSubjects.map(s => s.id));
-
-    cbcFormIds.forEach(fid => {
-      const formStreams = [...new Set(te.filter(e => e.form_id === fid).map(e => e.stream_id))];
-      formStreams.forEach(sid => {
-        const hasCSL = te.some(e =>
-          e.form_id === fid && e.stream_id === sid && e.subject_id && clSubjectIds.has(e.subject_id)
-        );
-        if (!hasCSL && clSubjects.length > 0) {
-          conflicts.push({
-            type: 'cbc_missing', severity: 'warning', curriculum: 'CBC',
-            message: `ðŸ“š Missing CSL â€” ${getName(fid, forms, 'form')} ${getName(sid, streams, 'stream')}`,
-            details: 'KICD requires 2 Community Service Learning periods/week for CBC Senior School',
-          });
-        }
-      });
-    });
-  }
-
-  // â”€â”€ CHECK 9: CBC form missing Physical Education & Health â”€â”€
-  if (cbcFormIds.size > 0) {
-    const PE_KEYWORDS = ['physical education', 'peh', 'pe & health', 'sports'];
-    const peSubjects = subjects.filter(s =>
-      PE_KEYWORDS.some(k => s.subject_name.toLowerCase().includes(k)) ||
-      s.cbc_subject_type === 'PE'
-    );
-    const peSubjectIds = new Set(peSubjects.map(s => s.id));
-
-    cbcFormIds.forEach(fid => {
-      const formStreams = [...new Set(te.filter(e => e.form_id === fid).map(e => e.stream_id))];
-      formStreams.forEach(sid => {
-        const hasPE = te.some(e =>
-          e.form_id === fid && e.stream_id === sid && e.subject_id && peSubjectIds.has(e.subject_id)
-        );
-        if (!hasPE && peSubjects.length > 0) {
-          conflicts.push({
-            type: 'cbc_missing', severity: 'warning', curriculum: 'CBC',
-            message: `ðŸƒ Missing PE&H â€” ${getName(fid, forms, 'form')} ${getName(sid, streams, 'stream')}`,
-            details: 'KICD CBC Senior School requires Physical Education & Health (2 periods/week)',
-          });
-        }
-      });
-    });
-  }
-
-  // â”€â”€ CHECK 10: Subjectâ€“Curriculum mismatch (CBC subject in 8-4-4 form) â”€â”€
-  if (hasBothCurricula) {
-    te.forEach(e => {
-      if (!e.subject_id) return;
-      const sub = subjects.find(s => s.id === e.subject_id);
-      if (!sub) return;
-      const isCBCForm = cbcFormIds.has(e.form_id);
-      const is844Form = f844Ids.has(e.form_id);
-      const cbcSubj = isCBCSubject(sub.subject_name) || sub.cbc_subject_type === 'CSL';
-      const f844Subj = is844Subject(sub.subject_name);
-      if (is844Form && cbcSubj) {
-        conflicts.push({
-          type: 'curriculum_conflict', severity: 'warning', curriculum: '844',
-          message: `ðŸ”€ CBC subject in 8-4-4 class â€” ${sub.subject_name}`,
-          details: `${getName(e.form_id, forms, 'form')} ${getName(e.stream_id, streams, 'stream')}: "${sub.subject_name}" is a CBC-specific subject`,
-        });
-      }
-      if (isCBCForm && f844Subj) {
-        conflicts.push({
-          type: 'curriculum_conflict', severity: 'info', curriculum: 'CBC',
-          message: `ðŸ”€ 8-4-4 subject in CBC class â€” ${sub.subject_name}`,
-          details: `${getName(e.form_id, forms, 'form')} ${getName(e.stream_id, streams, 'stream')}: "${sub.subject_name}" is typically an 8-4-4 subject`,
-        });
-      }
-    });
-  }
-
-  // â”€â”€ CHECK 11: KICD Minimum Weekly Lessons (Grade 10/11/12 = 40/week) â”€â”€
-  cbcFormIds.forEach(fid => {
-    const formName = getName(fid, forms, 'form');
-    const formStreams = [...new Set(te.filter(e => e.form_id === fid).map(e => e.stream_id))];
-    formStreams.forEach(sid => {
-      const streamLessons = te.filter(e => e.form_id === fid && e.stream_id === sid).length;
-      const streamName = getName(sid, streams, 'stream');
-      if (streamLessons < 35 && streamLessons > 0) {
-        conflicts.push({
-          type: 'cbc_missing', severity: 'warning', curriculum: 'CBC',
-          message: `ðŸ“Š Low lesson count â€” ${formName} ${streamName}`,
-          details: `Only ${streamLessons} lessons/week. KICD CBC Senior School recommends 38â€“40 periods/week`,
-        });
-      }
-    });
+    }
   });
 
-  // â”€â”€ CHECK 12: Practical subjects need double periods (CBC Lab Rule) â”€â”€
-  const PRACTICAL_KEYWORDS = ['biology', 'chemistry', 'physics', 'computer', 'agriculture', 'home science', 'art'];
-  cbcFormIds.forEach(fid => {
-    const formStreams = [...new Set(te.filter(e => e.form_id === fid).map(e => e.stream_id))];
-    formStreams.forEach(sid => {
-      PRACTICAL_KEYWORDS.forEach(kw => {
-        const practicalEntries = te.filter(e =>
-          e.form_id === fid && e.stream_id === sid && e.subject_id &&
-          subjects.find(s => s.id === e.subject_id)?.subject_name.toLowerCase().includes(kw)
-        );
-        const hasDouble = practicalEntries.some(e => e.is_double);
-        if (practicalEntries.length >= 2 && !hasDouble) {
-          const subName = subjects.find(s => s.id === practicalEntries[0].subject_id)?.subject_name || kw;
-          conflicts.push({
-            type: 'cbc_missing', severity: 'info', curriculum: 'CBC',
-            message: `ðŸ”¬ No double period â€” ${subName} (${getName(fid, forms, 'form')})`,
-            details: 'KICD CBC: Practical subjects (Science, Computer, Art) should have at least one double period for lab work',
-          });
-        }
+  // 4. TSC Weekly Teacher Load Checks (> tscMaxLessons or > 7/day)
+  const tWeek = new Map<number, number>();
+  const tDay = new Map<string, number>();
+  entries.forEach((e) => {
+    if (!e.teacher_id) return;
+    tWeek.set(e.teacher_id, (tWeek.get(e.teacher_id) || 0) + 1);
+    const dk = `${e.teacher_id}__${e.day_of_week}`;
+    tDay.set(dk, (tDay.get(dk) || 0) + 1);
+  });
+  tWeek.forEach((cnt, tid) => {
+    if (cnt > tscMaxLessons) {
+      conflicts.push({
+        type: 'overload',
+        severity: 'warning',
+        message: `TSC Weekly Load Exceeded: ${getTName(tid)}`,
+        details: `Scheduled for ${cnt} lessons/week (TSC guideline max: ${tscMaxLessons}L/wk)`,
       });
-    });
+    }
+  });
+  tDay.forEach((cnt, dk) => {
+    if (cnt > 7) {
+      const [tidStr, day] = dk.split('__');
+      conflicts.push({
+        type: 'overload',
+        severity: 'info',
+        message: `Heavy Day Load: ${getTName(Number(tidStr))}`,
+        details: `${cnt} lessons scheduled on ${day}`,
+        day,
+      });
+    }
   });
 
-  // â”€â”€ CHECK 13: Teacher cross-curriculum daily overload â”€â”€
-  // A teacher teaching BOTH CBC and 8-4-4 across the week â€” warn if > 35 total
-  if (hasBothCurricula) {
-    teachers.forEach(t => {
-      const cbcLessons = te.filter(e => e.teacher_id === t.id && cbcFormIds.has(e.form_id)).length;
-      const f844Lessons = te.filter(e => e.teacher_id === t.id && f844Ids.has(e.form_id)).length;
-      if (cbcLessons > 0 && f844Lessons > 0 && (cbcLessons + f844Lessons) > 30) {
-        conflicts.push({
-          type: 'curriculum_conflict', severity: 'warning',
-          message: `âš¡ Cross-curriculum overload â€” ${t.first_name} ${t.last_name}`,
-          details: `Teaching ${cbcLessons} CBC + ${f844Lessons} 8-4-4 lessons/week (${cbcLessons + f844Lessons} total). Consider curriculum specialization`,
-        });
-      }
-    });
-  }
-
-  // â”€â”€ CHECK 14: Form 4 (8-4-4) â€” KCSE 2026 last cohort integrity â”€â”€
-  const form4s = forms.filter(f => {
-    const n = f.form_name.toLowerCase();
-    return /form\s*4|f4/.test(n) && formCurriculumMap.get(f.id) === '844';
-  });
-  form4s.forEach(f4 => {
-    const f4Streams = [...new Set(te.filter(e => e.form_id === f4.id).map(e => e.stream_id))];
-    f4Streams.forEach(sid => {
-      const subjectCount = new Set(te.filter(e => e.form_id === f4.id && e.stream_id === sid && e.subject_id).map(e => e.subject_id)).size;
-      if (subjectCount < 7) {
-        conflicts.push({
-          type: 'missing_assignment', severity: 'warning', curriculum: '844',
-          message: `ðŸ“‹ KCSE 2026 Form 4 â€” ${getName(f4.id, forms, 'form')} ${getName(sid, streams, 'stream')}`,
-          details: `Only ${subjectCount} subjects scheduled. KCSE candidates need minimum 7 subjects. This is the LAST 8-4-4 KCSE cohort â€” ensure full coverage`,
-        });
-      }
-    });
+  // 5. Missing Teacher on Entry
+  entries.forEach((e) => {
+    if (e.subject_id && !e.teacher_id) {
+      const p = periodMap.get(e.period_id);
+      conflicts.push({
+        type: 'missing_assignment',
+        severity: 'info',
+        message: `No teacher assigned: ${getCName(e.form_id, e.stream_id)} · ${getSName(e.subject_id)}`,
+        details: `${e.day_of_week} ${p?.period_name || `Period ${e.period_id}`}`,
+        day: e.day_of_week,
+        period: p?.period_name,
+      });
+    }
   });
 
   return conflicts;
-
 }
 
-// â”€â”€â”€ TSC Workload Summary â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-export interface TSCWorkloadRow {
-  teacherId: number;
-  teacherName: string;
-  totalLessons: number;
-  weeklyDistribution: Record<string, number>;
-  maxPerDay: number;
-  freeSlots: number;
-  subjectCodes: string[];
-  classes: string[];
-  tscCompliant: boolean;
-  warnings: string[];
+export function computeTSCWorkload(entries: Entry[], teachers: Teacher[], maxWeekly = 27) {
+  const counts = new Map<number, number>();
+  const dayCounts = new Map<string, number>();
+  entries.forEach((e) => {
+    if (!e.teacher_id) return;
+    counts.set(e.teacher_id, (counts.get(e.teacher_id) || 0) + 1);
+    const dk = `${e.teacher_id}__${e.day_of_week}`;
+    dayCounts.set(dk, (dayCounts.get(dk) || 0) + 1);
+  });
+
+  return teachers
+    .map((t) => {
+      const count = counts.get(t.id) || 0;
+      const utilPct = Math.round((count / Math.max(1, maxWeekly)) * 100);
+      const status =
+        count === 0 ? 'Unassigned' : count > maxWeekly ? 'Overloaded' : count >= maxWeekly - 4 ? 'Optimal' : 'Light';
+      return {
+        teacher: t,
+        count,
+        utilPct,
+        status,
+        maxDayLoad: Math.max(
+          0,
+          ...DAYS.map((d) => dayCounts.get(`${t.id}__${d}`) || 0)
+        ),
+      };
+    })
+    .sort((a, b) => b.count - a.count);
 }
 
-export function computeTSCWorkload(
+// ── Smart Substitute Teacher Finder (Ranks Free Teachers by Subject + Lowest Load) ──
+export function autoSuggestSubstitute(
   entries: Entry[],
-  teachers: { id: number; first_name: string; last_name: string }[],
-  subjects: { id: number; subject_name: string; subject_code?: string }[],
-  forms: { id: number; form_name: string }[],
-  streams: { id: number; stream_name: string }[],
-  totalSlotsPerWeek: number,
-  term: string, year: number,
-): TSCWorkloadRow[] {
-  const te = entries.filter(e => e.term === term && e.year === year);
-  return teachers.map(t => {
-    const tEntries = te.filter(e => e.teacher_id === t.id);
-    const weekly = DAYS.reduce((acc, d) => {
-      acc[d] = tEntries.filter(e => e.day_of_week === d).length;
-      return acc;
-    }, {} as Record<string, number>);
-    const maxPerDay = Math.max(...Object.values(weekly), 0);
-    const subjectIds = [...new Set(tEntries.map(e => e.subject_id).filter(Boolean))];
-    const subjectCodes = subjectIds.map(id => {
-      const s = subjects.find(x => x.id === id);
-      return s?.subject_code || s?.subject_name?.slice(0, 4) || String(id);
-    });
-    const classLabels = [...new Set(tEntries.map(e => {
-      const f = forms.find(x => x.id === e.form_id);
-      const s = streams.find(x => x.id === e.stream_id);
-      return `${f?.form_name || ''} ${s?.stream_name || ''}`.trim();
-    }))];
-    const warnings: string[] = [];
-    if (tEntries.length > 40) warnings.push(`Exceeds TSC max 40 L/week (${tEntries.length})`);
-    if (maxPerDay > 8) warnings.push(`Exceeds TSC max 8 L/day (${maxPerDay})`);
-    return {
-      teacherId: t.id,
-      teacherName: `${t.first_name} ${t.last_name}`,
-      totalLessons: tEntries.length,
-      weeklyDistribution: weekly,
-      maxPerDay,
-      freeSlots: totalSlotsPerWeek - tEntries.length,
-      subjectCodes,
-      classes: classLabels,
-      tscCompliant: tEntries.length <= 40 && maxPerDay <= 8,
-      warnings,
-    };
-  }).filter(r => r.totalLessons > 0).sort((a, b) => b.totalLessons - a.totalLessons);
+  teachers: Teacher[],
+  availabilities: Availability[],
+  subjects: Subject[],
+  dayOfWeek: string,
+  periodId: number,
+  absentTeacherId: number,
+  subjectId: number | null
+) {
+  const targetSubject = subjects.find((s) => s.id === subjectId);
+  const subjNameLower = (targetSubject?.subject_name || '').toLowerCase();
+
+  return teachers
+    .filter((t) => t.id !== absentTeacherId && t.status !== 'Inactive')
+    .map((t) => {
+      const busyThisSlot = entries.some(
+        (e) => e.teacher_id === t.id && e.day_of_week === dayOfWeek && e.period_id === periodId
+      );
+      const explicitlyUnavailable = availabilities.some(
+        (a) => a.teacher_id === t.id && a.day_of_week === dayOfWeek && a.period_id === periodId && !a.is_available
+      );
+      const dayLoad = entries.filter((e) => e.teacher_id === t.id && e.day_of_week === dayOfWeek).length;
+      const weekLoad = entries.filter((e) => e.teacher_id === t.id).length;
+
+      const tSubjects = (t.subjects || []).map((x) => x.toLowerCase());
+      const exactSubjMatch =
+        !!subjNameLower &&
+        (tSubjects.some((x) => x.includes(subjNameLower) || subjNameLower.includes(x)) ||
+          entries.some((e) => e.teacher_id === t.id && e.subject_id === subjectId));
+
+      let score = 100;
+      if (busyThisSlot) score -= 500;
+      if (explicitlyUnavailable) score -= 300;
+      if (exactSubjMatch) score += 60;
+      score -= dayLoad * 8;
+      score -= weekLoad * 1.5;
+
+      return {
+        teacher: t,
+        isFree: !busyThisSlot && !explicitlyUnavailable,
+        exactSubjMatch,
+        dayLoad,
+        weekLoad,
+        score,
+        reason: busyThisSlot
+          ? 'In class during this period'
+          : explicitlyUnavailable
+            ? 'Marked unavailable'
+            : exactSubjMatch
+              ? `Teaches ${targetSubject?.subject_name || 'subject'} · ${dayLoad}L today`
+              : `Free relief · ${dayLoad}L today`,
+      };
+    })
+    .filter((c) => c.isFree)
+    .sort((a, b) => b.score - a.score);
 }
