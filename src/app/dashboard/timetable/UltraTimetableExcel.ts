@@ -12,7 +12,7 @@ import type {
   Subject,
   Teacher,
 } from './timetable-types';
-import { DAYS, ALL_DAYS, DAY_SHORT } from './timetable-colors';
+import { DAYS, ALL_DAYS, DAY_SHORT, getEntryBlockSpan } from './timetable-colors';
 import { detectCurriculumType } from './timetable-generator';
 
 export interface UltraExcelExportPayload {
@@ -223,7 +223,8 @@ export async function exportUltraTimetableWorkbook(payload: UltraExcelExportPayl
           const sName = payload.getSName(entry.subject_id);
           const tName = payload.getTName(entry.teacher_id);
           const roomTag = entry.room ? `\n[${entry.room}]` : '';
-          const dblTag = entry.is_double ? ' (2x)' : '';
+          const span = getEntryBlockSpan(entry, payload.entries, payload.periods);
+          const dblTag = span >= 3 ? ' (3x)' : span === 2 ? ' (2x)' : '';
           c.value = `${sName}${dblTag}\n${tName}${roomTag}`;
           const colStyle = getExcelSubjectColors(entry.subject_id, payload.subjects);
           c.font = { name: 'Calibri', size: 9, bold: true, color: { argb: colStyle.fg } };
@@ -318,7 +319,9 @@ export async function exportUltraTimetableWorkbook(payload: UltraExcelExportPayl
         } else {
           const entry = classEntries.find((e) => e.day_of_week === d && e.period_id === p.id);
           if (entry && entry.subject_id) {
-            cell.value = `${payload.getSName(entry.subject_id)}${entry.is_double ? ' [2x]' : ''}\n${payload.getTName(entry.teacher_id)}${entry.room ? ` • ${entry.room}` : ''}`;
+            const span = getEntryBlockSpan(entry, classEntries, sortedPeriods);
+            const tag = span >= 3 ? ' [3x]' : span === 2 ? ' [2x]' : '';
+            cell.value = `${payload.getSName(entry.subject_id)}${tag}\n${payload.getTName(entry.teacher_id)}${entry.room ? ` • ${entry.room}` : ''}`;
             const cs = getExcelSubjectColors(entry.subject_id, payload.subjects);
             cell.font = { bold: true, size: 9, color: { argb: cs.fg } };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: cs.bg } };

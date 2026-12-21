@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FileSpreadsheet, Printer, LayoutGrid, Smartphone } from 'lucide-react';
 import { useTimetable } from './TimetableProvider';
-import { DAY_SHORT, DAY_COLORS, getSubjectColor } from './timetable-colors';
+import { DAY_SHORT, DAY_COLORS, getSubjectColor, getEntryBlockSpan } from './timetable-colors';
 import type { Entry } from './timetable-types';
 import { printPremiumTeacherReport, exportTimetableToCSV } from './ExportUtils';
 import { exportSingleGridWorkbook } from './UltraTimetableExcel';
@@ -24,6 +24,7 @@ export function UltraGrid({
     allPeriodsSorted,
     activeDays,
     subjects,
+    termEntries,
     getSubjectCode,
     getTeacherShort,
     getFormName,
@@ -34,6 +35,7 @@ export function UltraGrid({
     if (!e || !e.subject_id) return <span className="text-slate-300">—</span>;
     const color = getSubjectColor(e.subject_id, subjects);
     const subj = getSubjectCode(e.subject_id);
+    const span = getEntryBlockSpan(e, termEntries, allPeriodsSorted);
     const sub =
       viewMode === 'teacher'
         ? `${getFormName(e.form_id)} ${getStreamName(e.stream_id)}`
@@ -60,9 +62,11 @@ export function UltraGrid({
               {e.room}
             </span>
           )}
-          {e.is_double && (
+          {span >= 3 ? (
+            <span className="px-1 rounded bg-purple-600 text-white text-[8px] font-black">3×</span>
+          ) : span === 2 ? (
             <span className="px-1 rounded bg-indigo-600 text-white text-[8px] font-black">2×</span>
-          )}
+          ) : null}
         </div>
       </div>
     );
@@ -470,6 +474,7 @@ export function TeacherViewTab() {
                         : getCurriculumForForm(entry.form_id)
                     }
                     isDouble={entry.is_double}
+                    blockSpan={getEntryBlockSpan(entry, termEntries, allPeriodsSorted)}
                     isRemedial={isRem}
                     accentHex={sc.text}
                     bgHex={sc.bg}

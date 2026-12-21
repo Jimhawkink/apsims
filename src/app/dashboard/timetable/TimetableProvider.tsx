@@ -30,8 +30,16 @@ import type {
   SchoolDetailsMeta,
   TimetableQualityBreakdown,
   UltraTimetableMeta,
+  BlockRule,
 } from './timetable-types';
-import { DAYS, ALL_DAYS, getSubjectColor, makePinKey } from './timetable-colors';
+import {
+  DAYS,
+  ALL_DAYS,
+  getSubjectColor,
+  makePinKey,
+  makeBlockRuleKey,
+  sortPeriodsChronologically,
+} from './timetable-colors';
 import {
   autoGenerateTimetable,
   verifyTimetable,
@@ -75,6 +83,7 @@ const DEFAULT_META: UltraTimetableMeta = {
   pinnedKeys: [],
   includeSaturday: false,
   remedialNotes: {},
+  blockRules: {},
 };
 
 const DEFAULT_GEN_SETTINGS: GenSettings = {
@@ -129,10 +138,13 @@ interface TimetableCtx {
   activeDays: string[];
   curriculumFilter: CurriculumTrack;
   setCurriculumFilter: (v: CurriculumTrack) => void;
-  // Pinned Cells & Remedial Notes
+  // Pinned Cells, Block Rules (1x / 2x Double / 3x Triple) & Remedial Notes
   pinnedKeys: Set<string>;
   togglePinCell: (day: string, periodId: number, formId: number, streamId: number) => Promise<void>;
   isPinnedCell: (day: string, periodId: number, formId: number, streamId: number) => boolean;
+  blockRules: Record<string, BlockRule>;
+  getBlockRule: (formId: number, streamId: number, subjectId: number, allowDoubleFallback?: boolean) => BlockRule;
+  setBlockRule: (formId: number, streamId: number, subjectId: number, rule: BlockRule) => Promise<void>;
   remedialNotes: Record<string, string>;
   saveRemedialNote: (key: string, note: string) => Promise<void>;
   // Helpers
@@ -371,6 +383,7 @@ export function TimetableProvider({ children }: { children: ReactNode }) {
               pinnedKeys: Array.isArray(loadedMeta.pinnedKeys) ? loadedMeta.pinnedKeys : [],
               includeSaturday: Boolean(loadedMeta.includeSaturday),
               remedialNotes: loadedMeta.remedialNotes || {},
+              blockRules: loadedMeta.blockRules || {},
             }
           : DEFAULT_META
       );
@@ -384,24 +397,26 @@ export function TimetableProvider({ children }: { children: ReactNode }) {
   }, [fetchAll]);
 
   const lessonPeriods = useMemo(
-    () => periods.filter((p) => p.period_type === 'lesson'),
+    () => sortPeriodsChronologically(periods.filter((p) => p.period_type === 'lesson')),
     [periods]
   );
   const remedialPeriods = useMemo(
-    () => periods.filter((p) => p.period_type === 'remedial' || p.period_type === 'prep'),
+    () =>
+      sortPeriodsChronologically(
+        periods.filter((p) => p.period_type === 'remedial' || p.period_type === 'prep')
+      ),
     [periods]
   );
   const schedulablePeriods = useMemo(
     () =>
-      periods.filter(
-        (p) => p.period_type === 'lesson' || p.period_type === 'remedial' || p.period_type === 'prep'
+      sortPeriodsChronologically(
+        periods.filter(
+          (p) => p.period_type === 'lesson' || p.period_type === 'remedial' || p.period_type === 'prep'
+        )
       ),
     [periods]
   );
-  const allPeriodsSorted = useMemo(
-    () => [...periods].sort((a, b) => a.period_number - b.period_number),
-    [periods]
-  );
+  const allPeriodsSorted = useMemo(() => sortPeriodsChronologically(periods), [periods]);
   const termEntries = useMemo(
     () => entries.filter((e) => e.term === bTerm && e.year === bYear),
     [entries, bTerm, bYear]
@@ -451,6 +466,27 @@ export function TimetableProvider({ children }: { children: ReactNode }) {
     async (key: string, note: string) => {
       const nextNotes = { ...(ultraMeta.remedialNotes || {}), [key]: note };
       await persistUltraMeta({ ...ultraMeta, remedialNotes: nextNotes });
+    },
+    [persistUltraMeta, ultraMeta]
+  );
+
+  const blockRules = useMemo(() => ultraMeta.blockRules || {}, [ultraMeta.blockRules]);
+
+  const getBlockRule = useCallback(
+    (formId: number, streamId: number, subjectId: number, allowDoubleFallback?: boolean): BlockRule => {
+      const key = makeBlockRuleKey(formId, streamId, subjectId);
+      const saved = blockRules[key];
+      if (saved) return saved;
+      return { blockSize: allowDoubleFallback ? 2 : 1, blocksPerWeek: 1 };
+    },
+    [blockRules]
+  );
+
+  const setBlockRule = useCallback(
+    async (formId: number, streamId: number, subjectId: number, rule: BlockRule) => {
+      const key = makeBlockRuleKey(formId, streamId, subjectId);
+      const nextRules = { ...(ultraMeta.blockRules || {}), [key]: rule };
+      await persistUltraMeta({ ...ultraMeta, blockRules: nextRules });
     },
     [persistUltraMeta, ultraMeta]
   );
@@ -696,6 +732,8 @@ export function TimetableProvider({ children }: { children: ReactNode }) {
         forms,
         remedialPeriods,
         pinnedKeys: effectivePins,
+        allPeriods: allPeriodsSorted,
+        blockRules,
       }
     );
 
@@ -971,6 +1009,9 @@ export function TimetableProvider({ children }: { children: ReactNode }) {
         pinnedKeys,
         togglePinCell,
         isPinnedCell,
+        blockRules,
+        getBlockRule,
+        setBlockRule,
         remedialNotes: ultraMeta.remedialNotes || {},
         saveRemedialNote,
         getSubjectName,

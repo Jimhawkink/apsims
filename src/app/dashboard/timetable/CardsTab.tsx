@@ -81,6 +81,8 @@ export default function CardsTab() {
     getCurriculumForForm,
     getAssignmentsForClass,
     getTeacherForSubjectClass,
+    getBlockRule,
+    setBlockRule,
   } = ctx;
 
   const [reqForm, setReqForm] = useState(forms[0]?.id ? String(forms[0].id) : '');
@@ -94,7 +96,8 @@ export default function CardsTab() {
   const [newTeachId, setNewTeachId] = useState('');
   const [newLessons, setNewLessons] = useState(4);
   const [newMaxDay, setNewMaxDay] = useState(2);
-  const [newAllowDouble, setNewAllowDouble] = useState(false);
+  const [newBlockSize, setNewBlockSize] = useState<1 | 2 | 3>(1);
+  const [newBlocksPerWeek, setNewBlocksPerWeek] = useState(1);
 
   useEffect(() => {
     if (!reqForm && forms.length > 0) setReqForm(String(forms[0].id));
@@ -239,8 +242,8 @@ export default function CardsTab() {
         subject_id: subId,
         teacher_id: newTeachId ? Number(newTeachId) : null,
         lessons_per_week: newLessons,
-        max_per_day: newMaxDay,
-        allow_double: newAllowDouble,
+        max_per_day: Math.max(newMaxDay, newBlockSize),
+        allow_double: newBlockSize >= 2,
         term: bTerm,
         year: bYear,
       },
@@ -249,7 +252,11 @@ export default function CardsTab() {
       toast.error(error.message);
       return;
     }
-    toast.success(`Added ${getSubjectName(subId)} card!`);
+    await setBlockRule(fId, sId, subId, {
+      blockSize: newBlockSize,
+      blocksPerWeek: newBlocksPerWeek,
+    });
+    toast.success(`Added ${getSubjectName(subId)} (${newBlockSize === 3 ? '3× Triple' : newBlockSize === 2 ? '2× Double' : 'Single'}) card!`);
     setShowAddModal(false);
     setNewSubjId('');
     setNewTeachId('');
@@ -275,11 +282,16 @@ export default function CardsTab() {
     fetchAll();
   };
 
-  const handleToggleDouble = async (req: any) => {
+  const handleSetCardBlockMode = async (req: any, blockSize: 1 | 2 | 3, blocksPerWeek = 1) => {
+    const nextMaxDay = Math.max(req.max_per_day || 1, blockSize);
     await supabase
       .from('school_timetable_requirements')
-      .update({ allow_double: !req.allow_double })
+      .update({ allow_double: blockSize >= 2, max_per_day: nextMaxDay })
       .eq('id', req.id);
+    await setBlockRule(req.form_id, req.stream_id, req.subject_id, {
+      blockSize,
+      blocksPerWeek,
+    });
     fetchAll();
   };
 
@@ -517,6 +529,7 @@ export default function CardsTab() {
             ).length;
             const sName = getSubjectName(req.subject_id);
             const sCode = getSubjectCode(req.subject_id);
+            const bRule = getBlockRule(req.form_id, req.stream_id, req.subject_id, req.allow_double);
 
             return (
               <div
@@ -548,7 +561,7 @@ export default function CardsTab() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   <div className="p-2 rounded-xl bg-slate-50 border border-slate-100 text-center">
                     <div className="text-[9px] font-black uppercase text-slate-400">L / Wk</div>
                     <div className="flex items-center justify-center gap-1.5 mt-1">
@@ -590,19 +603,58 @@ export default function CardsTab() {
                       </button>
                     </div>
                   </div>
+                </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleToggleDouble(req)}
-                    className={`p-2 rounded-xl border text-center cursor-pointer transition-colors ${
-                      req.allow_double
-                        ? 'bg-indigo-600 text-white border-indigo-700'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <div className="text-[9px] font-black uppercase opacity-80">Double Lab</div>
-                    <div className="text-xs font-black mt-1">{req.allow_double ? '2× ON' : 'Single'}</div>
-                  </button>
+                {/* Single 1x | Double 2x | Triple 3x Segmented Pill + Blocks/Wk */}
+                <div className="p-2 rounded-xl bg-slate-50/90 border border-slate-200/70 space-y-1.5">
+                  <div className="flex items-center justify-between text-[9px] font-black uppercase text-slate-500">
+                    <span>Lesson Block Mode</span>
+                    {bRule.blockSize >= 2 && (
+                      <span className="text-indigo-700">{bRule.blocksPerWeek || 1}× / wk</span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {([1, 2, 3] as const).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => handleSetCardBlockMode(req, sz, bRule.blocksPerWeek || 1)}
+                        className={`py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+                          bRule.blockSize === sz
+                            ? sz === 3
+                              ? 'bg-purple-600 text-white shadow-xs'
+                              : sz === 2
+                                ? 'bg-indigo-600 text-white shadow-xs'
+                                : 'bg-slate-900 text-white shadow-xs'
+                            : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {sz === 1 ? '1× Single' : sz === 2 ? '2× Double' : '3× Triple'}
+                      </button>
+                    ))}
+                  </div>
+                  {bRule.blockSize >= 2 && req.lessons_per_week >= bRule.blockSize * 2 && (
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[10px] font-bold text-slate-500">Blocks per week:</span>
+                      <div className="flex gap-1">
+                        {[1, 2, 3].map((cnt) => (
+                          <button
+                            key={cnt}
+                            type="button"
+                            disabled={cnt * bRule.blockSize > req.lessons_per_week}
+                            onClick={() => handleSetCardBlockMode(req, bRule.blockSize, cnt)}
+                            className={`px-2 py-0.5 rounded text-[10px] font-black cursor-pointer disabled:opacity-35 ${
+                              (bRule.blocksPerWeek || 1) === cnt
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-white border border-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {cnt}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -665,15 +717,25 @@ export default function CardsTab() {
                     <td className="p-3 text-center font-black">{req.lessons_per_week}</td>
                     <td className="p-3 text-center font-bold">{req.max_per_day}</td>
                     <td className="p-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleDouble(req)}
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-black cursor-pointer ${
-                          req.allow_double ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {req.allow_double ? '2× Double' : 'Single'}
-                      </button>
+                      {(() => {
+                        const bRule = getBlockRule(req.form_id, req.stream_id, req.subject_id, req.allow_double);
+                        const nextSz: 1 | 2 | 3 = bRule.blockSize === 1 ? 2 : bRule.blockSize === 2 ? 3 : 1;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => handleSetCardBlockMode(req, nextSz, 1)}
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-black cursor-pointer ${
+                              bRule.blockSize === 3
+                                ? 'bg-purple-600 text-white'
+                                : bRule.blockSize === 2
+                                  ? 'bg-indigo-600 text-white'
+                                  : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {bRule.blockSize === 3 ? '3× Triple' : bRule.blockSize === 2 ? '2× Double' : '1× Single'}
+                          </button>
+                        );
+                      })()}
                     </td>
                     <td className="p-3 text-center font-mono font-bold">
                       {placed}/{req.lessons_per_week}
@@ -723,7 +785,8 @@ export default function CardsTab() {
                       const preset = matchPresetWeight(getSubjectName(Number(sid)), track === 'CBC');
                       setNewLessons(preset.lessons);
                       setNewMaxDay(preset.maxDay);
-                      setNewAllowDouble(preset.double);
+                      setNewBlockSize(preset.double ? 2 : 1);
+                      setNewBlocksPerWeek(1);
                       const defT = getTeacherForSubjectClass(Number(sid), fId, sId);
                       if (defT) setNewTeachId(String(defT));
                     }
@@ -755,7 +818,7 @@ export default function CardsTab() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="text-[10px] font-bold text-slate-500 uppercase">Lessons/Wk</label>
                   <input
@@ -778,15 +841,35 @@ export default function CardsTab() {
                     className="mt-1 w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-black"
                   />
                 </div>
-                <div className="flex items-end">
-                  <label className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 w-full cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={newAllowDouble}
-                      onChange={(e) => setNewAllowDouble(e.target.checked)}
-                    />
-                    <span className="text-[11px] font-bold">2× Lab</span>
-                  </label>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
+                  Consecutive Block Mode (Single / Double / Triple)
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([1, 2, 3] as const).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => {
+                        setNewBlockSize(sz);
+                        if (newLessons < sz) setNewLessons(sz);
+                        if (newMaxDay < sz) setNewMaxDay(sz);
+                      }}
+                      className={`py-2 rounded-xl text-xs font-black border cursor-pointer ${
+                        newBlockSize === sz
+                          ? sz === 3
+                            ? 'bg-purple-600 text-white border-purple-700'
+                            : sz === 2
+                              ? 'bg-indigo-600 text-white border-indigo-700'
+                              : 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-slate-50 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {sz === 1 ? '1× Single' : sz === 2 ? '2× Double' : '3× Triple'}
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>

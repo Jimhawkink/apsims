@@ -499,55 +499,55 @@ export default function RemedialsTab() {
   };
 
   return (
-    <div className="space-y-5">
-      {/* ── CANOPY BANNER ── */}
+    <div className="space-y-3.5">
+      {/* ── SLIM REMEDIAL STUDIO BAR ── */}
       <div
-        className="rounded-3xl p-5 text-white shadow-lg relative overflow-hidden"
-        style={{ background: 'linear-gradient(125deg, #451a03 0%, #92400e 48%, #b45309 100%)' }}
+        className="rounded-2xl px-4 py-3 border border-amber-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3"
+        style={{ background: 'linear-gradient(95deg, #ffffff 0%, #fffbeb 55%, #fff7ed 100%)' }}
       >
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <Orb3D icon={<Flame className="w-6 h-6" />} tone="amber" size="lg" />
-            <div>
-              <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-black uppercase tracking-wider text-amber-100">
-                KENYA EXAM & INTERVENTION ENGINE · CBC & 8-4-4
+        <div className="flex items-center gap-3 min-w-0">
+          <Orb3D icon={<Flame className="w-5 h-5" />} tone="amber" size="sm" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.2 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[9.5px] font-black uppercase">
+                CBC & 8-4-4 Intervention
               </span>
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight mt-1">
-                Remedials, Night Prep & Saturday Clinics Hub
+              <h1 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">
+                Remedials, Night Prep & Saturday Clinics
               </h1>
-              <p className="text-xs text-amber-100/90 mt-0.5">
-                Schedule Dawn (6:30 AM), Evening (4:15 PM), Night Prep (7–9 PM) & Saturday clinics linked with exam weakness alerts
-              </p>
             </div>
+            <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+              Dawn (6:30 AM), Evening (4:15 PM), Night Prep (7–9 PM) & Saturday clinics linked with exam alerts
+            </p>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={seeding}
-              onClick={seedKenyaRemedialBells}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-amber-950 hover:bg-amber-50 text-xs font-black shadow-md transition-all cursor-pointer disabled:opacity-60"
-            >
-              <Sparkles className="w-4 h-4 text-amber-600" />
-              {seeding ? 'Setting Up...' : '1-Click Kenya Remedial Bells'}
-            </button>
-            <button
-              type="button"
-              onClick={handleExportRemedialExcel}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-950/40 hover:bg-amber-950/60 border border-amber-300/30 text-white text-xs font-extrabold transition-all cursor-pointer"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              Excel (.xlsx)
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintRemedials}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-950/40 hover:bg-amber-950/60 border border-amber-300/30 text-white text-xs font-extrabold transition-all cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              Print
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={seeding}
+            onClick={seedKenyaRemedialBells}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shadow-xs cursor-pointer disabled:opacity-60"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {seeding ? 'Setting Up...' : '1-Click Remedial Bells'}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportRemedialExcel}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-extrabold cursor-pointer"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Excel
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintRemedials}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            Print
+          </button>
         </div>
       </div>
 

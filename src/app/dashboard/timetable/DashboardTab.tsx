@@ -33,7 +33,7 @@ import {
   Send,
 } from 'lucide-react';
 import { useTimetable } from './TimetableProvider';
-import { DAYS, ALL_DAYS, DAY_SHORT, DAY_COLORS, getSubjectColor } from './timetable-colors';
+import { DAYS, ALL_DAYS, DAY_SHORT, DAY_COLORS, getSubjectColor, getEntryBlockSpan } from './timetable-colors';
 import {
   LiveBellRadarBar,
   WaveOrbKpiCard,
@@ -254,8 +254,70 @@ export default function DashboardTab() {
   const inspectedPeriod = activePeriodId ? periodMap.get(activePeriodId) : null;
 
   return (
-    <div className="space-y-5">
-      {/* ── 1. APSIMS CANOPY + LIVE BELL COUNTDOWN RADAR ── */}
+    <div className="space-y-3.5">
+      {/* ── 1. COMPACT EXECUTIVE HEADER & ACTION RIBBON ── */}
+      <div
+        className="rounded-2xl border border-slate-200/80 px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3"
+        style={{
+          background: 'linear-gradient(95deg, #ffffff 0%, #f1f7ff 55%, #ecfdf5 100%)',
+        }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <Orb3D icon={<Calendar className="w-5 h-5" />} tone="blue" size="sm" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="px-2 py-0.2 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[9.5px] font-black uppercase">
+                {schoolDetails?.school_name || 'APSIMS SCHOOL'}
+                {schoolDetails?.knec_code ? ` · ${schoolDetails.knec_code}` : ''}
+              </span>
+              <span className="px-2 py-0.2 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9.5px] font-black uppercase">
+                CBC + 8-4-4 + Remedials
+              </span>
+              <span className="px-2 py-0.2 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[9.5px] font-black uppercase">
+                Quality {qualityBreakdown.overallScore}%
+              </span>
+            </div>
+            <h1 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate mt-0.5">
+              Timetable Intelligence Command Center
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setIncludeSaturday(!includeSaturday)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+              includeSaturday
+                ? 'bg-teal-600 text-white border-teal-700'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {includeSaturday ? '✓ Sat On' : '+ Sat'}
+          </button>
+
+          <button
+            type="button"
+            onClick={exportMasterExcel}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 cursor-pointer"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            5-Sheet Excel
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('generate')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white shadow-sm hover:opacity-95 cursor-pointer"
+            style={{ background: 'linear-gradient(95deg, #1d4ed8 0%, #059669 100%)' }}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Auto-Generate
+          </button>
+        </div>
+      </div>
+
+      {/* ── 2. SLIM LIVE BELL RADAR ── */}
       <LiveBellRadarBar
         periods={allPeriodsSorted}
         activeDayName={selectedDay}
@@ -264,70 +326,8 @@ export default function DashboardTab() {
         onOpenPeriod={(pid) => setInspectPeriodId(pid)}
       />
 
-      {/* ── 2. EXECUTIVE HEADER & MASTER ACTION RIBBON ── */}
-      <div className="rounded-3xl bg-white/95 border border-slate-200/80 p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <Orb3D icon={<Calendar className="w-6 h-6" />} tone="blue" size="lg" />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black uppercase tracking-wider">
-                  {schoolDetails?.school_name || 'APSIMS KENYA SCHOOL'}
-                  {schoolDetails?.knec_code ? ` · KNEC ${schoolDetails.knec_code}` : ''}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black uppercase tracking-wider">
-                  Dual CBC + 8-4-4 + Remedials · Solver v3.0
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-black uppercase tracking-wider">
-                  Quality Score: {qualityBreakdown.overallScore}%
-                </span>
-              </div>
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
-                Timetable Intelligence Command Center
-              </h1>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                {bTerm} {bYear} • {forms.length} Forms/Grades • {teachers.length} Teachers • {classrooms.length} Rooms/Labs • {pinnedKeys.size} Pinned Locks
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIncludeSaturday(!includeSaturday)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-all cursor-pointer ${
-                includeSaturday
-                  ? 'bg-teal-600 text-white border-teal-700 shadow-sm'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              {includeSaturday ? '✓ Saturday Clinics On' : '+ Show Saturday'}
-            </button>
-
-            <button
-              type="button"
-              onClick={exportMasterExcel}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-all cursor-pointer shadow-xs"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-              Export 5-Sheet Excel (.xlsx)
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setTab('generate')}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold text-white shadow-md hover:shadow-lg transition-all cursor-pointer"
-              style={{ background: 'linear-gradient(95deg, #1d4ed8 0%, #059669 100%)' }}
-            >
-              <Sparkles className="w-4 h-4" />
-              Auto-Generate Timetable
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ── 3. EIGHT 3D ORB + WAVE KPI CARDS (APSIMS MOBILE STYLE) ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
+      {/* ── 3. COMPACT 3D ORB + WAVE KPI STRIP ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-4 gap-2.5">
         <WaveOrbKpiCard
           label="Quality Index"
           value={`${qualityBreakdown.overallScore}%`}
@@ -577,6 +577,7 @@ export default function DashboardTab() {
                   roomName={e.room || undefined}
                   curriculum={isRem ? (p?.period_type === 'prep' ? 'PREP' : 'REMEDIAL') : cTrack}
                   isDouble={e.is_double}
+                  blockSpan={getEntryBlockSpan(e, termEntries, allPeriodsSorted)}
                   isRemedial={isRem}
                   accentHex={sc.text}
                   bgHex={sc.bg}

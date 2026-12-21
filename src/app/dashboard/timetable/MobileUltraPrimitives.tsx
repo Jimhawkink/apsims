@@ -208,21 +208,21 @@ export function WaveOrbKpiCard({
         <Tag
             type={onClick ? 'button' : undefined}
             onClick={onClick}
-            className={`group relative w-full text-left rounded-2xl p-4 overflow-hidden transition-all duration-200 ${
-                onClick ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.99]' : ''
+            className={`group relative w-full text-left rounded-xl px-3 py-2.5 overflow-hidden transition-all duration-150 ${
+                onClick ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99]' : ''
             }`}
             style={{
                 background: p.cardFade,
                 border: `1px solid ${p.cardBorder}`,
-                boxShadow: '0 4px 14px -4px rgba(15,23,42,0.06)',
+                boxShadow: '0 2px 10px -3px rgba(15,23,42,0.05)',
             }}
         >
-            {/* Corner Sparkline Wave */}
+            {/* Compact Corner Sparkline Wave */}
             <svg
                 aria-hidden
                 viewBox="0 0 120 42"
                 preserveAspectRatio="none"
-                className="pointer-events-none absolute right-0 bottom-0 w-28 h-12 opacity-80"
+                className="pointer-events-none absolute right-0 bottom-0 w-20 h-9 opacity-75"
             >
                 <path d={`${wavePath} L120,42 L0,42 Z`} fill={p.waveFill} />
                 <path
@@ -231,15 +231,25 @@ export function WaveOrbKpiCard({
                     stroke={p.waveStroke}
                     strokeWidth="2"
                     strokeLinecap="round"
-                    strokeOpacity="0.65"
+                    strokeOpacity="0.6"
                 />
             </svg>
 
-            <div className="relative z-10 flex items-start justify-between gap-2.5">
-                <Orb3D icon={icon} tone={tone} size="md" />
+            <div className="relative z-10 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                    <Orb3D icon={icon} tone={tone} size="sm" />
+                    <div className="min-w-0">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 truncate">
+                            {label}
+                        </div>
+                        <div className="text-lg font-black text-slate-900 tracking-tight leading-tight">
+                            {value}
+                        </div>
+                    </div>
+                </div>
                 {badge && (
                     <span
-                        className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase"
+                        className="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold tracking-wide uppercase"
                         style={{ backgroundColor: p.pillBg, color: p.pillText }}
                     >
                         {badge}
@@ -247,16 +257,14 @@ export function WaveOrbKpiCard({
                 )}
             </div>
 
-            <div className="relative z-10 mt-3">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</div>
-                <div className="text-2xl font-black text-slate-900 tracking-tight leading-tight mt-0.5">
-                    {value}
+            {subtext && (
+                <div className="relative z-10 text-[10px] font-medium text-slate-500 mt-1 truncate">
+                    {subtext}
                 </div>
-                {subtext && <div className="text-[11px] font-medium text-slate-500 mt-1 truncate">{subtext}</div>}
-            </div>
+            )}
 
             {typeof progress === 'number' && (
-                <div className="relative z-10 mt-2.5 h-1.5 w-full rounded-full bg-white/80 overflow-hidden border border-slate-200/60">
+                <div className="relative z-10 mt-1.5 h-1 w-full rounded-full bg-white/80 overflow-hidden border border-slate-200/60">
                     <div
                         className="h-full rounded-full transition-all duration-500"
                         style={{
@@ -491,106 +499,92 @@ export function LiveBellRadarBar({
 
     return (
         <div
-            className="relative overflow-hidden rounded-2xl p-4 text-white shadow-lg"
+            className="relative overflow-hidden rounded-2xl px-3.5 py-2.5 shadow-sm border"
             style={{
                 background: isRemedial
-                    ? 'linear-gradient(125deg, #451a03 0%, #92400e 45%, #7c2d12 100%)'
-                    : 'linear-gradient(125deg, #0b1e38 0%, #103b5c 48%, #0d5b54 100%)',
-                border: '1px solid rgba(255,255,255,0.14)',
+                    ? 'linear-gradient(95deg, #fffbeb 0%, #fef3c7 55%, #ffffff 100%)'
+                    : 'linear-gradient(95deg, #eff6ff 0%, #ecfdf5 58%, #ffffff 100%)',
+                borderColor: isRemedial ? 'rgba(245,158,11,0.35)' : 'rgba(59,130,246,0.22)',
             }}
         >
-            <div
-                aria-hidden
-                className="pointer-events-none absolute -right-12 -top-12 w-48 h-48 rounded-full opacity-25 blur-2xl"
-                style={{ background: 'radial-gradient(circle, #38bdf8, transparent 70%)' }}
-            />
-
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5 min-w-0">
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                     <div className="relative">
                         <Orb3D
-                            tone={isRemedial ? 'amber' : bellState.active ? 'emerald' : 'cyan'}
-                            size="md"
+                            tone={isRemedial ? 'amber' : bellState.active ? 'emerald' : 'blue'}
+                            size="sm"
                             icon={
-                                <span className="text-base font-black">
+                                <span className="text-[11px] font-black">
                                     {bellState.active ? (isRemedial ? 'REM' : `P${bellState.active.period_number}`) : '🔔'}
                                 </span>
                             }
                         />
                         {bellState.active && (
-                            <span className="absolute -top-0.5 -right-0.5 flex h-3 w-3">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-80" />
-                                <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-400 border border-white" />
+                            <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-80" />
+                                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border border-white" />
                             </span>
                         )}
                     </div>
 
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-white/15 text-emerald-200 border border-white/15">
+                            <span className="px-2 py-0.2 rounded-full text-[9.5px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200">
                                 LIVE BELL · {bellState.dayLabel}
                             </span>
-                            <span className="font-mono text-xs font-bold text-sky-200">{bellState.timeLabel}</span>
+                            <span className="font-mono text-[11px] font-black text-slate-700">{bellState.timeLabel}</span>
+                            {bellState.active && (
+                                <span className="text-[11px] font-extrabold text-emerald-700">
+                                    · {bellState.remainingText}
+                                </span>
+                            )}
                         </div>
-                        <div className="text-sm sm:text-base font-extrabold tracking-tight mt-1 truncate">
+                        <div className="text-xs sm:text-sm font-black text-slate-900 tracking-tight mt-0.5 truncate">
                             {bellState.active ? (
                                 <>
                                     Now Active: {bellState.active.period_name}{' '}
-                                    <span className="text-emerald-200 font-semibold text-xs">
+                                    <span className="text-emerald-700 font-bold text-xs">
                                         ({bellState.active.start_time.slice(0, 5)} – {bellState.active.end_time.slice(0, 5)})
                                     </span>
                                 </>
                             ) : bellState.next ? (
                                 <>
                                     Next Bell: {bellState.next.period_name}{' '}
-                                    <span className="text-sky-200 font-semibold text-xs">
+                                    <span className="text-blue-700 font-bold text-xs">
                                         at {bellState.next.start_time.slice(0, 5)}
                                     </span>
                                 </>
                             ) : (
-                                'Campus Between Sessions · Night Prep / Weekend Clinics Ready'
+                                'Between Sessions · Dawn, Evening, Night Prep & Saturday Clinics Ready'
                             )}
                         </div>
-                        {bellState.active && (
-                            <div className="mt-1.5 flex items-center gap-2 max-w-md">
-                                <div className="flex-1 h-1.5 bg-white/15 rounded-full overflow-hidden">
-                                    <div
-                                        className="h-full rounded-full bg-gradient-to-r from-emerald-300 to-cyan-300 transition-all duration-1000"
-                                        style={{ width: `${bellState.progress}%` }}
-                                    />
-                                </div>
-                                <span className="text-[11px] font-bold text-emerald-200 shrink-0">
-                                    {bellState.remainingText}
-                                </span>
-                            </div>
-                        )}
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
                     {typeof totalSlotsToday === 'number' && (
-                        <div className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-center">
-                            <div className="text-sm font-black text-white">{totalSlotsToday}</div>
-                            <div className="text-[9px] font-bold uppercase tracking-wider text-sky-200">
-                                Today Lessons
-                            </div>
+                        <div className="px-2.5 py-1 rounded-xl bg-white/90 border border-slate-200 text-center">
+                            <span className="text-xs font-black text-slate-900">{totalSlotsToday}</span>
+                            <span className="ml-1 text-[9.5px] font-bold uppercase text-slate-500">
+                                Today
+                            </span>
                         </div>
                     )}
                     {typeof remedialCountToday === 'number' && (
-                        <div className="px-3 py-1.5 rounded-xl bg-amber-400/20 border border-amber-300/30 text-center">
-                            <div className="text-sm font-black text-amber-200">{remedialCountToday}</div>
-                            <div className="text-[9px] font-bold uppercase tracking-wider text-amber-100">
+                        <div className="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-center">
+                            <span className="text-xs font-black text-amber-800">{remedialCountToday}</span>
+                            <span className="ml-1 text-[9.5px] font-bold uppercase text-amber-700">
                                 Remedials
-                            </div>
+                            </span>
                         </div>
                     )}
                     {bellState.active && onOpenPeriod && (
                         <button
                             type="button"
                             onClick={() => onOpenPeriod(bellState.active!.id)}
-                            className="px-3 py-2 rounded-xl bg-white text-slate-900 hover:bg-emerald-50 text-xs font-extrabold shadow-sm transition-all cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl bg-slate-900 text-white hover:bg-blue-700 text-[11px] font-extrabold shadow-xs transition-all cursor-pointer"
                         >
-                            Inspect Live Now →
+                            Inspect Live →
                         </button>
                     )}
                 </div>
@@ -667,6 +661,7 @@ export function MobileLessonCard({
     roomName,
     curriculum,
     isDouble,
+    blockSpan,
     isRemedial,
     isPinned,
     accentHex = '#2563eb',
@@ -684,6 +679,7 @@ export function MobileLessonCard({
     roomName?: string;
     curriculum?: 'CBC' | '844' | 'REMEDIAL' | 'PREP';
     isDouble?: boolean;
+    blockSpan?: number;
     isRemedial?: boolean;
     isPinned?: boolean;
     accentHex?: string;
@@ -733,11 +729,15 @@ export function MobileLessonCard({
                         </span>
                     )}
                     {curriculum && <CurriculumPill track={curriculum} />}
-                    {isDouble && (
+                    {(blockSpan && blockSpan >= 3) ? (
+                        <span className="px-1.5 py-0.2 rounded-full bg-purple-600 text-white text-[9px] font-black">
+                            3× TRIPLE
+                        </span>
+                    ) : (isDouble || blockSpan === 2) ? (
                         <span className="px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[9px] font-black">
                             2× DOUBLE
                         </span>
-                    )}
+                    ) : null}
                     {isPinned && (
                         <span
                             className="px-1.5 py-0.2 rounded-full bg-slate-800 text-white text-[9px] font-bold"

@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FileSpreadsheet, Printer, LayoutGrid, Smartphone } from 'lucide-react';
 import { useTimetable } from './TimetableProvider';
-import { DAY_SHORT, DAY_COLORS, getSubjectColor } from './timetable-colors';
+import { DAY_SHORT, DAY_COLORS, getSubjectColor, getEntryBlockSpan } from './timetable-colors';
 import { exportTimetableToCSV } from './ExportUtils';
 import { exportSingleGridWorkbook } from './UltraTimetableExcel';
 import {
@@ -227,6 +227,7 @@ export function StudentTimetableTab() {
                         );
                       }
                       const col = getSubjectColor(e.subject_id, subjects);
+                      const span = getEntryBlockSpan(e, classEntries, allPeriodsSorted);
                       return (
                         <td key={d} className="p-1.5 border border-slate-200">
                           <div
@@ -243,11 +244,18 @@ export function StudentTimetableTab() {
                             <div className="text-[10px] font-semibold opacity-80">
                               {getTeacherShort(e.teacher_id) || 'Teacher'}
                             </div>
-                            {e.room && (
-                              <div className="text-[9px] mt-0.5 font-bold opacity-75">
-                                📍 {e.room}
-                              </div>
-                            )}
+                            <div className="flex items-center justify-center gap-1 mt-0.5">
+                              {e.room && (
+                                <span className="text-[9px] font-bold opacity-75">
+                                  📍 {e.room}
+                                </span>
+                              )}
+                              {span >= 3 ? (
+                                <span className="px-1 rounded bg-purple-600 text-white text-[8px] font-black">3×</span>
+                              ) : span === 2 ? (
+                                <span className="px-1 rounded bg-indigo-600 text-white text-[8px] font-black">2×</span>
+                              ) : null}
+                            </div>
                           </div>
                         </td>
                       );
@@ -307,6 +315,7 @@ export function StudentTimetableTab() {
                         : getCurriculumForForm(fid)
                     }
                     isDouble={entry.is_double}
+                    blockSpan={getEntryBlockSpan(entry, classEntries, allPeriodsSorted)}
                     isRemedial={isRem}
                     accentHex={sc.text}
                     bgHex={sc.bg}

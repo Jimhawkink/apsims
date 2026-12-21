@@ -15,8 +15,14 @@ import type {
   Form,
   Subject,
   TimetableQualityBreakdown,
+  BlockRule,
 } from './timetable-types';
-import { DAYS } from './timetable-colors';
+import {
+  DAYS,
+  makeBlockRuleKey,
+  sortPeriodsChronologically,
+  arePeriodsContiguous,
+} from './timetable-colors';
 
 // ── Kenyan 8-4-4 KCSE & CBC KICD Subject Catalogues ─────────────────────────────────
 export const CBC_LEARNING_AREA_KEYWORDS = [
@@ -304,10 +310,13 @@ function runSingleSolverPass(
   classrooms: Classroom[],
   subjectCategories: Record<number, string>,
   subjectNames: Record<number, string>,
-  forms: Form[]
+  forms: Form[],
+  allPeriods: Period[] = [],
+  blockRules: Record<string, BlockRule> = {}
 ): { entries: Entry[]; unplaced: UnplacedCard[]; swapsMade: number } {
-  const sortedPeriods = [...regularPeriods].sort((a, b) => a.period_number - b.period_number);
-  const sortedRemedials = [...remedialPeriods].sort((a, b) => a.period_number - b.period_number);
+  const sortedPeriods = sortPeriodsChronologically(regularPeriods);
+  const sortedRemedials = sortPeriodsChronologically(remedialPeriods);
+  const fullPeriodsChrono = allPeriods.length > 0 ? allPeriods : [...sortedPeriods, ...sortedRemedials];
 
   const availSet = new Set<string>();
   const hasExplicitUnavail = new Set<string>();
@@ -349,22 +358,20 @@ function runSingleSolverPass(
     }
   });
 
-  // Expand remaining cards to place
+  // Expand remaining cards to place (supports Single 1x, Double 2x, Triple 3x & Multiple Blocks/Wk)
   interface CardUnit {
     req: Requirement;
-    isDoublePair: boolean;
+    blockSize: 1 | 2 | 3;
     difficulty: number;
     jitter: number;
   }
 
-  // Deterministic seeded pseudo-random for reproducible multi-pass exploration
   let seed = (passIndex + 1) * 7919 + requirements.length * 131;
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
 
-  // Count teacher pressure
   const teacherDemand = new Map<number, number>();
   requirements.forEach((r) => {
     if (r.teacher_id) {
@@ -379,27 +386,47 @@ function runSingleSolverPass(
     let remaining = Math.max(0, (r.lessons_per_week || 0) - already);
     if (remaining === 0) return;
 
+    const bKey = makeBlockRuleKey(r.form_id, r.stream_id, r.subject_id);
+    const rule = blockRules[bKey];
+    const desiredBlockSize: 1 | 2 | 3 =
+      rule?.blockSize || (r.allow_double ? 2 : 1);
+    const desiredBlocksCount = Math.max(1, rule?.blocksPerWeek || 1);
+
     const tDemand = r.teacher_id ? teacherDemand.get(r.teacher_id) || 0 : 0;
     const baseDiff =
-      (r.allow_double ? 40 : 0) +
+      (desiredBlockSize >= 3 ? 85 : desiredBlockSize === 2 ? 40 : 0) +
       (r.lessons_per_week || 0) * 4 +
       tDemand * 1.5 +
       (inferRoomType(subjectNames[r.subject_id] || '', subjectCategories[r.subject_id]) !== 'classroom' ? 18 : 0);
 
-    if (r.allow_double && remaining >= 2) {
-      units.push({
-        req: r,
-        isDoublePair: true,
-        difficulty: baseDiff + 50,
-        jitter: passIndex === 0 ? 0 : nextRand() * 18,
-      });
-      remaining -= 2;
+    if (desiredBlockSize >= 2) {
+      let blocksScheduled = 0;
+      while (blocksScheduled < desiredBlocksCount && remaining >= desiredBlockSize) {
+        units.push({
+          req: r,
+          blockSize: desiredBlockSize,
+          difficulty: baseDiff + desiredBlockSize * 30,
+          jitter: passIndex === 0 ? 0 : nextRand() * 16,
+        });
+        remaining -= desiredBlockSize;
+        blocksScheduled++;
+      }
+      // If user requested a Triple (3x) but only 2 remain, pack a Double (2x) cleanly
+      if (desiredBlockSize === 3 && remaining === 2 && blocksScheduled === 0) {
+        units.push({
+          req: r,
+          blockSize: 2,
+          difficulty: baseDiff + 50,
+          jitter: passIndex === 0 ? 0 : nextRand() * 16,
+        });
+        remaining -= 2;
+      }
     }
 
     while (remaining > 0) {
       units.push({
         req: r,
-        isDoublePair: false,
+        blockSize: 1,
         difficulty: baseDiff,
         jitter: passIndex === 0 ? 0 : nextRand() * 25,
       });
@@ -545,75 +572,104 @@ function runSingleSolverPass(
   let swapsMade = 0;
 
   for (const unit of units) {
-    if (unit.isDoublePair) {
-      let bestPair: { day: string; p1: Period; p2: Period; score: number } | null = null;
+    if (unit.blockSize >= 2) {
+      const sz = unit.blockSize; // 2 (Double) or 3 (Triple)
+      let bestBlock: { day: string; periods: Period[]; score: number } | null = null;
+
       for (const day of days) {
         const sdk = `${unit.req.form_id}__${unit.req.stream_id}__${unit.req.subject_id}__${day}`;
         if ((subjPerDay.get(sdk) || 0) > 0) continue;
-        for (let i = 0; i < sortedPeriods.length - 1; i++) {
-          const p1 = sortedPeriods[i];
-          const p2 = sortedPeriods[i + 1];
-          // Must be truly adjacent period numbers (no break/lunch between them if periods track break numbers)
-          if (Math.abs(p2.period_number - p1.period_number) > 1) continue;
-          if (
-            classBusy.has(slotKey(day, p1.id, unit.req.form_id, unit.req.stream_id)) ||
-            classBusy.has(slotKey(day, p2.id, unit.req.form_id, unit.req.stream_id))
-          ) {
+
+        for (let i = 0; i <= sortedPeriods.length - sz; i++) {
+          const seq = sortedPeriods.slice(i, i + sz);
+          // Enforce strict break-free & clock-contiguous block
+          let contiguous = true;
+          for (let k = 0; k < sz - 1; k++) {
+            if (!arePeriodsContiguous(seq[k], seq[k + 1], fullPeriodsChrono)) {
+              contiguous = false;
+              break;
+            }
+          }
+          if (!contiguous) continue;
+
+          // Check class availability across all periods in block
+          if (seq.some((per) => classBusy.has(slotKey(day, per.id, unit.req.form_id, unit.req.stream_id)))) {
             continue;
           }
+
+          // Check teacher availability & daily cap across all periods in block
           if (unit.req.teacher_id) {
-            if (
-              !isTeacherFreeByAvail(unit.req.teacher_id, day, p1.id) ||
-              !isTeacherFreeByAvail(unit.req.teacher_id, day, p2.id) ||
-              teacherBusy.has(`${unit.req.teacher_id}__${day}__${p1.id}`) ||
-              teacherBusy.has(`${unit.req.teacher_id}__${day}__${p2.id}`)
-            ) {
-              continue;
-            }
+            const busyOrUnavail = seq.some(
+              (per) =>
+                !isTeacherFreeByAvail(unit.req.teacher_id, day, per.id) ||
+                teacherBusy.has(`${unit.req.teacher_id}__${day}__${per.id}`)
+            );
+            if (busyOrUnavail) continue;
             const td = teacherDayCount.get(`${unit.req.teacher_id}__${day}`) || 0;
-            if (td + 2 > maxDailyT) continue;
+            if (td + sz > maxDailyT + (sz === 3 ? 1 : 0)) continue;
           }
-          const sc = scoreSlot(unit.req, day, i, sortedPeriods) + 40;
-          if (!bestPair || sc > bestPair.score) bestPair = { day, p1, p2, score: sc };
+
+          const sc = scoreSlot(unit.req, day, i, sortedPeriods) + sz * 25;
+          if (!bestBlock || sc > bestBlock.score) bestBlock = { day, periods: seq, score: sc };
         }
       }
 
-      if (bestPair) {
-        const { day, p1, p2 } = bestPair;
+      if (bestBlock) {
+        const { day, periods: seq } = bestBlock;
         const rType = inferRoomType(subjectNames[unit.req.subject_id] || '', subjectCategories[unit.req.subject_id]);
-        const room = pickBestRoom(rType, day, p1.id, classrooms, roomBusy, settings.enableRoomTypeMatching !== false);
-        const mk = (pid: number): Entry => ({
-          day_of_week: day,
-          period_id: pid,
-          form_id: unit.req.form_id,
-          stream_id: unit.req.stream_id,
-          subject_id: unit.req.subject_id,
-          teacher_id: unit.req.teacher_id,
-          room,
-          is_double: true,
-          term,
-          year,
-        });
-        entries.push(mk(p1.id), mk(p2.id));
-        classBusy.add(slotKey(day, p1.id, unit.req.form_id, unit.req.stream_id));
-        classBusy.add(slotKey(day, p2.id, unit.req.form_id, unit.req.stream_id));
-        if (unit.req.teacher_id) {
-          teacherBusy.add(`${unit.req.teacher_id}__${day}__${p1.id}`);
-          teacherBusy.add(`${unit.req.teacher_id}__${day}__${p2.id}`);
-          const tdk = `${unit.req.teacher_id}__${day}`;
-          teacherDayCount.set(tdk, (teacherDayCount.get(tdk) || 0) + 2);
-          teacherWeekCount.set(unit.req.teacher_id, (teacherWeekCount.get(unit.req.teacher_id) || 0) + 2);
+        // Pick a room that is free across ALL periods of the 2x/3x block
+        let room: string | null = null;
+        if (settings.enableRoomTypeMatching !== false && classrooms.length > 0 && rType !== 'classroom') {
+          const freeAll = classrooms.find(
+            (rm) =>
+              rm.is_active !== false &&
+              rm.room_type === rType &&
+              seq.every((per) => !roomBusy.has(`${rm.room_name}__${day}__${per.id}`))
+          );
+          if (freeAll) room = freeAll.room_name;
         }
-        if (room) {
-          roomBusy.add(`${room}__${day}__${p1.id}`);
-          roomBusy.add(`${room}__${day}__${p2.id}`);
+
+        seq.forEach((per) => {
+          entries.push({
+            day_of_week: day,
+            period_id: per.id,
+            form_id: unit.req.form_id,
+            stream_id: unit.req.stream_id,
+            subject_id: unit.req.subject_id,
+            teacher_id: unit.req.teacher_id,
+            room,
+            is_double: true,
+            term,
+            year,
+          });
+          classBusy.add(slotKey(day, per.id, unit.req.form_id, unit.req.stream_id));
+          if (unit.req.teacher_id) {
+            teacherBusy.add(`${unit.req.teacher_id}__${day}__${per.id}`);
+          }
+          if (room) {
+            roomBusy.add(`${room}__${day}__${per.id}`);
+          }
+        });
+
+        if (unit.req.teacher_id) {
+          const tdk = `${unit.req.teacher_id}__${day}`;
+          teacherDayCount.set(tdk, (teacherDayCount.get(tdk) || 0) + sz);
+          teacherWeekCount.set(unit.req.teacher_id, (teacherWeekCount.get(unit.req.teacher_id) || 0) + sz);
         }
         const sdk = `${unit.req.form_id}__${unit.req.stream_id}__${unit.req.subject_id}__${day}`;
-        subjPerDay.set(sdk, (subjPerDay.get(sdk) || 0) + 2);
+        subjPerDay.set(sdk, (subjPerDay.get(sdk) || 0) + sz);
         continue;
       } else {
-        // Fallback: split unplaced double into 2 single cards
-        unplacedQueue.push({ ...unit, isDoublePair: false }, { ...unit, isDoublePair: false });
+        // Fallback if triple/double block can't fit intact: decompose into singles (or double + single for 3x)
+        if (sz === 3) {
+          unplacedQueue.push(
+            { ...unit, blockSize: 1 },
+            { ...unit, blockSize: 1 },
+            { ...unit, blockSize: 1 }
+          );
+        } else {
+          unplacedQueue.push({ ...unit, blockSize: 1 }, { ...unit, blockSize: 1 });
+        }
         continue;
       }
     }
@@ -803,6 +859,8 @@ export async function autoGenerateTimetable(
     remedialPeriods?: Period[];
     pinnedKeys?: Set<string>;
     extraDays?: string[];
+    allPeriods?: Period[];
+    blockRules?: Record<string, BlockRule>;
   }
 ): Promise<{
   entries: Entry[];
@@ -862,7 +920,9 @@ export async function autoGenerateTimetable(
       classrooms,
       subjectCategories,
       subjectNames,
-      forms
+      forms,
+      options?.allPeriods || [],
+      options?.blockRules || {}
     );
 
     const quality = scoreTimetableQuality(

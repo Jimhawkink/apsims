@@ -118,118 +118,91 @@ export default function GenerateTab() {
   const qualityShown = genResults?.quality || qualityBreakdown;
 
   return (
-    <div className="space-y-5">
-      {/* ── CANOPY AI SOLVER HERO ── */}
+    <div className="space-y-4">
+      {/* ── COMPACT SOLVER STUDIO BAR (NO BIG THEME BANNER) ── */}
       <div
-        className="relative overflow-hidden rounded-3xl p-6 text-white shadow-xl"
+        className="rounded-2xl p-4 border border-blue-200/80 shadow-2xs space-y-3"
         style={{
-          background: 'linear-gradient(125deg, #0b1e38 0%, #1e3a8a 46%, #047857 100%)',
+          background: 'linear-gradient(95deg, #ffffff 0%, #eff6ff 55%, #ecfdf5 100%)',
         }}
       >
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <Orb3D icon={<Cpu className="w-6 h-6" />} tone="cyan" size="lg" />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-black uppercase tracking-wider text-emerald-200">
-                  APSIMS ENGINE v3.0 · DEFEATING ASc TIMETABLES
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Orb3D icon={<Cpu className="w-5 h-5" />} tone="blue" size="sm" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="px-2 py-0.2 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[9.5px] font-black uppercase">
+                  Solver v3.0 · {settings.solverPasses || 8}-Pass + 2×/3× Blocks
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/30 text-[10px] font-black uppercase text-amber-200">
-                  {settings.solverPasses || 8}-Pass + Kempe Swap + Remedials
+                <span className="px-2 py-0.2 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[9.5px] font-black uppercase">
+                  {pinnedKeys.size} Locks Protected
                 </span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight mt-1">
-                Dual-Curriculum Auto-Generate Engine
+              <h1 className="text-base sm:text-lg font-black text-slate-900 tracking-tight mt-0.5 truncate">
+                Dual-Curriculum Auto-Generate Studio ({bTerm} {bYear})
               </h1>
-              <p className="text-xs text-sky-100/90 mt-0.5">
-                {bTerm} {bYear} • {cbcCardCount} CBC Cards · {kc844CardCount} 8-4-4 Cards · {pinnedKeys.size} Pinned Cell Locks
-              </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setShowSettings((v) => !v)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/12 hover:bg-white/20 border border-white/20 text-xs font-extrabold cursor-pointer transition-all"
-            >
-              <Sliders className="w-4 h-4" />
-              {showSettings ? 'Hide Constraints' : 'Configure Constraints'}
-            </button>
-
-            <button
-              type="button"
-              disabled={generating || scopedReqs.length === 0 || lessonPeriods.length === 0}
-              onClick={doGenerate}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-emerald-50 text-xs font-black shadow-lg hover:-translate-y-0.5 transition-all disabled:opacity-50 cursor-pointer"
-            >
-              {generating ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-blue-200 border-t-blue-700 rounded-full animate-spin" />
-                  Optimizing ({genProgress}%)...
-                </>
-              ) : (
-                <>
-                  <Zap className="w-4 h-4 text-blue-600" />
-                  Run {settings.solverPasses || 8}-Pass Solver Now
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Scope Selector & Metrics Strip */}
-        <div className="relative z-10 grid grid-cols-2 sm:grid-cols-5 gap-3 mt-5">
-          <div className="rounded-2xl bg-white/10 border border-white/15 p-3">
-            <div className="text-[10px] font-bold uppercase text-sky-200">Target Track</div>
-            <div className="flex gap-1 mt-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center bg-white border border-slate-200 p-1 rounded-xl">
               {(['ALL', 'CBC', '844'] as const).map((trk) => (
                 <button
                   key={trk}
                   type="button"
                   onClick={() => setSettings((s) => ({ ...s, targetCurriculum: trk }))}
-                  className={`flex-1 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
                     (settings.targetCurriculum || 'ALL') === trk
-                      ? 'bg-white text-slate-900'
-                      : 'bg-white/10 text-white hover:bg-white/20'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   {trk === '844' ? '8-4-4' : trk}
                 </button>
               ))}
             </div>
-          </div>
 
-          <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center">
-            <div className="text-xl font-black">{scopedReqs.length}</div>
-            <div className="text-[10px] font-bold uppercase text-sky-200">Active Subject Cards</div>
-          </div>
-          <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center">
-            <div className="text-xl font-black">{totalLessons}</div>
-            <div className="text-[10px] font-bold uppercase text-sky-200">Lessons to Place</div>
-          </div>
-          <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center">
-            <div className="text-xl font-black">{totalClasses}</div>
-            <div className="text-[10px] font-bold uppercase text-sky-200">Classes / Streams</div>
-          </div>
-          <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center">
-            <div className="text-xl font-black">
-              {slotsPerClass} <span className="text-xs font-bold text-amber-200">+{remedialPeriods.length * 6}R</span>
-            </div>
-            <div className="text-[10px] font-bold uppercase text-sky-200">Regular + Rem Capacity</div>
+            <button
+              type="button"
+              onClick={() => setShowSettings((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-extrabold cursor-pointer"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              {showSettings ? 'Hide Rules' : 'Rules'}
+            </button>
+
+            <button
+              type="button"
+              disabled={generating || scopedReqs.length === 0 || lessonPeriods.length === 0}
+              onClick={doGenerate}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-white text-xs font-black shadow-sm hover:opacity-95 disabled:opacity-50 cursor-pointer"
+              style={{ background: 'linear-gradient(95deg, #1d4ed8 0%, #059669 100%)' }}
+            >
+              {generating ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  Solving ({genProgress}%)...
+                </>
+              ) : (
+                <>
+                  <Zap className="w-3.5 h-3.5" />
+                  Run Solver ({totalLessons}L across {totalClasses} classes)
+                </>
+              )}
+            </button>
           </div>
         </div>
 
         {/* Live Progress Bar */}
         {generating && (
-          <div className="relative z-10 mt-4 rounded-2xl bg-slate-950/35 p-3 border border-white/15">
-            <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+          <div className="rounded-xl bg-blue-950/5 p-2.5 border border-blue-200">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-800 mb-1">
               <span>{progressMsg || 'Optimizing schedule...'}</span>
               <span className="font-mono">{genProgress}%</span>
             </div>
-            <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-white overflow-hidden border border-blue-200">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-emerald-300 via-cyan-300 to-white transition-all duration-300"
+                className="h-full rounded-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-300"
                 style={{ width: `${genProgress}%` }}
               />
             </div>

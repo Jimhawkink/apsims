@@ -201,46 +201,46 @@ export default function CBCTimetableTab() {
   };
 
   return (
-    <div className="space-y-5">
-      {/* ── DUAL CURRICULUM BANNER ── */}
+    <div className="space-y-3.5">
+      {/* ── SLIM DUAL CURRICULUM HEADER ── */}
       <div
-        className="rounded-3xl p-5 text-white shadow-lg"
-        style={{ background: 'linear-gradient(125deg, #064e3b 0%, #047857 45%, #1d4ed8 100%)' }}
+        className="rounded-2xl px-4 py-3 border border-emerald-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-3"
+        style={{ background: 'linear-gradient(95deg, #ffffff 0%, #ecfdf5 55%, #eff6ff 100%)' }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <Orb3D icon={<Compass className="w-6 h-6" />} tone="emerald" size="lg" />
-            <div>
-              <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-black uppercase tracking-wider text-emerald-100">
-                KENYA DUAL SYSTEM · KICD CBC + KNEC 8-4-4
+        <div className="flex items-center gap-3 min-w-0">
+          <Orb3D icon={<Compass className="w-5 h-5" />} tone="emerald" size="sm" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[9.5px] font-black uppercase">
+                KICD CBC + KNEC 8-4-4
               </span>
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight mt-1">
-                Dual CBC Pathways & 8-4-4 KCSE Curriculum Console
+              <h1 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">
+                Dual Curriculum Pathways & KCSE Console
               </h1>
-              <p className="text-xs text-emerald-100 mt-0.5">
-                {cbcForms.length} CBC Grades (JSS/Senior Pathways) • {eight44Forms.length} 8-4-4 Forms (KCSE) • {dualTeacherCount} Dual-Track Teachers
-              </p>
             </div>
+            <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+              {cbcForms.length} CBC Grades · {eight44Forms.length} 8-4-4 Forms · {dualTeacherCount} Dual-Track Teachers
+            </p>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-emerald-950 text-xs font-black shadow-sm cursor-pointer"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
-              Excel (.xlsx)
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintClass}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              Print Grid
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs cursor-pointer"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Excel (.xlsx)
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintClass}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            Print
+          </button>
         </div>
       </div>
 

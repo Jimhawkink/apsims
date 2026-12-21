@@ -92,10 +92,16 @@ export interface RemedialProgram {
   status: string;
 }
 
+export interface BlockRule {
+  blockSize: 1 | 2 | 3; // 1 = Single, 2 = Double (2 consecutive), 3 = Triple (3 consecutive)
+  blocksPerWeek?: number; // how many 2x or 3x blocks per week (default 1)
+}
+
 export interface UltraTimetableMeta {
   pinnedKeys: string[]; // `${day_of_week}__${period_id}__${form_id}__${stream_id}`
   includeSaturday: boolean;
   remedialNotes: Record<string, string>;
+  blockRules?: Record<string, BlockRule>; // `${form_id}__${stream_id}__${subject_id}`
 }
 
 export interface SchoolDetailsMeta {

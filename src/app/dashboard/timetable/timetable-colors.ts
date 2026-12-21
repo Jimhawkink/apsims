@@ -1,5 +1,5 @@
 // ─── APSIMS ULTRA — Colors, Constants & Utilities ──────────────────
-import type { Subject } from './timetable-types';
+import type { Entry, Period, Subject } from './timetable-types';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
 export const ALL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
@@ -90,4 +90,107 @@ export const PERIOD_TYPE_STYLES: Record<string, { bg: string; text: string; icon
 
 export function makePinKey(day: string, periodId: number, formId: number, streamId: number): string {
   return `${day}__${periodId}__${formId}__${streamId}`;
+}
+
+export function makeBlockRuleKey(formId: number, streamId: number, subjectId: number): string {
+  return `${formId}__${streamId}__${subjectId}`;
+}
+
+function parseHHMM(t?: string): number {
+  if (!t) return -1;
+  const [h, m] = t.slice(0, 5).split(':').map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : -1;
+}
+
+/** Sort periods chronologically using start_time (fallback period_number). */
+export function sortPeriodsChronologically(periods: Period[]): Period[] {
+  return [...periods].sort((a, b) => {
+    const am = parseHHMM(a.start_time);
+    const bm = parseHHMM(b.start_time);
+    if (am >= 0 && bm >= 0 && am !== bm) return am - bm;
+    return a.period_number - b.period_number;
+  });
+}
+
+/** True iff p1 immediately precedes p2 without any Break, Lunch, Assembly or Games in between. */
+export function arePeriodsContiguous(p1: Period, p2: Period, allPeriods: Period[]): boolean {
+  const chrono = sortPeriodsChronologically(allPeriods);
+  const i1 = chrono.findIndex((p) => p.id === p1.id);
+  const i2 = chrono.findIndex((p) => p.id === p2.id);
+  if (i1 < 0 || i2 !== i1 + 1) return false;
+  if (p1.period_type !== p2.period_type) return false;
+  const end1 = parseHHMM(p1.end_time);
+  const start2 = parseHHMM(p2.start_time);
+  if (end1 >= 0 && start2 >= 0 && start2 - end1 > 12) return false;
+  return true;
+}
+
+/** Returns `count` (1, 2, or 3) contiguous periods starting at `startPeriodId`, or [] if interrupted by a break or end of day. */
+export function findContiguousBlockPeriods(
+  startPeriodId: number,
+  count: number,
+  schedPeriods: Period[],
+  allPeriods: Period[]
+): Period[] {
+  const sortedSched = sortPeriodsChronologically(schedPeriods);
+  const idx = sortedSched.findIndex((p) => p.id === startPeriodId);
+  if (idx < 0 || idx + count > sortedSched.length) return [];
+  const block: Period[] = [sortedSched[idx]];
+  for (let offset = 1; offset < count; offset++) {
+    const prev = block[block.length - 1];
+    const next = sortedSched[idx + offset];
+    if (!arePeriodsContiguous(prev, next, allPeriods)) return [];
+    block.push(next);
+  }
+  return block;
+}
+
+/** Measures contiguous run length (1 = Single, 2 = Double, 3 = Triple) for an entry on that same day & class. */
+export function getEntryBlockSpan(
+  target: Entry,
+  dayClassEntries: Entry[],
+  allPeriods: Period[]
+): number {
+  if (!target.subject_id) return 1;
+  const chronoSched = sortPeriodsChronologically(
+    allPeriods.filter(
+      (p) => p.period_type === 'lesson' || p.period_type === 'remedial' || p.period_type === 'prep'
+    )
+  );
+  const pos = chronoSched.findIndex((p) => p.id === target.period_id);
+  if (pos < 0) return target.is_double ? 2 : 1;
+
+  const sameAt = (idx: number) => {
+    const per = chronoSched[idx];
+    if (!per) return null;
+    return dayClassEntries.find(
+      (e) =>
+        e.day_of_week === target.day_of_week &&
+        e.period_id === per.id &&
+        e.form_id === target.form_id &&
+        e.stream_id === target.stream_id &&
+        e.subject_id === target.subject_id
+    );
+  };
+
+  let left = pos;
+  while (
+    left > 0 &&
+    arePeriodsContiguous(chronoSched[left - 1], chronoSched[left], allPeriods) &&
+    sameAt(left - 1)
+  ) {
+    left--;
+  }
+  let right = pos;
+  while (
+    right < chronoSched.length - 1 &&
+    arePeriodsContiguous(chronoSched[right], chronoSched[right + 1], allPeriods) &&
+    sameAt(right + 1)
+  ) {
+    right++;
+  }
+  const run = right - left + 1;
+  if (run >= 3) return run;
+  if (run === 2 || target.is_double) return Math.max(run, 2);
+  return 1;
 }
