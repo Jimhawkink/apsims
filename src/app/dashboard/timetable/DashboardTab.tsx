@@ -273,9 +273,10 @@ export default function DashboardTab() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black uppercase tracking-wider">
                   {schoolDetails?.school_name || 'APSIMS KENYA SCHOOL'}
+                  {schoolDetails?.knec_code ? ` · KNEC ${schoolDetails.knec_code}` : ''}
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black uppercase tracking-wider">
-                  Dual CBC + 8-4-4 + Remedials
+                  Dual CBC + 8-4-4 + Remedials · Solver v3.0
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-black uppercase tracking-wider">
                   Quality Score: {qualityBreakdown.overallScore}%
