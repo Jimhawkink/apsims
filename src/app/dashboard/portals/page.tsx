@@ -612,6 +612,7 @@ export default function PortalsPage() {
                 onExportCSV={() => { exportPortalUsersCSV(filteredUsers, school); toast.success('Portal accounts CSV downloaded'); }}
                 onPrintCards={() => printPortalAccessCards(selectedUsers.length ? selectedUsers : pagedUsers, school)}
                 onRefresh={fetchAll}
+                onSwitchTab={(t) => setActiveTab(t)}
             />
 
             {/* 2. Toggleable 3D Orb & Wave KPI Deck */}

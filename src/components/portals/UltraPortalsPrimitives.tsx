@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import Link from 'next/link';
 import {
     Chart as ChartJS,
     CategoryScale,
@@ -151,8 +152,9 @@ export function Portal3DOrb({ icon, tone = 'blue', size = 'sm' }: { icon: React.
 }
 
 /**
- * APK-Styled AlphaSchool Canopy Header featuring the official School Campus Image
- * (`/alphaschool-campus-canopy.png` + crest lockup + blue bottom SVG wave matching LoginScreen APK!)
+ * APK-Styled AlphaSchool Canopy Header featuring the Staff Page Emerald-Navy-Blue top strip,
+ * unobstructed APK School Campus Canopy image (`/alphaschool-campus-canopy.png`) on the right,
+ * Gold Crest Lockup on the left, curved blue bottom wave, and compact action strips.
  */
 export function AlphaPortalsCanopyHeader({
     school,
@@ -173,6 +175,7 @@ export function AlphaPortalsCanopyHeader({
     onExportCSV,
     onPrintCards,
     onRefresh,
+    onSwitchTab,
 }: {
     school: SchoolBrandInfo;
     totalUsers: number;
@@ -192,136 +195,130 @@ export function AlphaPortalsCanopyHeader({
     onExportCSV: () => void;
     onPrintCards: () => void;
     onRefresh: () => void;
+    onSwitchTab: (tab: 'users' | 'notifications' | 'activity' | 'provisioning') => void;
 }) {
     const logoSrc = school.logo_url || '/school_logo.png';
     const motto = school.motto || school.school_motto || 'Educating for a Better Tomorrow';
 
     return (
-        <div className="relative overflow-hidden rounded-[22px] bg-white border border-blue-200/85 shadow-[0_10px_32px_-10px_rgba(10,79,211,0.20)] mb-3">
-            {/* ── Top Pearl White Hero Area with APK Campus Canopy Building Image on Right ── */}
-            <div className="relative px-4 sm:px-6 pt-3.5 pb-6 overflow-hidden" style={{ background: 'linear-gradient(180deg, #ffffff 0%, #f4f9ff 100%)' }}>
-                {/* Subtle Soft Ambient Glow Left */}
-                <div
-                    aria-hidden
-                    className="pointer-events-none absolute -top-10 -left-10 w-72 h-72 rounded-full opacity-35 blur-2xl"
-                    style={{ background: 'radial-gradient(circle, #bae6fd 0%, transparent 70%)' }}
-                />
-
-                {/* EXACT APK SCHOOL CAMPUS BUILDING IMAGE ON RIGHT (from apsims-mobile AlphaSchoolCanopyHeader) */}
-                <div className="pointer-events-none select-none hidden md:block absolute right-0 top-0 bottom-0 w-[440px] lg:w-[540px] overflow-hidden">
-                    <img
-                        src="/alphaschool-campus-canopy.png"
-                        alt="AlphaSchool Campus Building"
-                        className="absolute right-0 bottom-1 h-[108%] w-auto max-w-none object-contain object-right opacity-95"
-                    />
-                    {/* Soft left fade so action text on left stays super legible */}
-                    <div
-                        className="absolute inset-y-0 left-0 w-36"
-                        style={{ background: 'linear-gradient(90deg, #ffffff 0%, rgba(255,255,255,0.65) 45%, transparent 100%)' }}
-                    />
-                </div>
-
-                {/* Top Meta Status Pill Row */}
-                <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                    <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-blue-50/90 border border-blue-200/80 shadow-2xs">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        <span className="text-[10px] font-black uppercase tracking-wider text-blue-900">
-                            APSIMS Portals &amp; APK Access Control
+        <div className="relative overflow-hidden rounded-[20px] bg-white border border-blue-200/85 shadow-[0_8px_28px_-8px_rgba(10,79,211,0.18)] mb-3">
+            {/* ── 1. STAFF-PAGE PREMIUM TOP CANOPY STRIP (Emerald -> Navy -> Royal Blue Wave) ── */}
+            <div className="relative h-8 w-full overflow-hidden">
+                <svg className="absolute inset-0 w-full h-full" viewBox="0 0 1440 44" preserveAspectRatio="none">
+                    <defs>
+                        <linearGradient id="ptlApkCanopyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%" stopColor="#059669" />
+                            <stop offset="22%" stopColor="#047857" />
+                            <stop offset="48%" stopColor="#071e4e" />
+                            <stop offset="76%" stopColor="#1d4ed8" />
+                            <stop offset="100%" stopColor="#10b981" />
+                        </linearGradient>
+                        <linearGradient id="ptlApkCanopyHi" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%" stopColor="#34d399" stopOpacity="0.45" />
+                            <stop offset="50%" stopColor="#60a5fa" stopOpacity="0.35" />
+                            <stop offset="100%" stopColor="#a7f3d0" stopOpacity="0.4" />
+                        </linearGradient>
+                    </defs>
+                    <path d="M0,0 L1440,0 L1440,26 C1220,42 980,14 720,28 C460,42 220,16 0,32 Z" fill="url(#ptlApkCanopyGrad)" />
+                    <path d="M0,0 L1440,0 L1440,14 C1180,26 900,8 620,19 C340,30 160,10 0,20 Z" fill="url(#ptlApkCanopyHi)" />
+                </svg>
+                <div className="relative z-10 h-full px-3.5 sm:px-4 flex items-center justify-between text-white">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-black tracking-wider uppercase">
+                            <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse" />
+                            AlphaSchool Portals Canopy
                         </span>
-                        {school.registration_number && (
-                            <span className="text-[10px] font-bold text-slate-500">· MoE {school.registration_number}</span>
-                        )}
+                        <span className="hidden sm:inline text-white/50 text-xs">|</span>
+                        <span className="hidden sm:inline text-[10px] font-bold text-emerald-100 truncate">
+                            {school.school_name || 'APSIMS School Management'}
+                            {school.registration_number ? ` · MoE ${school.registration_number}` : ''}
+                            {school.knec_code ? ` · KNEC ${school.knec_code}` : ''}
+                        </span>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50/95 border border-emerald-200 text-emerald-800 text-[10px] font-black">
-                            {activeUsers}/{totalUsers} Active Users
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[9.5px] font-black tracking-wide">
+                            {activeUsers}/{totalUsers} ACTIVE
                         </span>
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-50/95 border border-amber-200 text-amber-800 text-[10px] font-black">
-                            {unreadAlerts} Unread Alerts
+                        <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-amber-400/25 border border-amber-300/40 text-amber-100 text-[9.5px] font-black">
+                            {unreadAlerts} Unread
                         </span>
                         {unprovisionedStudentsCount > 0 && (
                             <button
                                 type="button"
                                 onClick={onOpenProvisioning}
-                                className="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-black hover:bg-blue-700 shadow-2xs cursor-pointer"
+                                className="px-2 py-0.5 rounded-full bg-emerald-400/30 hover:bg-emerald-400/45 border border-emerald-200/45 text-white text-[9.5px] font-black cursor-pointer"
                             >
-                                +{unprovisionedStudentsCount} Unlinked Students
+                                +{unprovisionedStudentsCount} Unlinked
                             </button>
                         )}
                     </div>
                 </div>
+            </div>
 
-                {/* Brand Lockup Matching APK LoginScreen (`Alpha` + `School` + Circular Blue Crest Ring) */}
-                <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                        {/* Circular Animated Crest Ring matching AlphaSchoolCanopyHeader */}
-                        <div className="relative w-14 h-14 sm:w-16 sm:h-16 shrink-0 flex items-center justify-center">
-                            <svg className="absolute inset-0 w-full h-full" viewBox="0 0 80 80">
-                                <defs>
-                                    <linearGradient id="portalCrestRing" x1="0%" y1="0%" x2="100%" y2="100%">
-                                        <stop offset="0%" stopColor="#0A3D91" />
-                                        <stop offset="50%" stopColor="#1D4ED8" />
-                                        <stop offset="100%" stopColor="#38BDF8" />
-                                    </linearGradient>
-                                </defs>
-                                <path
-                                    d="M 22 68 A 32 32 0 1 1 56 12"
-                                    fill="none"
-                                    stroke="url(#portalCrestRing)"
-                                    strokeWidth="6.5"
-                                    strokeLinecap="round"
-                                />
-                            </svg>
-                            <img
-                                src={logoSrc}
-                                alt="School Crest"
-                                onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/school_logo.png'; }}
-                                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover bg-white shadow-sm"
+            {/* ── 2. CLEAN PEARL HERO BAND WITH UNOBSTRUCTED APK CAMPUS IMAGE ON RIGHT ── */}
+            <div className="relative px-4 sm:px-5 pt-2.5 pb-5 overflow-hidden" style={{ background: 'linear-gradient(180deg, #ffffff 0%, #f5f9ff 100%)' }}>
+                {/* Unobstructed Right-Aligned APK School Campus Canopy Building */}
+                <div className="pointer-events-none select-none hidden md:block absolute right-3 top-0 bottom-2 w-[300px] lg:w-[370px] overflow-hidden">
+                    <img
+                        src="/alphaschool-campus-canopy.png"
+                        alt="AlphaSchool Campus Building"
+                        className="w-full h-full object-contain object-right-bottom opacity-95"
+                    />
+                    <div
+                        className="absolute inset-y-0 left-0 w-16"
+                        style={{ background: 'linear-gradient(90deg, #ffffff 0%, rgba(255,255,255,0) 100%)' }}
+                    />
+                </div>
+
+                {/* Left Brand Lockup Matching APK LoginScreen */}
+                <div className="relative z-10 flex items-center gap-3.5 min-w-0 md:pr-[330px] lg:pr-[400px]">
+                    <div className="relative w-12 h-12 sm:w-14 sm:h-14 shrink-0 flex items-center justify-center">
+                        <svg className="absolute inset-0 w-full h-full" viewBox="0 0 80 80">
+                            <defs>
+                                <linearGradient id="portalCrestRing" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stopColor="#0A3D91" />
+                                    <stop offset="50%" stopColor="#1D4ED8" />
+                                    <stop offset="100%" stopColor="#38BDF8" />
+                                </linearGradient>
+                            </defs>
+                            <path
+                                d="M 22 68 A 32 32 0 1 1 56 12"
+                                fill="none"
+                                stroke="url(#portalCrestRing)"
+                                strokeWidth="6.5"
+                                strokeLinecap="round"
                             />
-                        </div>
-
-                        <div className="min-w-0">
-                            <div className="flex flex-wrap items-baseline gap-1.5">
-                                <span className="text-xl sm:text-2xl font-black text-[#042254] tracking-tight">Alpha</span>
-                                <span className="text-xl sm:text-2xl font-black text-[#1D4ED8] tracking-tight">School</span>
-                                <span className="ml-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9.5px] font-extrabold uppercase">
-                                    v5.0 Portals Command
-                                </span>
-                            </div>
-                            <div className="text-xs sm:text-sm font-extrabold text-slate-800 truncate">
-                                {school.school_name || 'APSIMS - Alpha Plus School Information Management System'}
-                            </div>
-                            <div className="text-[11px] font-semibold italic text-blue-700 truncate">
-                                &ldquo;{motto}&rdquo; · Parent, Student, Teacher, Bursar &amp; Principal Access Hub
-                            </div>
-                        </div>
+                        </svg>
+                        <img
+                            src={logoSrc}
+                            alt="School Crest"
+                            onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/school_logo.png'; }}
+                            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover bg-white shadow-sm"
+                        />
                     </div>
 
-                    {/* Thumbnail Preview Pill of Campus Login Screen (APK + Web Courtyard Image) */}
-                    <div className="flex items-center gap-2 shrink-0">
-                        <button
-                            type="button"
-                            onClick={onOpenApkPreview}
-                            className="group flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl bg-white/95 hover:bg-white border border-blue-200 shadow-sm hover:shadow-md transition-all cursor-pointer"
-                            title="Preview School Login Screen & APK Campus Branding"
-                        >
-                            <div className="w-12 h-9 rounded-xl overflow-hidden border border-slate-200 relative shrink-0">
-                                <img src="/login-bg.png" alt="APSIMS School Login Campus" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                            </div>
-                            <div className="text-left pr-1">
-                                <div className="text-[10.5px] font-black text-slate-900 flex items-center gap-1">
-                                    <FiSmartphone size={11} className="text-blue-600" />
-                                    APK &amp; Web Login
-                                </div>
-                                <div className="text-[9.5px] font-bold text-blue-600">View School Branding →</div>
-                            </div>
-                        </button>
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-lg sm:text-xl font-black text-[#042254] tracking-tight">Alpha</span>
+                            <span className="text-lg sm:text-xl font-black text-[#1D4ED8] tracking-tight">School</span>
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9.5px] font-extrabold uppercase">
+                                v5.0 Portals Command
+                            </span>
+                            <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9.5px] font-extrabold uppercase">
+                                5-Role APK Sync
+                            </span>
+                        </div>
+                        <div className="text-xs sm:text-sm font-extrabold text-slate-800 truncate">
+                            {school.school_name || 'APSIMS - Alpha Plus School Information Management System'}
+                        </div>
+                        <div className="text-[11px] font-semibold italic text-blue-700 truncate">
+                            &ldquo;{motto}&rdquo; · Parent, Student, Teacher, Bursar &amp; Principal Portal Access Hub
+                        </div>
                     </div>
                 </div>
 
-                {/* Exact APK Bottom Curved Blue Wave (`headerWaveGrad`) */}
-                <div className="pointer-events-none absolute left-0 right-0 bottom-0 h-5">
+                {/* Glossy APK Curved Blue Bottom Wave */}
+                <div className="pointer-events-none absolute left-0 right-0 bottom-0 h-4">
                     <svg className="w-full h-full" viewBox="0 0 1200 28" preserveAspectRatio="none">
                         <defs>
                             <linearGradient id="portalHeroWave" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -337,8 +334,8 @@ export function AlphaPortalsCanopyHeader({
                 </div>
             </div>
 
-            {/* ── Compact Action Deck Bar Directly Below Wave ── */}
-            <div className="px-4 py-2.5 bg-white flex flex-wrap items-center justify-between gap-2 border-t border-blue-100">
+            {/* ── 3. ACTION COMMAND BAR ── */}
+            <div className="px-3.5 sm:px-4 py-2 bg-white flex flex-wrap items-center justify-between gap-2 border-t border-blue-100">
                 <div className="flex flex-wrap items-center gap-1.5">
                     <button
                         type="button"
@@ -365,6 +362,15 @@ export function AlphaPortalsCanopyHeader({
                     >
                         <FiBell size={13} /> Broadcast Alert
                     </button>
+
+                    <button
+                        type="button"
+                        onClick={onOpenApkPreview}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11.5px] font-extrabold bg-cyan-50 text-cyan-800 border border-cyan-200 hover:bg-cyan-100 transition-all cursor-pointer"
+                        title="Preview APK Mobile Login Theme & Share Portal Link"
+                    >
+                        <FiSmartphone size={13} /> APK Showcase
+                    </button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -389,7 +395,7 @@ export function AlphaPortalsCanopyHeader({
                         type="button"
                         onClick={onPrintCards}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100 cursor-pointer"
-                        title="Print Portal Login Cards with School Logo & Campus Banner"
+                        title="Print Portal Login Cards with School Crest & Canopy Banner"
                     >
                         <FiPrinter size={12} /> Print Passes
                     </button>
@@ -426,6 +432,58 @@ export function AlphaPortalsCanopyHeader({
                         <FiRefreshCw size={13} className={loading ? 'animate-spin' : ''} />
                     </button>
                 </div>
+            </div>
+
+            {/* ── 4. STAFF-STYLE BOTTOM SUITE QUICK RIBBON ── */}
+            <div className="px-3.5 sm:px-4 py-1.5 bg-slate-50/90 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto">
+                <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-400 mr-1 shrink-0">Portals Suite:</span>
+                <button
+                    type="button"
+                    onClick={() => onSwitchTab('users')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border text-blue-700 bg-blue-50 border-blue-200 shrink-0 hover:shadow-2xs cursor-pointer"
+                >
+                    <FiUsers size={11} /> Accounts Directory
+                </button>
+                <button
+                    type="button"
+                    onClick={() => onSwitchTab('notifications')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border text-amber-700 bg-amber-50 border-amber-200 shrink-0 hover:shadow-2xs cursor-pointer"
+                >
+                    <FiBell size={11} /> Push Notifications
+                </button>
+                <button
+                    type="button"
+                    onClick={() => onSwitchTab('activity')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border text-emerald-700 bg-emerald-50 border-emerald-200 shrink-0 hover:shadow-2xs cursor-pointer"
+                >
+                    <FiActivity size={11} /> Login Audit
+                </button>
+                <button
+                    type="button"
+                    onClick={() => onSwitchTab('provisioning')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border text-indigo-700 bg-indigo-50 border-indigo-200 shrink-0 hover:shadow-2xs cursor-pointer"
+                >
+                    <FiZap size={11} /> Auto-Provision
+                </button>
+                <Link
+                    href="/portal/login"
+                    target="_blank"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border text-cyan-700 bg-cyan-50 border-cyan-200 shrink-0 hover:shadow-2xs"
+                >
+                    <FiSmartphone size={11} /> Open Portal Login ↗
+                </Link>
+                <Link
+                    href="/dashboard/hr-payroll/staff"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border text-purple-700 bg-purple-50 border-purple-200 shrink-0 hover:shadow-2xs"
+                >
+                    <FiShield size={11} /> Staff Directory
+                </Link>
+                <Link
+                    href="/dashboard/students"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border text-teal-700 bg-teal-50 border-teal-200 shrink-0 hover:shadow-2xs"
+                >
+                    <FiUsers size={11} /> Students Directory
+                </Link>
             </div>
         </div>
     );

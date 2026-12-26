@@ -214,9 +214,9 @@ export function PortalUserFormModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose}>
+        <div className="fixed inset-x-0 top-[70px] sm:top-[78px] bottom-0 z-[65] bg-slate-900/55 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto" onClick={onClose}>
             <div
-                className="bg-white rounded-3xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-blue-100"
+                className="bg-white rounded-3xl w-full max-w-xl max-h-[calc(100vh-108px)] flex flex-col overflow-hidden shadow-2xl border border-blue-100"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* APK-Styled Modal Canopy Header */}
@@ -478,9 +478,9 @@ export function PortalDossier360Modal({
     const wa = formatKenyanWA(user.phone);
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose}>
+        <div className="fixed inset-x-0 top-[70px] sm:top-[78px] bottom-0 z-[65] bg-slate-900/55 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto" onClick={onClose}>
             <div
-                className="bg-white rounded-3xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-blue-200"
+                className="bg-white rounded-3xl w-full max-w-3xl max-h-[calc(100vh-108px)] flex flex-col overflow-hidden shadow-2xl border border-blue-200"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* APK Canopy Banner Top */}
@@ -762,14 +762,14 @@ export function ApkBrandingPreviewModal({
     const portalUrl = typeof window !== 'undefined' ? `${window.location.origin}/portal/login` : '/portal/login';
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose}>
-            <div className="bg-white rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-blue-200" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-x-0 top-[70px] sm:top-[78px] bottom-0 z-[65] bg-slate-900/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto" onClick={onClose}>
+            <div className="bg-white rounded-3xl w-full max-w-4xl max-h-[calc(100vh-108px)] flex flex-col overflow-hidden shadow-2xl border border-blue-200" onClick={(e) => e.stopPropagation()}>
                 <div className="px-6 py-4 text-white flex items-center justify-between" style={{ background: 'linear-gradient(95deg, #071e4e, #1d4ed8, #047857)' }}>
                     <div className="flex items-center gap-2.5">
                         <FiSmartphone size={18} />
                         <div>
-                            <h3 className="text-base font-black">APSIMS School Login Screen &amp; Campus Visual Showcase</h3>
-                            <p className="text-[11px] text-blue-100">Live brand preview shared across APSIMS Mobile APK v5.0 &amp; Web Portal</p>
+                            <h3 className="text-base font-black">APSIMS Mobile APK &amp; Portal Branding Showcase</h3>
+                            <p className="text-[11px] text-blue-100">Official AlphaSchool campus canopy branding shared across all 5 APK portals</p>
                         </div>
                     </div>
                     <button type="button" onClick={onClose} className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center cursor-pointer">
@@ -813,18 +813,21 @@ export function ApkBrandingPreviewModal({
                         </div>
                     </div>
 
-                    {/* Right: Web Campus Login Courtyard Image & Portal Links */}
+                    {/* Right: APK School Canopy Showcase & Portal Link */}
                     <div className="md:col-span-7 space-y-3.5">
-                        <div className="rounded-2xl overflow-hidden border border-blue-200 shadow-md relative bg-slate-900">
-                            <img src="/login-bg.png" alt="APSIMS Campus Courtyard" className="w-full h-56 object-cover" />
-                            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-slate-950/30 flex flex-col justify-end p-4 text-white">
-                                <div className="text-sm font-black uppercase tracking-wide">{school.school_name || 'AlphaSchool APSIMS'}</div>
-                                <div className="text-[11px] text-cyan-200 font-semibold">{motto}</div>
+                        <div className="rounded-2xl overflow-hidden border border-blue-200 shadow-md bg-gradient-to-br from-white via-sky-50 to-blue-100 p-4">
+                            <div className="flex items-center gap-3 mb-2">
+                                <img src={logoSrc} onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/school_logo.png'; }} alt="School Crest" className="w-11 h-11 rounded-full border-2 border-blue-600 bg-white object-cover" />
+                                <div>
+                                    <div className="text-sm font-black text-slate-900 uppercase">{school.school_name || 'AlphaSchool APSIMS'}</div>
+                                    <div className="text-[11px] font-bold text-blue-700 italic">&ldquo;{motto}&rdquo;</div>
+                                </div>
                             </div>
+                            <img src="/alphaschool-campus-canopy.png" alt="AlphaSchool Campus Building" className="w-full h-44 object-contain" />
                         </div>
 
                         <div className="bg-white rounded-2xl p-4 border border-blue-100 space-y-2">
-                            <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">Shareable Web Portal Sign-In URL</div>
+                            <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">Shareable Web &amp; APK Portal URL</div>
                             <div className="flex items-center gap-2">
                                 <input readOnly value={portalUrl} className={`${inputCls} font-mono`} />
                                 <button
@@ -890,9 +893,9 @@ export function NotificationDispatchModal({
     ];
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose}>
-            <div className="bg-white rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl border border-blue-200" onClick={(e) => e.stopPropagation()}>
-                <div className="px-6 py-4 text-white flex items-center justify-between" style={{ background: 'linear-gradient(95deg, #1d4ed8, #0891b2)' }}>
+        <div className="fixed inset-x-0 top-[70px] sm:top-[78px] bottom-0 z-[65] bg-slate-900/55 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto" onClick={onClose}>
+            <div className="bg-white rounded-3xl w-full max-w-lg max-h-[calc(100vh-108px)] flex flex-col overflow-hidden shadow-2xl border border-blue-200" onClick={(e) => e.stopPropagation()}>
+                <div className="px-6 py-4 text-white flex items-center justify-between shrink-0" style={{ background: 'linear-gradient(95deg, #1d4ed8, #0891b2)' }}>
                     <div className="flex items-center gap-2.5">
                         <FiBell size={18} />
                         <div>
@@ -905,7 +908,7 @@ export function NotificationDispatchModal({
                     </button>
                 </div>
 
-                <div className="p-5 space-y-4">
+                <div className="p-5 space-y-4 overflow-y-auto flex-1">
                     {/* Quick Templates */}
                     <div>
                         <label className={labelCls}>Quick Templates</label>
@@ -1051,8 +1054,8 @@ export function GeneratedCredentialsModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4" onClick={onClose}>
-            <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-emerald-200" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-x-0 top-[70px] sm:top-[78px] bottom-0 z-[65] bg-slate-900/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto" onClick={onClose}>
+            <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[calc(100vh-108px)] flex flex-col overflow-hidden shadow-2xl border border-emerald-200" onClick={(e) => e.stopPropagation()}>
                 <div className="px-6 py-4 text-white flex items-center justify-between" style={{ background: 'linear-gradient(95deg, #047857, #1d4ed8)' }}>
                     <div className="flex items-center gap-2.5">
                         <FiKey size={18} />

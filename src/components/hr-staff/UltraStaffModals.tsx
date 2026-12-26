@@ -76,8 +76,8 @@ export function StaffFormModal({
     const est = calcKenyaPayrollEstimate(form.basic_salary);
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-blue-100">
+        <div className="fixed inset-x-0 top-[70px] sm:top-[78px] bottom-0 z-[65] bg-slate-900/55 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[calc(100vh-108px)] flex flex-col overflow-hidden shadow-2xl border border-blue-100">
                 {/* APK Canopy Modal Header */}
                 <div
                     className="px-6 py-4 text-white flex items-center justify-between shrink-0"
@@ -462,8 +462,8 @@ export function StaffDossier360Modal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-blue-200">
+        <div className="fixed inset-x-0 top-[70px] sm:top-[78px] bottom-0 z-[65] bg-slate-900/55 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div className="bg-white rounded-3xl w-full max-w-3xl max-h-[calc(100vh-108px)] flex flex-col overflow-hidden shadow-2xl border border-blue-200">
                 {/* APK Canopy Header */}
                 <div
                     className="px-6 py-5 text-white relative shrink-0"
@@ -966,7 +966,7 @@ export function StaffImportCSVModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-x-0 top-[70px] sm:top-[78px] bottom-0 z-[65] bg-slate-900/55 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
             <div className="bg-white rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl border border-blue-100">
                 <div
                     className="px-6 py-4 text-white flex items-center justify-between"
@@ -1049,7 +1049,7 @@ export function BulkOpsModal({
     const [busy, setBusy] = useState(false);
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-x-0 top-[70px] sm:top-[78px] bottom-0 z-[65] bg-slate-900/55 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
             <div className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl border border-blue-100">
                 <div className="px-5 py-4 text-white flex items-center justify-between" style={{ background: 'linear-gradient(95deg, #071e4e, #1d4ed8)' }}>
                     <div className="flex items-center gap-2">
@@ -1134,8 +1134,8 @@ export function BatchAttendanceModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-emerald-200">
+        <div className="fixed inset-x-0 top-[70px] sm:top-[78px] bottom-0 z-[65] bg-slate-900/55 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[calc(100vh-108px)] flex flex-col overflow-hidden shadow-2xl border border-emerald-200">
                 <div className="px-6 py-4 text-white flex items-center justify-between" style={{ background: 'linear-gradient(95deg, #047857, #0f294a)' }}>
                     <div className="flex items-center gap-2.5">
                         <FiClock size={18} />
@@ -1231,7 +1231,7 @@ export function QuickLeaveModal({
     const [saving, setSaving] = useState(false);
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-x-0 top-[70px] sm:top-[78px] bottom-0 z-[65] bg-slate-900/55 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
             <div className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl border border-cyan-200">
                 <div className="px-5 py-4 text-white flex items-center justify-between" style={{ background: 'linear-gradient(95deg, #0891b2, #1d4ed8)' }}>
                     <div className="flex items-center gap-2">
