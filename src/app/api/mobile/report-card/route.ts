@@ -2,13 +2,10 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { getActiveServerSupabase } from '@/lib/db-routing';
 
-function getSb() {
-    return createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    );
+async function getSb() {
+    return getActiveServerSupabase(true);
 }
 
 /*
@@ -28,7 +25,7 @@ export async function GET(req: NextRequest) {
 
         if (!student_id || !phone) return NextResponse.json({ error: 'Missing student_id or phone' }, { status: 400 });
 
-        const sb = getSb();
+        const sb = await getSb();
 
         // ─── Verify mobile user is linked to this student ───
         const { data: mobileUser } = await sb.from('school_mobile_users')

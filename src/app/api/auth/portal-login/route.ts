@@ -1,15 +1,14 @@
 export const dynamic = 'force-dynamic'; // db: zkamuhvrmazozhudbtuw
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyPassword, isBcryptHash, hashPassword, setSessionCookie, checkRateLimit, recordFailedAttempt, clearFailedAttempts, auditLog } from '@/lib/auth';
+import { getActiveServerSupabase } from '@/lib/db-routing';
 
-function getSupabase() {
-  const { createClient } = require('@supabase/supabase-js');
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+async function getSupabase() {
+  return getActiveServerSupabase(false);
 }
 
-function getServiceClient() {
-  const { createClient } = require('@supabase/supabase-js');
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+async function getServiceClient() {
+  return getActiveServerSupabase(true);
 }
 
 export async function POST(req: NextRequest) {
@@ -38,7 +37,7 @@ export async function POST(req: NextRequest) {
   }
 
   // ─── Lookup Portal User (no joins — avoids FK constraint issues) ───
-  const supabase = getSupabase();
+  const supabase = await getSupabase();
   const { data, error } = await supabase
     .from('school_portal_users')
     .select('*')
@@ -84,7 +83,7 @@ export async function POST(req: NextRequest) {
   }
 
   // ─── Use service role for write operations (bypasses RLS) ───
-  const svc = getServiceClient();
+  const svc = await getServiceClient();
 
   // ─── Auto-upgrade plaintext passwords to bcrypt ───
   if (!isBcryptHash(data.password_hash)) {

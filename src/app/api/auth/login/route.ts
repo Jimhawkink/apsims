@@ -1,13 +1,10 @@
 ﻿export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyPassword, isBcryptHash, hashPassword, setSessionCookie, checkRateLimit, recordFailedAttempt, clearFailedAttempts, auditLog } from '@/lib/auth';
+import { getActiveServerSupabase } from '@/lib/db-routing';
 
-function getSupabase() {
-  const { createClient } = require('@supabase/supabase-js');
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+async function getSupabase() {
+  return getActiveServerSupabase(true);
 }
 
 export async function POST(req: NextRequest) {
@@ -49,7 +46,7 @@ export async function POST(req: NextRequest) {
   }
 
   // ─── Lookup User ───
-  const supabase = getSupabase();
+  const supabase = await getSupabase();
   const { data, error } = await supabase
     .from('school_users')
     .select('*')

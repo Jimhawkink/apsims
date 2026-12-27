@@ -1,11 +1,6 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-
-const getSb = () => createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+import { getActiveServerSupabase } from '@/lib/db-routing';
 
 /* GET /api/mobile/notifications?student_id=X&phone=07XX */
 export async function GET(req: NextRequest) {
@@ -13,7 +8,7 @@ export async function GET(req: NextRequest) {
     const phone = req.nextUrl.searchParams.get('phone')?.replace(/\s/g,'').replace(/^\+?254/,'0');
     if (!student_id || !phone) return NextResponse.json({ error:'Missing params' }, { status:400 });
 
-    const sb = getSb();
+    const sb = await getActiveServerSupabase(true);
     const { data: mu } = await sb.from('school_mobile_users').select('student_id').eq('guardian_phone', phone).eq('is_active', true).single();
     if (!mu || String(mu.student_id) !== String(student_id)) return NextResponse.json({ error:'Unauthorized' }, { status:403 });
 

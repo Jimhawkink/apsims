@@ -1,13 +1,6 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
-
-function getServiceClient() {
-  const { createClient } = require('@supabase/supabase-js');
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
-}
+import { getActiveServerSupabase } from '@/lib/db-routing';
 
 // PATCH: Toggle is_active status
 export async function PATCH(req: NextRequest) {
@@ -17,7 +10,7 @@ export async function PATCH(req: NextRequest) {
   const { id, is_active } = body;
   if (!id) return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
 
-  const supabase = getServiceClient();
+  const supabase = await getActiveServerSupabase(true);
   const { data, error } = await supabase
     .from('school_portal_users')
     .update({ is_active })

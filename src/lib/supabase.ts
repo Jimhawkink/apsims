@@ -1,10 +1,5 @@
 ﻿import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-const supabaseUrl     = process.env.NEXT_PUBLIC_SUPABASE_URL     || '';
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-
-let _supabase: SupabaseClient<any, 'public', any> | null = null;
-
 // ── Build-safe no-op client ──────────────────────────────────────────────────
 function createNoopProxy(): any {
   const noop: any = new Proxy(
@@ -71,18 +66,129 @@ export function getSchoolSection(): 'primary' | 'secondary' | 'both' {
   }
 }
 
-// ── Plain Supabase client — NO query interception ────────────────────────────
-// Removing the proxy interceptor that was filtering school_forms/school_subjects
-// globally. That approach broke 100+ pages that depend on full form data.
-//
-// Primary-specific pages fetch with explicit .eq('section','primary') filters
-// where needed. All other pages work normally.
+const DEFAULT_SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+const DEFAULT_SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const RUNTIME_DB_STORAGE_KEY = 'apsims_active_db_config';
+
+export interface ClientRuntimeDbConfig {
+  url: string;
+  anonKey: string;
+  projectName?: string;
+  version?: number;
+  switchedAt?: string;
+}
+
+let activeUrl = DEFAULT_SUPABASE_URL;
+let activeAnonKey = DEFAULT_SUPABASE_ANON_KEY;
+let _supabase: SupabaseClient<any, 'public', any> | null = null;
+let _bootstrappedPromise: Promise<ClientRuntimeDbConfig | null> | null = null;
+
+function readBrowserStoredDbConfig(): ClientRuntimeDbConfig | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(RUNTIME_DB_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.url && parsed?.anonKey) {
+      return {
+        url: String(parsed.url).trim().replace(/\/+$/, ''),
+        anonKey: String(parsed.anonKey).trim(),
+        projectName: parsed.projectName,
+        version: Number(parsed.version) || 1,
+        switchedAt: parsed.switchedAt,
+      };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+export function getRuntimeSupabaseConfig(): ClientRuntimeDbConfig {
+  if (typeof window !== 'undefined') {
+    const stored = readBrowserStoredDbConfig();
+    if (stored?.url && stored?.anonKey && (stored.url !== activeUrl || stored.anonKey !== activeAnonKey)) {
+      activeUrl = stored.url;
+      activeAnonKey = stored.anonKey;
+      _supabase = null;
+    }
+  }
+  return {
+    url: activeUrl || DEFAULT_SUPABASE_URL,
+    anonKey: activeAnonKey || DEFAULT_SUPABASE_ANON_KEY,
+  };
+}
+
+export function setRuntimeSupabaseConfig(
+  cfg: ClientRuntimeDbConfig | null,
+  persist = true
+): void {
+  const nextUrl = (cfg?.url || DEFAULT_SUPABASE_URL).trim().replace(/\/+$/, '');
+  const nextKey = (cfg?.anonKey || DEFAULT_SUPABASE_ANON_KEY).trim();
+  const changed = nextUrl !== activeUrl || nextKey !== activeAnonKey;
+  activeUrl = nextUrl;
+  activeAnonKey = nextKey;
+  if (changed) {
+    _supabase = null;
+  }
+  if (typeof window !== 'undefined' && persist) {
+    try {
+      if (!cfg || (nextUrl === DEFAULT_SUPABASE_URL.replace(/\/+$/, '') && nextKey === DEFAULT_SUPABASE_ANON_KEY)) {
+        window.localStorage.removeItem(RUNTIME_DB_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(
+          RUNTIME_DB_STORAGE_KEY,
+          JSON.stringify({
+            url: nextUrl,
+            anonKey: nextKey,
+            projectName: cfg.projectName || 'Switched Supabase Project',
+            version: cfg.version || 1,
+            switchedAt: cfg.switchedAt || new Date().toISOString(),
+          })
+        );
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
+export async function bootstrapClientSupabaseFromServer(force = false): Promise<ClientRuntimeDbConfig | null> {
+  if (typeof window === 'undefined') return null;
+  if (!force && _bootstrappedPromise) return _bootstrappedPromise;
+  _bootstrappedPromise = (async () => {
+    try {
+      const res = await fetch('/api/system/db-config', { cache: 'no-store' });
+      if (!res.ok) return getRuntimeSupabaseConfig();
+      const json = await res.json();
+      if (json?.url && json?.anonKey) {
+        const nextCfg: ClientRuntimeDbConfig = {
+          url: String(json.url).trim().replace(/\/+$/, ''),
+          anonKey: String(json.anonKey).trim(),
+          projectName: json.projectName,
+          version: Number(json.version) || 1,
+          switchedAt: json.switchedAt,
+        };
+        setRuntimeSupabaseConfig(nextCfg, true);
+        return nextCfg;
+      }
+    } catch {
+      // Network offline or API unavailable - continue with stored/default client
+    }
+    return getRuntimeSupabaseConfig();
+  })();
+  return _bootstrappedPromise;
+}
+
+// ── Dynamic Proxy Supabase client ────────────────────────────────────────────
+// Supports Super-Admin live switching between Supabase projects seamlessly!
 // ────────────────────────────────────────────────────────────────────────────
 export const supabase = new Proxy({} as SupabaseClient<any, 'public', any>, {
   get(_, prop) {
-    if (!supabaseUrl || !supabaseAnonKey) return createNoopProxy();
+    const cfg = getRuntimeSupabaseConfig();
+    if (!cfg.url || !cfg.anonKey) return createNoopProxy();
     if (!_supabase) {
-      _supabase = createClient<any>(supabaseUrl, supabaseAnonKey);
+      _supabase = createClient<any>(cfg.url, cfg.anonKey);
     }
     const val = (_supabase as any)[prop as string];
     return typeof val === 'function' ? val.bind(_supabase) : val;

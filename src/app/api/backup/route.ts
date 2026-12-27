@@ -1,68 +1,50 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
-import { createClient } from '@supabase/supabase-js';
-
-function getServiceClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
-}
-
-// All school tables to backup
-const BACKUP_TABLES = [
-  'school_details', 'school_users', 'school_forms', 'school_streams', 'school_terms',
-  'school_subjects', 'school_students', 'school_teachers', 'school_support_teachers',
-  'school_subordinate_staff', 'school_classes', 'school_subject_teachers',
-  'school_fee_structures', 'school_fee_payments', 'school_grading_system',
-  'school_exam_types', 'school_exam_results', 'school_exam_marks',
-  'school_attendance', 'school_daily_attendance',
-  'school_expenses', 'school_expense_categories', 'school_income',
-  'school_assets', 'school_payroll', 'school_timetable_entries', 'school_timetable_periods',
-  'school_schemes_of_work', 'school_scheme_weeks', 'school_scheme_lessons',
-  'school_topics', 'school_discipline_records', 'school_message_logs',
-  'school_portal_users', 'school_parent_students', 'school_portal_notifications',
-  'school_health_records', 'school_health_allergies',
-  'school_question_bank', 'school_whatsapp_delivery',
-  'school_mpesa_config', 'school_mpesa_transactions',
-  'school_leave_out_records', 'school_visitor_log',
-  'school_store_items', 'school_rim_paper_records',
-  'school_clinic_visits', 'school_bus_passes', 'school_alumni',
-  'school_backup_logs',
-];
+import { getActiveDbConfig, getActiveServerSupabase, isSuperAdminRole } from '@/lib/db-routing';
+import { ALL_APSIMS_TABLES, APSIMS_TABLE_GROUPS } from '@/lib/db-tables';
 
 /**
  * GET /api/backup
- * Full database backup — exports all school tables as JSON
- * Only Admin and Principal can trigger backups
+ * Full database backup across ALL APSIMS tables (170+ tables in FK order).
+ * Supports filtering by ?tables=comma,list or ?group=finance
+ * Allowed for Admin, Principal, and Super Admin.
  */
 export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const allowedRoles = ['Admin', 'Principal'];
-  if (!allowedRoles.map(r => r.toLowerCase()).includes(session.role?.toLowerCase())) {
-    return NextResponse.json({ error: 'Forbidden: Admin or Principal role required' }, { status: 403 });
+  const roleLower = (session.role || '').toLowerCase().trim();
+  const isAllowed = isSuperAdminRole(roleLower) || roleLower === 'admin' || roleLower === 'principal';
+  if (!isAllowed) {
+    return NextResponse.json({ error: 'Forbidden: Super Admin, Admin or Principal role required' }, { status: 403 });
   }
 
   const { searchParams } = new URL(req.url);
-  const format = searchParams.get('format') || 'json'; // json or csv
-  const tablesParam = searchParams.get('tables'); // comma-separated list or 'all'
+  const tablesParam = searchParams.get('tables');
+  const groupParam = searchParams.get('group');
 
-  const supabase = getServiceClient();
+  let tablesToBackup: string[] = [...ALL_APSIMS_TABLES];
+  if (tablesParam && tablesParam !== 'all') {
+    tablesToBackup = tablesParam.split(',').map((t) => t.trim()).filter(Boolean);
+  } else if (groupParam && groupParam !== 'all') {
+    const group = APSIMS_TABLE_GROUPS.find((g) => g.id === groupParam);
+    if (group) tablesToBackup = [...group.tables];
+  }
 
-  const tablesToBackup = tablesParam && tablesParam !== 'all'
-    ? tablesParam.split(',').map(t => t.trim())
-    : BACKUP_TABLES;
+  const activeCfg = await getActiveDbConfig();
+  const supabase = await getActiveServerSupabase(true);
 
   const backup: Record<string, any> = {
     _meta: {
-      version: '2.0',
+      version: '3.0',
       created_at: new Date().toISOString(),
       created_by: session.full_name || session.username,
+      source_project: activeCfg.projectName,
+      source_url: activeCfg.url,
       table_count: 0,
       total_records: 0,
+      table_counts: {} as Record<string, number>,
       format: 'APSIMS Full Database Backup',
     },
   };
@@ -73,70 +55,90 @@ export async function GET(req: NextRequest) {
 
   for (const table of tablesToBackup) {
     try {
-      // Fetch all rows — Supabase limits to 1000 by default, we paginate
-      let allRows: any[] = [];
+      const allRows: any[] = [];
       let page = 0;
       const pageSize = 1000;
       let hasMore = true;
+      let useOrderById = true;
 
       while (hasMore) {
-        const { data, error } = await supabase
+        let query = supabase
           .from(table)
           .select('*')
-          .range(page * pageSize, (page + 1) * pageSize - 1)
-          .order('id', { ascending: true });
+          .range(page * pageSize, (page + 1) * pageSize - 1);
+
+        if (useOrderById) {
+          query = query.order('id', { ascending: true });
+        }
+
+        let { data, error } = await query;
+
+        // Gracefully retry without .order('id') for tables that use composite PKs or non-id PKs
+        if (error && useOrderById && /column .*id.* does not exist/i.test(error.message || '')) {
+          useOrderById = false;
+          const retry = await supabase
+            .from(table)
+            .select('*')
+            .range(page * pageSize, (page + 1) * pageSize - 1);
+          data = retry.data;
+          error = retry.error;
+        }
 
         if (error) {
-          // Table might not exist — skip silently
-          errors.push(`${table}: ${error.message}`);
+          if (!/does not exist|schema cache|Could not find the table/i.test(error.message || '')) {
+            errors.push(`${table}: ${error.message}`);
+          }
           hasMore = false;
           break;
         }
 
-        if (data && data.length > 0) {
-          allRows = allRows.concat(data);
-          page++;
-          hasMore = data.length === pageSize;
-        } else {
+        if (!data || data.length === 0) {
           hasMore = false;
+        } else {
+          allRows.push(...data);
+          if (data.length < pageSize) hasMore = false;
+          page++;
         }
       }
 
-      if (allRows.length > 0 || !errors.find(e => e.startsWith(table))) {
+      if (allRows.length > 0) {
         backup[table] = allRows;
+        backup._meta.table_counts[table] = allRows.length;
         totalRecords += allRows.length;
         tableCount++;
       }
     } catch (err: any) {
-      errors.push(`${table}: ${err.message}`);
+      errors.push(`${table}: ${err?.message || 'Unexpected error'}`);
     }
   }
 
   backup._meta.table_count = tableCount;
   backup._meta.total_records = totalRecords;
-  backup._meta.errors = errors.length > 0 ? errors : undefined;
+  backup._meta.errors = errors;
 
-  // Log the backup
+  const jsonStr = JSON.stringify(backup, null, 2);
+
   try {
-    await supabase.from('school_backup_logs').insert([{
-      backup_type: 'full',
-      table_count: tableCount,
-      record_count: totalRecords,
-      file_size_kb: Math.round(JSON.stringify(backup).length / 1024),
-      status: errors.length === 0 ? 'Success' : 'Partial',
-      created_by: session.full_name || session.username,
-      errors: errors.length > 0 ? errors.join('; ') : null,
-      created_at: new Date().toISOString(),
-    }]);
-  } catch { /* table may not exist */ }
+    await supabase.from('school_backup_logs').insert([
+      {
+        backup_type: tablesParam || groupParam || 'full_system',
+        table_count: tableCount,
+        record_count: totalRecords,
+        file_size_kb: Math.round(jsonStr.length / 1024),
+        status: errors.length === 0 ? 'Success' : 'Partial',
+        created_by: session.full_name || session.username,
+        errors: errors.length > 0 ? errors.slice(0, 20).join('; ') : null,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+  } catch {
+    // Audit logging optional
+  }
 
-  // Build filename
   const now = new Date();
   const dateStr = now.toISOString().split('T')[0];
   const timeStr = now.toTimeString().split(' ')[0].replace(/:/g, '-');
   const filename = `APSIMS_Backup_${dateStr}_${timeStr}.json`;
-
-  const jsonStr = JSON.stringify(backup, null, 2);
 
   return new NextResponse(jsonStr, {
     status: 200,
@@ -151,96 +153,124 @@ export async function GET(req: NextRequest) {
 
 /**
  * POST /api/backup
- * Restore from a backup JSON file
- * DANGEROUS — only Admin can restore
+ * Restore from an APSIMS JSON backup into the currently active Supabase project.
+ * Preserves primary key IDs by default (upsert on id) so Foreign Keys NEVER break!
+ * Restricted to Admin & Super Admin.
  */
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  if (session.role?.toLowerCase() !== 'admin') {
-    return NextResponse.json({ error: 'Forbidden: Only Admin can restore backups' }, { status: 403 });
+  const roleLower = (session.role || '').toLowerCase().trim();
+  if (!isSuperAdminRole(roleLower) && roleLower !== 'admin') {
+    return NextResponse.json({ error: 'Forbidden: Super Admin or Admin required to restore backups' }, { status: 403 });
   }
 
-  let backupData: any;
+  let payload: any;
   try {
-    backupData = await req.json();
+    payload = await req.json();
   } catch {
     return NextResponse.json({ error: 'Invalid backup JSON file' }, { status: 400 });
   }
 
-  if (!backupData._meta || !backupData._meta.format) {
+  // Support both direct backup JSON and wrapped { backup, preserveIds, tablesFilter, dryRun }
+  const backupData = payload?.backup && payload.backup._meta ? payload.backup : payload;
+  const preserveIds = payload?.preserveIds !== false;
+  const dryRun = Boolean(payload?.dryRun);
+  const tablesFilter: string[] | null = Array.isArray(payload?.tablesFilter) ? payload.tablesFilter : null;
+
+  if (!backupData?._meta || !backupData._meta.format) {
     return NextResponse.json({ error: 'Invalid backup format. Not an APSIMS backup file.' }, { status: 400 });
   }
 
-  const supabase = getServiceClient();
-  const results: { table: string; inserted: number; error?: string }[] = [];
+  const supabase = await getActiveServerSupabase(true);
+  const results: { table: string; sourceRows: number; inserted: number; skipped?: boolean; error?: string }[] = [];
 
-  // Restore order matters — reference tables first
-  const restoreOrder = [
-    'school_details', 'school_forms', 'school_streams', 'school_terms', 'school_subjects',
-    'school_grading_system', 'school_expense_categories', 'school_users',
-    'school_students', 'school_teachers', 'school_support_teachers', 'school_subordinate_staff',
-    'school_classes', 'school_subject_teachers',
-    'school_fee_structures', 'school_fee_payments',
-    'school_exam_types', 'school_exam_results', 'school_exam_marks',
-    'school_attendance', 'school_daily_attendance',
-    'school_expenses', 'school_income', 'school_assets', 'school_payroll',
-  ];
+  // Parent-first restore order derived from canonical inventory
+  const backupTableKeys = Object.keys(backupData).filter((k) => k !== '_meta' && Array.isArray(backupData[k]));
+  const orderedTables = [
+    ...ALL_APSIMS_TABLES.filter((t) => backupTableKeys.includes(t)),
+    ...backupTableKeys.filter((t) => !ALL_APSIMS_TABLES.includes(t)),
+  ].filter((t) => !tablesFilter || tablesFilter.includes(t));
 
-  // Add any tables in backup that aren't in restoreOrder
-  const allTables = Object.keys(backupData).filter(k => k !== '_meta');
-  for (const t of allTables) {
-    if (!restoreOrder.includes(t)) restoreOrder.push(t);
+  if (dryRun) {
+    for (const table of orderedTables) {
+      const rows = backupData[table] || [];
+      results.push({ table, sourceRows: rows.length, inserted: 0, skipped: false });
+    }
+    return NextResponse.json({
+      dryRun: true,
+      tablesPlanned: results.length,
+      totalRowsPlanned: results.reduce((s, r) => s + r.sourceRows, 0),
+      results,
+    });
   }
 
-  for (const table of restoreOrder) {
+  for (const table of orderedTables) {
     const rows = backupData[table];
     if (!rows || !Array.isArray(rows) || rows.length === 0) continue;
 
     try {
-      // Remove id fields to avoid conflicts, upsert by natural keys
-      const cleanRows = rows.map((row: any) => {
-        const { id, ...rest } = row;
-        return rest;
-      });
+      const hasNumericOrUuidId = rows[0] && Object.prototype.hasOwnProperty.call(rows[0], 'id');
+      const rowsToWrite =
+        preserveIds || !hasNumericOrUuidId
+          ? rows
+          : rows.map((row: any) => {
+              const { id: _drop, ...rest } = row;
+              return rest;
+            });
 
-      // Insert in batches of 500
       let inserted = 0;
-      for (let i = 0; i < cleanRows.length; i += 500) {
-        const batch = cleanRows.slice(i, i + 500);
-        const { error } = await supabase.from(table).insert(batch);
+      let lastError: string | undefined;
+
+      for (let i = 0; i < rowsToWrite.length; i += 400) {
+        const batch = rowsToWrite.slice(i, i + 400);
+        const { error } =
+          preserveIds && hasNumericOrUuidId
+            ? await supabase.from(table).upsert(batch, { onConflict: 'id', ignoreDuplicates: false })
+            : await supabase.from(table).insert(batch);
+
         if (error) {
-          results.push({ table, inserted, error: error.message });
+          lastError = error.message;
           break;
         }
         inserted += batch.length;
       }
-      if (!results.find(r => r.table === table)) {
-        results.push({ table, inserted });
+
+      // Attempt automatic PostgreSQL sequence alignment when RPC exists
+      if (preserveIds && hasNumericOrUuidId && inserted > 0 && !lastError) {
+        try {
+          await supabase.rpc('apsims_sync_table_sequence', { p_table: table, p_column: 'id' });
+        } catch {
+          // Optional RPC
+        }
       }
+
+      results.push({
+        table,
+        sourceRows: rows.length,
+        inserted,
+        ...(lastError ? { error: lastError } : {}),
+      });
     } catch (err: any) {
-      results.push({ table, inserted: 0, error: err.message });
+      results.push({
+        table,
+        sourceRows: rows.length,
+        inserted: 0,
+        error: err?.message || 'Unknown restore error',
+      });
     }
   }
 
-  // Log the restore
-  try {
-    await supabase.from('school_backup_logs').insert([{
-      backup_type: 'restore',
-      table_count: results.filter(r => !r.error).length,
-      record_count: results.reduce((acc, r) => acc + r.inserted, 0),
-      status: results.every(r => !r.error) ? 'Success' : 'Partial',
-      created_by: session.full_name || session.username,
-      errors: results.filter(r => r.error).map(r => `${r.table}: ${r.error}`).join('; ') || null,
-      created_at: new Date().toISOString(),
-    }]);
-  } catch { /* ignore */ }
+  const totalInserted = results.reduce((acc, r) => acc + r.inserted, 0);
+  const errorCount = results.filter((r) => Boolean(r.error)).length;
 
   return NextResponse.json({
-    success: true,
-    restored_tables: results.filter(r => !r.error).length,
-    total_records: results.reduce((acc, r) => acc + r.inserted, 0),
+    success: errorCount === 0,
+    preserveIds,
+    tablesRestored: results.filter((r) => r.inserted > 0).length,
+    totalInserted,
+    errorCount,
     results,
   });
 }

@@ -25,7 +25,7 @@ import { useOffline } from '@/hooks/useOffline';
 import RealtimeProvider from '@/components/RealtimeProvider';
 import { SchoolModeProvider, useSchoolMode } from '@/contexts/SchoolModeContext';
 import SingleRecordFocusGate from '@/components/exams/principal-report/SingleRecordFocusGate';
-import { supabase, setSchoolSectionOverride } from '@/lib/supabase';
+import { supabase, setSchoolSectionOverride, bootstrapClientSupabaseFromServer } from '@/lib/supabase';
 import { useSyncEngine } from '@/components/SyncEngine';
 import { 
     Search as LucideSearch, 
@@ -487,6 +487,7 @@ const menuGroups = [
             { href: '/dashboard/nemis/validation', label: '✅ NEMIS Validation Engine', icon: FiShield, perm: 'reports' },
             { href: '/dashboard/users', label: 'User Roles', icon: FiKey, perm: 'users' },
             { href: '/dashboard/super-admin', label: '👑 Super Admin — User Management', icon: FiShield, perm: 'super-admin' },
+            { href: '/dashboard/super-admin/database', label: '🗄️ DB Switcher, Vault & Envs', icon: FiHardDrive, perm: 'super-admin', superAdminOnly: true },
             { href: '/dashboard/settings', label: 'System Settings', icon: FiSettings, perm: 'settings' },
             { href: '/dashboard/settings/cbc-config', label: '🔧 CBC Subject/Strand Config', icon: FiSettings, perm: 'settings' },
             { href: '/dashboard/website-builder', label: '🌐 School Website Builder', icon: FiGlobe, perm: 'settings' },
@@ -599,6 +600,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         // Verify session server-side (httpOnly cookie) before trusting localStorage
         const verifySession = async () => {
             try {
+                await bootstrapClientSupabaseFromServer().catch(() => null);
                 const res = await fetch('/api/auth/session');
                 if (!res.ok) {
                     localStorage.removeItem('school_user');

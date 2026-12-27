@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import { supabase, bootstrapClientSupabaseFromServer } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 import { usePageIcon } from '@/lib/usePageIcon';
 import {
@@ -214,6 +214,7 @@ export default function LoginPage() {
         const loadSchoolDetails = async () => {
             const t0 = performance.now();
             try {
+                await bootstrapClientSupabaseFromServer().catch(() => null);
                 let { data } = await supabase
                     .from('school_details')
                     .select('*')

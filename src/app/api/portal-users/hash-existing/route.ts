@@ -1,18 +1,11 @@
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { hashPassword, isBcryptHash } from '@/lib/auth';
-
-function getServiceClient() {
-  const { createClient } = require('@supabase/supabase-js');
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
-}
+import { getActiveServerSupabase } from '@/lib/db-routing';
 
 // POST: One-time migration to hash all existing plaintext passwords
 export async function POST() {
-  const supabase = getServiceClient();
+  const supabase = await getActiveServerSupabase(true);
   const { data: users, error } = await supabase
     .from('school_portal_users')
     .select('id, username, password_hash');

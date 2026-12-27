@@ -205,12 +205,9 @@ export async function auditLog(params: {
   ip_address?: string;
 }) {
   try {
-    // Use service role for reliable logging
-    const { createClient } = await import('@supabase/supabase-js');
-    const serviceClient = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    );
+    // Use dynamic active database router for reliable logging
+    const { getActiveServerSupabase } = await import('@/lib/db-routing');
+    const serviceClient = await getActiveServerSupabase(true);
 
     await serviceClient.from('school_audit_log').insert([{
       action: params.action,

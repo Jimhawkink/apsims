@@ -6,7 +6,7 @@ import { enableScreens } from 'react-native-screens';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { UserSession } from './src/lib/supabase';
+import { UserSession, initializeMobileDatabase, refreshDatabaseConfigFromWeb } from './src/lib/supabase';
 import { getSession, clearSession } from './src/lib/security';
 import { onConnectivityChange } from './src/lib/netinfo';
 import { syncOfflineQueue } from './src/lib/offline';
@@ -69,6 +69,7 @@ import StoresReportScreen from './src/screens/principal/StoresReportScreen';
 import LibraryReportScreen from './src/screens/principal/LibraryReportScreen';
 import AcademicReportScreen from './src/screens/principal/AcademicReportScreen';
 import FinanceReportScreen from './src/screens/principal/FinanceReportScreen';
+import WebModulesHubScreen from './src/screens/shared/WebModulesHubScreen';
 
 enableScreens();
 
@@ -121,7 +122,10 @@ export default function App() {
     const fadeAnim = React.useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
-        getSession().then(saved => {
+        Promise.all([
+            initializeMobileDatabase().catch(() => null),
+            getSession(),
+        ]).then(([, saved]) => {
             setSession(saved);
             setLoading(false);
             Animated.timing(fadeAnim, {
@@ -130,7 +134,10 @@ export default function App() {
         });
 
         const unsubscribe = onConnectivityChange((connected) => {
-            if (connected) syncOfflineQueue().catch(console.error);
+            if (connected) {
+                refreshDatabaseConfigFromWeb().catch(() => {});
+                syncOfflineQueue().catch(console.error);
+            }
         });
         return unsubscribe;
     }, []);
@@ -190,6 +197,7 @@ export default function App() {
                             <Stack.Screen name="AcademicPassport" component={AcademicPassportScreen} />
                             <Stack.Screen name="Export" component={ExportScreen} />
                             <Stack.Screen name="Announcement" component={AnnouncementScreen} />
+                            <Stack.Screen name="WebModulesHub" component={WebModulesHubScreen} />
                             {/* ── Chat ─────────────────────────────────── */}
                             <Stack.Screen name="ChatList" component={ChatListScreen}
                                 options={{ headerShown: false }} />

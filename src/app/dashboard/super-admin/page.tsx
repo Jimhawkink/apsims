@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 import {
@@ -165,6 +166,15 @@ export default function SuperAdminPage() {
     /* Role editor state */
     const [editRoleKey, setEditRoleKey]   = useState('');
     const [rolePerms, setRolePerms]       = useState<Record<string,boolean>>({});
+    const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+
+    useEffect(() => {
+        try {
+            const u = JSON.parse(localStorage.getItem('school_user') || '{}');
+            const role = String(u?.role || '').toLowerCase();
+            setIsSuperAdmin(['super-admin', 'superadmin', 'super_admin'].includes(role));
+        } catch {}
+    }, []);
 
     /* ─── FETCH ─── */
     const load = useCallback(async () => {
@@ -339,7 +349,15 @@ export default function SuperAdminPage() {
                         <h1 className="text-2xl font-black flex items-center gap-2">👑 Super Admin — User Management & Roles</h1>
                         <p className="text-sm text-white/70 mt-1">⚠️ This page is visible to Super Admin only. Assign roles, set permissions, link teachers to accounts.</p>
                     </div>
-                    <button onClick={load} className="p-2 rounded-xl bg-white/10 hover:bg-white/20 self-start"><FiRefreshCw size={14}/></button>
+                    <div className="flex items-center gap-2 self-start">
+                        {isSuperAdmin && (
+                            <Link href="/dashboard/super-admin/database"
+                                className="px-3.5 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-900 text-xs font-black text-amber-300 border border-amber-400/30 flex items-center gap-1.5 shadow-sm transition-all">
+                                <FiShield size={13}/> Database Switcher &amp; Vercel Envs
+                            </Link>
+                        )}
+                        <button onClick={load} className="p-2 rounded-xl bg-white/10 hover:bg-white/20"><FiRefreshCw size={14}/></button>
+                    </div>
                 </div>
 
                 {/* Stats */}

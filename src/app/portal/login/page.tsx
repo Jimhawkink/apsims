@@ -1,14 +1,9 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
+import { supabase as dynamicSupabase, bootstrapClientSupabaseFromServer } from '@/lib/supabase';
 import toast, { Toaster } from 'react-hot-toast';
 import { FiUser, FiLock, FiLogIn, FiEye, FiEyeOff, FiX, FiMail, FiPhone } from 'react-icons/fi';
-
-const sb = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
-);
 
 export default function PortalLoginPage() {
   const router = useRouter();
@@ -21,7 +16,15 @@ export default function PortalLoginPage() {
   const [showHelp, setShowHelp] = useState(false);
 
   useEffect(() => {
-    sb.from('school_details').select('school_name,school_motto,logo_url,phone_number,email,postal_address').limit(1).maybeSingle()
+    bootstrapClientSupabaseFromServer()
+      .catch(() => null)
+      .then(() =>
+        dynamicSupabase
+          .from('school_details')
+          .select('school_name,school_motto,logo_url,phone_number,email,postal_address')
+          .limit(1)
+          .maybeSingle()
+      )
       .then(({ data }) => { setSchoolDetails(data); setSdLoading(false); });
   }, []);
 

@@ -18,6 +18,7 @@ const SUPER_ADMIN_ROLES = ['super-admin', 'superadmin', 'super_admin'];
 
 // Routes that require specific roles
 const ROLE_ROUTES: Record<string, string[]> = {
+  '/dashboard/super-admin/database': [...SUPER_ADMIN_ROLES],
   '/dashboard/settings':            ['admin', 'principal', ...SUPER_ADMIN_ROLES],
   '/dashboard/payroll':             ['admin', 'principal', 'bursar', ...SUPER_ADMIN_ROLES],
   '/dashboard/users':               ['admin', 'principal', ...SUPER_ADMIN_ROLES],

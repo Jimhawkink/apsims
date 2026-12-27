@@ -1,18 +1,15 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { hashPassword, verifyPassword, isBcryptHash } from '@/lib/auth';
+import { getActiveServerSupabase } from '@/lib/db-routing';
 
-function getServiceClient() {
-  const { createClient } = require('@supabase/supabase-js');
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+async function getServiceClient() {
+  return getActiveServerSupabase(true);
 }
 
 // ─── GET: Fetch portal users ───
 export async function GET(req: NextRequest) {
-  const supabase = getServiceClient();
+  const supabase = await getServiceClient();
   const { data, error } = await supabase
     .from('school_portal_users')
     .select('*, school_students(id, first_name, last_name, admission_number), school_teachers(id, first_name, last_name, tsc_number)')
@@ -40,7 +37,7 @@ export async function POST(req: NextRequest) {
   // Hash password with bcrypt
   const password_hash = await hashPassword(password.trim());
 
-  const supabase = getServiceClient();
+  const supabase = await getServiceClient();
   const insertData: any = {
     user_type,
     linked_student_id: linked_student_id || null,
@@ -87,7 +84,7 @@ export async function PUT(req: NextRequest) {
     updateData.password_hash = await hashPassword(password.trim());
   }
 
-  const supabase = getServiceClient();
+  const supabase = await getServiceClient();
   const { data, error } = await supabase.from('school_portal_users').update(updateData).eq('id', id).select().single();
   if (error) {
     if (error.code === '23505') return NextResponse.json({ error: 'Username already exists' }, { status: 409 });
@@ -104,7 +101,7 @@ export async function DELETE(req: NextRequest) {
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
 
-  const supabase = getServiceClient();
+  const supabase = await getServiceClient();
   const { error } = await supabase.from('school_portal_users').delete().eq('id', Number(id));
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ success: true });

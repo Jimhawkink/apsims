@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 import {
@@ -538,6 +539,13 @@ export default function SettingsPage() {
                 style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
                 <FiPlus size={14} /> Add Term
               </button>
+            )}
+            {isSuperAdmin && (
+              <Link href="/dashboard/super-admin/database"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs font-black shadow-sm hover:shadow-md transition-all"
+                style={{ background: 'linear-gradient(135deg,#0f172a,#1e3a8a,#4338ca)' }}>
+                <FiShield size={14} /> Super DB Switcher &amp; Vercel Vault
+              </Link>
             )}
           </div>
         </div>

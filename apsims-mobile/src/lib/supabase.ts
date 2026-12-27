@@ -1,4 +1,5 @@
-﻿import { createClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // ============================================================
 // ULTRA APSIMS MOBILE APP â€” SUPABASE CONFIGURATION
@@ -12,7 +13,151 @@ const SUPABASE_ANON_KEY =
 // AlphaSchool Web API â€” for KCB STK Push
 const SCHOOL_API_BASE = 'https://apsims.vercel.app';
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const MOBILE_DB_STORAGE_KEY = 'apsims_mobile_db_config_v1';
+
+export interface MobileDbConfig {
+    url: string;
+    anonKey: string;
+    projectName: string;
+    version: number;
+    switchedAt?: string;
+    apiBase?: string;
+}
+
+let activeDbConfig: MobileDbConfig = {
+    url: SUPABASE_URL,
+    anonKey: SUPABASE_ANON_KEY,
+    projectName: 'APSIMS Primary',
+    version: 1,
+    apiBase: SCHOOL_API_BASE,
+};
+
+let _supabaseClient: SupabaseClient<any, 'public', any> | null = null;
+let _dbInitPromise: Promise<MobileDbConfig> | null = null;
+
+function applyActiveDbConfig(next: MobileDbConfig) {
+    const cleanUrl = (next.url || SUPABASE_URL).trim().replace(/\/+$/, '');
+    const cleanKey = (next.anonKey || SUPABASE_ANON_KEY).trim();
+    const changed = cleanUrl !== activeDbConfig.url || cleanKey !== activeDbConfig.anonKey;
+    activeDbConfig = {
+        ...next,
+        url: cleanUrl,
+        anonKey: cleanKey,
+        apiBase: (next.apiBase || activeDbConfig.apiBase || SCHOOL_API_BASE).trim().replace(/\/+$/, ''),
+    };
+    if (changed || !_supabaseClient) {
+        _supabaseClient = createClient<any>(cleanUrl, cleanKey);
+    }
+}
+
+export function getActiveMobileDbConfig(): MobileDbConfig {
+    return { ...activeDbConfig };
+}
+
+export async function refreshDatabaseConfigFromWeb(apiBaseOverride?: string): Promise<MobileDbConfig> {
+    const base = (apiBaseOverride || activeDbConfig.apiBase || SCHOOL_API_BASE).trim().replace(/\/+$/, '');
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 4500) : null;
+
+    try {
+        const res = await fetch(`${base}/api/system/db-config`, {
+            headers: { 'Cache-Control': 'no-cache' },
+            ...(controller ? { signal: controller.signal } : {}),
+        });
+        if (res.ok) {
+            const json = await res.json();
+            if (json?.url && json?.anonKey) {
+                const nextCfg: MobileDbConfig = {
+                    url: String(json.url).trim().replace(/\/+$/, ''),
+                    anonKey: String(json.anonKey).trim(),
+                    projectName: json.projectName || 'APSIMS Active Database',
+                    version: Number(json.version) || 1,
+                    switchedAt: json.switchedAt,
+                    apiBase: base,
+                };
+                applyActiveDbConfig(nextCfg);
+                await AsyncStorage.setItem(MOBILE_DB_STORAGE_KEY, JSON.stringify(nextCfg)).catch(() => {});
+                return nextCfg;
+            }
+        }
+    } catch {
+        // Offline or unreachable — retain cached or bundled default safely
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+    return getActiveMobileDbConfig();
+}
+
+export async function initializeMobileDatabase(): Promise<MobileDbConfig> {
+    if (_dbInitPromise) return _dbInitPromise;
+    _dbInitPromise = (async () => {
+        try {
+            const raw = await AsyncStorage.getItem(MOBILE_DB_STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed?.url && parsed?.anonKey) {
+                    applyActiveDbConfig({
+                        url: parsed.url,
+                        anonKey: parsed.anonKey,
+                        projectName: parsed.projectName || 'Cached Supabase Project',
+                        version: Number(parsed.version) || 1,
+                        switchedAt: parsed.switchedAt,
+                        apiBase: parsed.apiBase || SCHOOL_API_BASE,
+                    });
+                }
+            }
+        } catch {
+            // Ignore cache read error
+        }
+        return refreshDatabaseConfigFromWeb();
+    })();
+    return _dbInitPromise;
+}
+
+export async function setCustomMobileDatabaseConfig(
+    url: string,
+    anonKey: string,
+    projectName = 'Custom Server',
+    apiBase?: string
+): Promise<MobileDbConfig> {
+    const nextCfg: MobileDbConfig = {
+        url: url.trim().replace(/\/+$/, ''),
+        anonKey: anonKey.trim(),
+        projectName,
+        version: Date.now(),
+        switchedAt: new Date().toISOString(),
+        apiBase: apiBase || activeDbConfig.apiBase || SCHOOL_API_BASE,
+    };
+    applyActiveDbConfig(nextCfg);
+    await AsyncStorage.setItem(MOBILE_DB_STORAGE_KEY, JSON.stringify(nextCfg)).catch(() => {});
+    return nextCfg;
+}
+
+export async function resetMobileDatabaseConfig(): Promise<MobileDbConfig> {
+    await AsyncStorage.removeItem(MOBILE_DB_STORAGE_KEY).catch(() => {});
+    const def: MobileDbConfig = {
+        url: SUPABASE_URL,
+        anonKey: SUPABASE_ANON_KEY,
+        projectName: 'APSIMS Primary',
+        version: 1,
+        apiBase: SCHOOL_API_BASE,
+    };
+    applyActiveDbConfig(def);
+    return def;
+}
+
+export const supabase: SupabaseClient<any, 'public', any> = new Proxy(
+    {} as SupabaseClient<any, 'public', any>,
+    {
+        get(_, prop) {
+            if (!_supabaseClient) {
+                _supabaseClient = createClient<any>(activeDbConfig.url, activeDbConfig.anonKey);
+            }
+            const val = (_supabaseClient as any)[prop as string];
+            return typeof val === 'function' ? val.bind(_supabaseClient) : val;
+        },
+    }
+);
 
 // ============================================================
 // TYPES
@@ -879,6 +1024,7 @@ export interface AttendanceInput {
     status: 'Present' | 'Absent' | 'Late';
     term_id: number;
     recorded_by?: string;
+    notes?: string | null;
 }
 
 // CBC
@@ -1024,6 +1170,7 @@ export interface HomeworkWithSubmission {
     submitted_at: string | null;
     submission_status: 'Submitted' | 'Not Submitted';
     acknowledged_by_parent: boolean;
+    remarks?: string | null;
 }
 
 export interface HomeworkInput {
@@ -1158,23 +1305,69 @@ export async function saveAttendance(
 ): Promise<{ success: boolean; error?: string }> {
     try {
         for (const record of records) {
+            const payload: Record<string, any> = {
+                student_id: record.student_id,
+                attendance_date: record.attendance_date,
+                status: record.status,
+                term_id: record.term_id || null,
+                recorded_by: record.recorded_by || null,
+            };
+            if (record.notes !== undefined) {
+                payload.notes = record.notes;
+            }
             const { error } = await supabase
                 .from('school_attendance')
-                .upsert(
-                    {
-                        student_id: record.student_id,
-                        attendance_date: record.attendance_date,
-                        status: record.status,
-                        term_id: record.term_id,
-                        recorded_by: record.recorded_by || null,
-                    },
-                    { onConflict: 'student_id,attendance_date' }
-                );
+                .upsert(payload, { onConflict: 'student_id,attendance_date' });
             if (error) return { success: false, error: error.message };
         }
         return { success: true };
     } catch (err: any) {
         console.error('saveAttendance error:', err.message);
+        return { success: false, error: err.message };
+    }
+}
+
+export async function saveAttendanceNote(
+    studentId: number,
+    attendanceDate: string,
+    notes: string,
+    fallbackStatus: 'Present' | 'Absent' | 'Late' = 'Absent',
+    recordedBy?: string
+): Promise<{ success: boolean; error?: string }> {
+    try {
+        const { data: existing } = await supabase
+            .from('school_attendance')
+            .select('id')
+            .eq('student_id', studentId)
+            .eq('attendance_date', attendanceDate)
+            .maybeSingle();
+
+        if (existing?.id) {
+            const { error } = await supabase
+                .from('school_attendance')
+                .update({ notes: notes.trim() || null })
+                .eq('id', existing.id);
+            if (error) return { success: false, error: error.message };
+            return { success: true };
+        }
+
+        const term = await getCurrentTerm();
+        const { error } = await supabase
+            .from('school_attendance')
+            .insert([
+                {
+                    student_id: studentId,
+                    attendance_date: attendanceDate,
+                    status: fallbackStatus,
+                    term_id: term?.id || null,
+                    recorded_by: recordedBy || null,
+                    notes: notes.trim() || null,
+                },
+            ]);
+        if (error) return { success: false, error: error.message };
+        return { success: true };
+    } catch (err: any) {
+        console.error('saveAttendanceNote error:', err.message);
         return { success: false, error: err.message };
     }
 }
@@ -1587,33 +1780,41 @@ export async function getHomeworkWithSubmissions(
     studentId: number
 ): Promise<HomeworkWithSubmission[]> {
     try {
-        const { data, error } = await supabase
+        let hwQuery = supabase
             .from('school_homework')
             .select(`
                 id, title, description, due_date, status, created_at,
                 school_subjects(subject_name),
-                school_teachers(first_name, last_name),
-                school_homework_submissions!left(
-                    id, submitted_at, status, acknowledged_by_parent
-                )
+                school_teachers(first_name, last_name)
             `)
-            .eq('form_id', formId)
             .order('due_date', { ascending: true })
             .limit(100);
 
+        if (formId > 0) {
+            hwQuery = hwQuery.eq('form_id', formId);
+        }
+
+        const [{ data, error }, subRes] = await Promise.all([
+            hwQuery,
+            studentId > 0
+                ? supabase
+                      .from('school_homework_submissions')
+                      .select('id, homework_id, student_id, submitted_at, status, remarks, acknowledged_by_parent')
+                      .eq('student_id', studentId)
+                : Promise.resolve({ data: [], error: null }),
+        ]);
+
         if (error) throw error;
+
+        const subMap = new Map<number, any>();
+        ((subRes as any)?.data || []).forEach((s: any) => {
+            subMap.set(Number(s.homework_id), s);
+        });
 
         const today = new Date().toISOString().split('T')[0];
 
         return (data || []).map((h: any) => {
-            // Find submission for this specific student
-            const submissions = Array.isArray(h.school_homework_submissions)
-                ? h.school_homework_submissions
-                : h.school_homework_submissions ? [h.school_homework_submissions] : [];
-
-            // Filter to only this student's submission (the join doesn't filter by student_id)
-            // We'll handle this by fetching submissions separately if needed
-            const submission = submissions[0] || null;
+            const submission = subMap.get(Number(h.id)) || null;
             const isOverdue = h.due_date && h.due_date < today && !submission;
 
             return {
@@ -1625,11 +1826,12 @@ export async function getHomeworkWithSubmissions(
                 teacher_name: h.school_teachers
                     ? `${h.school_teachers.first_name} ${h.school_teachers.last_name}`
                     : 'Teacher',
-                status: isOverdue ? 'Overdue' : (h.status || 'Active'),
+                status: isOverdue ? 'Overdue' : h.status || 'Active',
                 submission_id: submission?.id || null,
                 submitted_at: submission?.submitted_at || null,
                 submission_status: submission ? 'Submitted' : 'Not Submitted',
-                acknowledged_by_parent: submission?.acknowledged_by_parent || false,
+                acknowledged_by_parent: Boolean(submission?.acknowledged_by_parent),
+                remarks: submission?.remarks || null,
             };
         });
     } catch (err: any) {
@@ -1638,16 +1840,49 @@ export async function getHomeworkWithSubmissions(
     }
 }
 
+export async function submitHomeworkCompletion(
+    homeworkId: number,
+    studentId: number,
+    remarks?: string
+): Promise<{ success: boolean; submissionId?: number; error?: string }> {
+    try {
+        const nowIso = new Date().toISOString();
+        const { data, error } = await supabase
+            .from('school_homework_submissions')
+            .upsert(
+                {
+                    homework_id: homeworkId,
+                    student_id: studentId,
+                    status: 'Submitted',
+                    submitted_at: nowIso,
+                    remarks: remarks?.trim() || null,
+                },
+                { onConflict: 'homework_id,student_id' }
+            )
+            .select('id')
+            .single();
+
+        if (error) return { success: false, error: error.message };
+        return { success: true, submissionId: data?.id };
+    } catch (err: any) {
+        console.error('submitHomeworkCompletion error:', err.message);
+        return { success: false, error: err.message };
+    }
+}
+
 export async function acknowledgeHomework(
     submissionId: number
-): Promise<void> {
+): Promise<{ success: boolean; error?: string }> {
     try {
-        await supabase
+        const { error } = await supabase
             .from('school_homework_submissions')
             .update({ acknowledged_by_parent: true })
             .eq('id', submissionId);
+        if (error) return { success: false, error: error.message };
+        return { success: true };
     } catch (err: any) {
         console.error('acknowledgeHomework error:', err.message);
+        return { success: false, error: err.message };
     }
 }
 
@@ -2137,7 +2372,7 @@ export async function getPrincipalDashboardKPIs(): Promise<PrincipalKPIs> {
         // Parallel queries for speed
         const [studentsRes, teachersRes, formsRes, streamsRes, feeStructRes, feePayRes, attendanceRes, marksRes] = await Promise.all([
             supabase.from('school_students').select('id', { count: 'exact', head: true }).eq('status', 'Active'),
-            supabase.from('school_teachers').select('id', { count: 'exact', head: true }).eq('is_active', true),
+            supabase.from('school_teachers').select('id, status'),
             supabase.from('school_forms').select('id', { count: 'exact', head: true }).eq('is_active', true),
             supabase.from('school_streams').select('id', { count: 'exact', head: true }).eq('is_active', true),
             supabase.from('school_fee_structures').select('amount').eq('year', currentYear),
@@ -2147,7 +2382,9 @@ export async function getPrincipalDashboardKPIs(): Promise<PrincipalKPIs> {
         ]);
 
         const totalStudents = studentsRes.count || 0;
-        const totalTeachers = teachersRes.count || 0;
+        const totalTeachers = (teachersRes.data || []).filter(
+            (t: any) => !t.status || String(t.status).toLowerCase() === 'active'
+        ).length;
         const totalForms = formsRes.count || 0;
         const totalStreams = streamsRes.count || 0;
 
@@ -2558,10 +2795,9 @@ export async function getTeacherPerformanceReport(): Promise<TeacherPerformance[
         const term = await getCurrentTerm();
         const termId = term?.id || 0;
 
-        const { data: teachers } = await supabase.from('school_teachers')
-            .select('id, first_name, last_name')
-            .eq('is_active', true);
-        if (!teachers) return [];
+        const { data: rawTeachers } = await supabase.from('school_teachers').select('id, first_name, last_name, status');
+        const teachers = (rawTeachers || []).filter((t: any) => !t.status || String(t.status).toLowerCase() === 'active');
+        if (teachers.length === 0) return [];
 
         const results: TeacherPerformance[] = [];
 
@@ -2609,4 +2845,92 @@ export async function getTeacherPerformanceReport(): Promise<TeacherPerformance[
 
         return results.sort((a, b) => b.entryRate - a.entryRate);
     } catch (err: any) { console.error('getTeacherPerformanceReport error:', err.message); return []; }
+}
+
+
+export interface LinkedChildSummary {
+    id: number;
+    full_name: string;
+    admission_number: string;
+    form_id: number;
+    form_name: string;
+    stream_id: number;
+    stream_name: string;
+}
+
+export async function getParentLinkedChildren(
+    session: UserSession | null
+): Promise<LinkedChildSummary[]> {
+    if (!session) return [];
+    const results: LinkedChildSummary[] = [];
+    const seen = new Set<number>();
+
+    const appendStudent = async (s: any) => {
+        if (!s || seen.has(Number(s.id))) return;
+        seen.add(Number(s.id));
+        const [{ data: frm }, { data: strm }] = await Promise.all([
+            s.form_id
+                ? supabase.from('school_forms').select('form_name').eq('id', s.form_id).maybeSingle()
+                : Promise.resolve({ data: null }),
+            s.stream_id
+                ? supabase.from('school_streams').select('stream_name').eq('id', s.stream_id).maybeSingle()
+                : Promise.resolve({ data: null }),
+        ]);
+        results.push({
+            id: Number(s.id),
+            full_name: `${s.first_name || ''} ${s.last_name || ''}`.trim() || session.student_name || 'Student',
+            admission_number: s.admission_number || '',
+            form_id: Number(s.form_id || 0),
+            form_name: frm?.form_name || '',
+            stream_id: Number(s.stream_id || 0),
+            stream_name: strm?.stream_name || '',
+        });
+    };
+
+    try {
+        if (session.portal_user_id) {
+            try {
+                const { data: links } = await supabase
+                    .from('school_parent_students')
+                    .select('student_id')
+                    .eq('portal_user_id', session.portal_user_id);
+                const ids = (links || []).map((l: any) => l.student_id).filter(Boolean);
+                if (ids.length > 0) {
+                    const { data: studs } = await supabase
+                        .from('school_students')
+                        .select('id, first_name, last_name, admission_number, form_id, stream_id')
+                        .in('id', ids);
+                    for (const s of studs || []) await appendStudent(s);
+                }
+            } catch {
+                /* Table optional if single-child */
+            }
+        }
+
+        if (session.linked_student_id && !seen.has(Number(session.linked_student_id))) {
+            const { data: single } = await supabase
+                .from('school_students')
+                .select('id, first_name, last_name, admission_number, form_id, stream_id')
+                .eq('id', session.linked_student_id)
+                .maybeSingle();
+            if (single) {
+                await appendStudent(single);
+            } else if (session.student_name) {
+                seen.add(Number(session.linked_student_id));
+                results.push({
+                    id: Number(session.linked_student_id),
+                    full_name: session.student_name,
+                    admission_number: session.student_admission || '',
+                    form_id: Number(session.student_form_id || 0),
+                    form_name: session.student_form || '',
+                    stream_id: Number(session.student_stream_id || 0),
+                    stream_name: session.student_stream_name || '',
+                });
+            }
+        }
+    } catch (err: any) {
+        console.error('getParentLinkedChildren error:', err.message);
+    }
+
+    return results;
 }

@@ -2,14 +2,11 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import bcrypt from 'bcryptjs';
+import { getActiveServerSupabase } from '@/lib/db-routing';
 
-function getSb() {
-    return createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    );
+async function getSb() {
+    return getActiveServerSupabase(true);
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -30,7 +27,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Missing phone or action' }, { status: 400 });
         }
 
-        const sb = getSb();
+        const sb = await getSb();
         const cleanPhone = phone.replace(/\s/g, '').replace(/^\+?254/, '0');
 
         // ─── REGISTER ───
