@@ -6,22 +6,36 @@ import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 import {
   FiPlus, FiEdit2, FiTrash2, FiX, FiSave, FiUsers, FiInfo,
-  FiMessageCircle, FiEye, FiEyeOff, FiCopy, FiRefreshCw, FiSend,
-  FiShield, FiSettings, FiBook, FiLayers, FiLink, FiCalendar,
-  FiCheckCircle, FiAlertCircle, FiChevronRight, FiZap,
-  FiTarget, FiSliders, FiTrendingUp, FiActivity, FiPercent,
+  FiMessageCircle, FiSettings, FiBook, FiLayers, FiLink, FiCalendar,
+  FiCheckCircle, FiTarget, FiTrendingUp, FiSmartphone, FiCreditCard,
+  FiAward, FiSliders, FiHash, FiHome, FiGrid,
 } from 'react-icons/fi';
-import { counties, getSubCounties } from '@/lib/kenyan-data';
-import RubricLevelBadge from '@/components/cbc/RubricLevelBadge';
-import PathwayBadge from '@/components/cbc/PathwayBadge';
-import { countElectivesForPathway } from '@/lib/cbc-utils';
 import ReceiptSettingsWidget from '@/components/settings/ReceiptSettingsWidget';
+import {
+  AlphaSettingsCanopyHeader,
+  SettingsKpiDeck,
+  SettingsDiagnosticsDrawer,
+  TableFilterToolbar,
+  TablePaginationFooter,
+  exportSettingsExcelWorkbook,
+} from '@/components/settings/SettingsPrimitives';
+import {
+  SchoolProfileEditorTab,
+  TermsManagerTab,
+} from '@/components/settings/SettingsSchoolAndTermsTabs';
+import {
+  CbcPathwaysTab,
+  CbcGradingTab,
+  SmsGatewayTab,
+  MpesaGatewayTab,
+  WhatsappGatewayTab,
+} from '@/components/settings/SettingsGatewaysAndCbcTabs';
 
 type Tab = 'forms' | 'streams' | 'subjects' | 'classes' | 'subject-teachers' | 'school-details' | 'primary-school' | 'academic-targets' | 'cbc-pathways' | 'cbc-grading' | 'sms' | 'mpesa' | 'whatsapp' | 'terms' | 'receipt-settings';
 
 /* ─── tiny helpers ─── */
 const TH = ({ children }: { children: React.ReactNode }) => (
-  <th className="px-4 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest whitespace-nowrap bg-gray-50">{children}</th>
+  <th className="px-4 py-2.5 text-left text-[10px] font-black text-white uppercase tracking-wider whitespace-nowrap">{children}</th>
 );
 const TD = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
   <td className={`px-4 py-3 text-sm ${className}`}>{children}</td>
@@ -75,14 +89,14 @@ const ActionBtn = ({ onClick, variant = 'edit' }: { onClick: () => void; variant
     ? <button onClick={onClick} className="p-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 hover:shadow-sm transition-all"><FiEdit2 size={13} /></button>
     : <button onClick={onClick} className="p-2 rounded-xl border border-red-200 bg-red-50 text-red-500 hover:bg-red-100 hover:shadow-sm transition-all"><FiTrash2 size={13} /></button>;
 
-/* ─── Modal shell ─── */
+/* ─── Modal shell (anchored cleanly below navbar) ─── */
 function Modal({ open, onClose, title, subtitle, icon, accentColor = '#6366f1', children }: {
   open: boolean; onClose: () => void; title: string; subtitle?: string; icon: string;
   accentColor?: string; children: React.ReactNode;
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[9999] p-4" onClick={onClose}>
+    <div className="fixed inset-x-0 bottom-0 top-[70px] sm:top-[78px] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[65] p-4" onClick={onClose}>
       <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200" onClick={e => e.stopPropagation()}>
         {/* Modal header */}
         <div className="h-1 w-full" style={{ background: `linear-gradient(90deg,${accentColor},${accentColor}99)` }} />
@@ -188,6 +202,12 @@ export default function SettingsPage() {
   const [showModal, setShowModal] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [formData, setFormData] = useState<any>({});
+  const [showKpis, setShowKpis] = useState(true);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [tabGroupFilter, setTabGroupFilter] = useState<'all' | 'General' | 'Academic' | 'CBC' | 'Integrations'>('all');
+  const [tableSearch, setTableSearch] = useState('');
+  const [tablePage, setTablePage] = useState(1);
+  const [tablePerPage, setTablePerPage] = useState(15);
 
   /* ─── Fetch ─── */
   const fetchAll = useCallback(async () => {
@@ -386,22 +406,22 @@ export default function SettingsPage() {
   };
 
   /* ─── Tabs config ─── */
-  const TABS: { key: Tab; label: string; icon: string; count: number; group: string }[] = [
-    { key: 'school-details', label: 'Secondary Info', icon: '🎓', count: 0, group: 'General' },
-    { key: 'primary-school', label: 'Primary School', icon: '🏫', count: 0, group: 'General' },
-    { key: 'terms', label: 'Terms & Year', icon: '📅', count: terms.length, group: 'General' },
-    { key: 'academic-targets', label: 'Academic Targets & Means', icon: '🎯', count: 0, group: 'Academic' },
-    { key: 'forms', label: 'Forms', icon: '📋', count: forms.length, group: 'Academic' },
-    { key: 'streams', label: 'Streams', icon: '🏷️', count: streams.length, group: 'Academic' },
-    { key: 'subjects', label: 'Subjects', icon: '📚', count: subjects.length, group: 'Academic' },
-    { key: 'classes', label: 'Classes', icon: '🏫', count: classes.length, group: 'Academic' },
-    { key: 'subject-teachers', label: 'Subject–Teacher', icon: '🔗', count: subjectTeachers.length, group: 'Academic' },
-    { key: 'cbc-pathways', label: 'CBC Pathways', icon: '🛤️', count: cbcPathways.length, group: 'CBC' },
-    { key: 'cbc-grading', label: 'CBC Grading', icon: '📊', count: cbcRubricConfig.length, group: 'CBC' },
-    { key: 'sms', label: 'SMS', icon: '💬', count: 0, group: 'Integrations' },
-    { key: 'mpesa', label: 'M-Pesa', icon: '📲', count: 0, group: 'Integrations' },
-    { key: 'whatsapp', label: 'WhatsApp', icon: '💚', count: 0, group: 'Integrations' },
-    { key: 'receipt-settings', label: 'Receipt No.', icon: '🧾', count: 0, group: 'Integrations' },
+  const TABS: { key: Tab; label: string; Icon: React.ComponentType<{ size?: number }>; count: number; group: string; tone: string }[] = [
+    { key: 'school-details', label: 'Secondary Info', Icon: FiAward, count: 0, group: 'General', tone: 'text-indigo-600' },
+    { key: 'primary-school', label: 'Primary School', Icon: FiHome, count: 0, group: 'General', tone: 'text-purple-600' },
+    { key: 'terms', label: 'Terms & Year', Icon: FiCalendar, count: terms.length, group: 'General', tone: 'text-teal-600' },
+    { key: 'academic-targets', label: 'Academic Targets', Icon: FiTarget, count: 0, group: 'Academic', tone: 'text-blue-600' },
+    { key: 'forms', label: 'Forms / Grades', Icon: FiLayers, count: forms.length, group: 'Academic', tone: 'text-indigo-600' },
+    { key: 'streams', label: 'Streams', Icon: FiGrid, count: streams.length, group: 'Academic', tone: 'text-cyan-600' },
+    { key: 'subjects', label: 'Subjects', Icon: FiBook, count: subjects.length, group: 'Academic', tone: 'text-emerald-600' },
+    { key: 'classes', label: 'Classes', Icon: FiUsers, count: classes.length, group: 'Academic', tone: 'text-amber-600' },
+    { key: 'subject-teachers', label: 'Subject–Teacher', Icon: FiLink, count: subjectTeachers.length, group: 'Academic', tone: 'text-violet-600' },
+    { key: 'cbc-pathways', label: 'CBC Pathways', Icon: FiSliders, count: cbcPathways.length, group: 'CBC', tone: 'text-indigo-600' },
+    { key: 'cbc-grading', label: 'CBC Grading', Icon: FiCheckCircle, count: cbcRubricConfig.length, group: 'CBC', tone: 'text-emerald-600' },
+    { key: 'sms', label: 'SMS Gateway', Icon: FiMessageCircle, count: 0, group: 'Integrations', tone: 'text-amber-600' },
+    { key: 'mpesa', label: 'M-Pesa Daraja', Icon: FiCreditCard, count: 0, group: 'Integrations', tone: 'text-emerald-600' },
+    { key: 'whatsapp', label: 'WhatsApp API', Icon: FiSmartphone, count: 0, group: 'Integrations', tone: 'text-teal-600' },
+    { key: 'receipt-settings', label: 'Receipt No.', Icon: FiHash, count: 0, group: 'Integrations', tone: 'text-rose-600' },
   ];
 
   /* ─── Academic targets persistence ─── */
@@ -505,72 +525,135 @@ export default function SettingsPage() {
   ];
 
   const showCrudAdd = ['forms', 'streams', 'subjects', 'classes', 'subject-teachers'].includes(tab);
+  const activeTermObj = terms.find((t) => Boolean(t.is_current));
+  const activeTermName = activeTermObj ? `${activeTermObj.term_name} ${activeTermObj.academic_year || ''}`.trim() : '';
+
+  const visibleTabs = tabGroupFilter === 'all' ? TABS : TABS.filter((t) => t.group === tabGroupFilter);
+  const handleSelectTab = (nextTab: Tab) => {
+    setTab(nextTab);
+    setTableSearch('');
+    setTablePage(1);
+  };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 pb-16">
+      {/* ══ FLUSH APK CANOPY HEADER + CROSS-SUITE RIBBON ══ */}
+      <AlphaSettingsCanopyHeader
+        schoolDetails={schoolDetails}
+        activeTermName={activeTermName}
+        showKpis={showKpis}
+        onToggleKpis={() => setShowKpis((v) => !v)}
+        showDiagnostics={showDiagnostics}
+        onToggleDiagnostics={() => setShowDiagnostics((v) => !v)}
+        showCrudAdd={showCrudAdd}
+        addBtnLabel={addLabel[tab] || 'Item'}
+        onOpenAdd={openAdd}
+        isTermsTab={tab === 'terms'}
+        onOpenAddTerm={() => {
+          setEditTermId(null);
+          setTermForm({ term_name: '', term_number: '', start_date: '', end_date: '', academic_year: new Date().getFullYear(), is_current: false });
+          setShowTermModal(true);
+        }}
+        onExportExcel={() =>
+          exportSettingsExcelWorkbook({
+            schoolDetails,
+            primaryDetails,
+            forms,
+            streams,
+            subjects,
+            classes,
+            subjectTeachers,
+            terms,
+            teachers,
+          }).then(() => toast.success('Exported 3-Sheet School Configuration Excel Workbook!'))
+        }
+        onRefresh={fetchAll}
+        loading={loading}
+        isSuperAdmin={isSuperAdmin}
+      />
 
-      {/* ══ ULTRA PREMIUM BANNER ══ */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="h-1" style={{ background: 'linear-gradient(90deg,#6366f1,#8b5cf6,#ec4899,#f59e0b,#10b981,#0891b2)' }} />
-        <div className="px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-100 flex items-center justify-center text-2xl shadow-sm">⚙️</div>
-            <div>
-              <h1 className="text-lg font-black text-gray-900 tracking-tight">System Settings</h1>
-              <p className="text-[10px] text-gray-400 font-semibold mt-0.5">Control Centre — School · Forms · CBC · SMS · M-Pesa · WhatsApp</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 flex-wrap">
-            {statsBar.map((s, i) => (
-              <div key={i} className="text-center px-3 py-2 rounded-xl border border-gray-100 shadow-sm" style={{ background: s.bg }}>
-                <p className="text-lg font-black leading-none" style={{ color: s.color }}>{s.val}</p>
-                <p className="text-[8px] font-black text-gray-400 uppercase tracking-wider mt-0.5">{s.label}</p>
-              </div>
+      {/* ══ 6-CARD INTERACTIVE WAVE SPARKLINE KPI DECK ══ */}
+      {showKpis && (
+        <SettingsKpiDeck
+          formsCount={forms.length}
+          streamsCount={streams.length}
+          subjectsCount={subjects.length}
+          classesCount={classes.length}
+          subjectTeachersCount={subjectTeachers.length}
+          termsCount={terms.length}
+          activeTermName={activeTermName}
+          activeTab={tab}
+          onJumpTab={handleSelectTab}
+        />
+      )}
+
+      {/* ══ SYSTEM READINESS DIAGNOSTICS DRAWER ══ */}
+      {showDiagnostics && (
+        <SettingsDiagnosticsDrawer
+          schoolDetails={schoolDetails}
+          primaryDetails={primaryDetails}
+          activeTermName={activeTermName}
+          formsCount={forms.length}
+          classesCount={classes.length}
+          subjectTeachersCount={subjectTeachers.length}
+          onJumpTab={handleSelectTab}
+        />
+      )}
+
+      {/* ══ CATEGORY-GROUPED ULTRA TAB BAR ══ */}
+      <div className="bg-white rounded-2xl border border-blue-100 shadow-xs p-2.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['all', 'General', 'Academic', 'CBC', 'Integrations'] as const).map((grp) => (
+              <button
+                key={grp}
+                type="button"
+                onClick={() => setTabGroupFilter(grp)}
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all ${
+                  tabGroupFilter === grp
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                }`}
+              >
+                {grp === 'all' ? 'All Modules (15)' : grp}
+              </button>
             ))}
-            {showCrudAdd && (
-              <button onClick={openAdd}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-black shadow-sm hover:shadow-md transition-all"
-                style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
-                <FiPlus size={14} /> Add {addLabel[tab] || 'Item'}
-              </button>
-            )}
-            {tab === 'terms' && (
-              <button onClick={() => { setEditTermId(null); setTermForm({ term_name: '', term_number: '', start_date: '', end_date: '', academic_year: new Date().getFullYear(), is_current: false }); setShowTermModal(true); }}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-black shadow-sm hover:shadow-md transition-all"
-                style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
-                <FiPlus size={14} /> Add Term
-              </button>
-            )}
-            {isSuperAdmin && (
-              <Link href="/dashboard/super-admin/database"
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs font-black shadow-sm hover:shadow-md transition-all"
-                style={{ background: 'linear-gradient(135deg,#0f172a,#1e3a8a,#4338ca)' }}>
-                <FiShield size={14} /> Super DB Switcher &amp; Vercel Vault
-              </Link>
-            )}
           </div>
+          <span className="text-[10.5px] font-bold text-slate-400">
+            Active Module: <strong className="text-slate-700">{TABS.find((x) => x.key === tab)?.label}</strong>
+          </span>
         </div>
-      </div>
 
-      {/* ══ ULTRA PREMIUM TAB BAR ══ */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-2">
         <div className="flex gap-1.5 flex-wrap">
-          {TABS.map(t => (
-            <button key={t.key} onClick={() => setTab(t.key)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-black whitespace-nowrap transition-all ${
-                tab === t.key
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                  : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
-              }`}>
-              <span className="text-sm">{t.icon}</span>
-              {t.label}
-              {t.count > 0 && (
-                <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black min-w-[18px] text-center ${tab === t.key ? 'bg-white/25 text-white' : 'bg-gray-100 text-gray-500'}`}>
-                  {t.count}
+          {visibleTabs.map((t) => {
+            const IconComp = t.Icon;
+            const active = tab === t.key;
+            return (
+              <button
+                key={t.key}
+                onClick={() => handleSelectTab(t.key)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-r from-[#071e4e] via-[#1d4ed8] to-[#059669] text-white shadow-sm'
+                    : 'text-slate-700 bg-slate-50/80 hover:bg-white hover:border-blue-300 border border-slate-200/80'
+                }`}
+              >
+                <span className={active ? 'text-white' : t.tone}>
+                  <IconComp size={13} />
                 </span>
-              )}
-            </button>
-          ))}
+                {t.label}
+                {t.count > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-black min-w-[18px] text-center ${
+                      active ? 'bg-white/25 text-white' : 'bg-white text-slate-600 border border-slate-200'
+                    }`}
+                  >
+                    {t.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -584,585 +667,293 @@ export default function SettingsPage() {
       ) : (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
 
-          {/* ══════════ SCHOOL DETAILS ══════════ */}
+          {/* ══════════ SCHOOL DETAILS (ENHANCED EDITOR + LIVE LETTERHEAD PREVIEW) ══════════ */}
           {tab === 'school-details' && (
-            <div className="p-6 space-y-5">
-              {/* Header card */}
-              <div className="flex items-center gap-3 p-4 rounded-2xl bg-indigo-50 border border-indigo-100">
-                <div className="w-10 h-10 rounded-xl bg-indigo-100 flex items-center justify-center"><FiInfo size={18} className="text-indigo-600" /></div>
-                <div>
-                  <p className="text-sm font-black text-indigo-900">School Information</p>
-                  <p className="text-[10px] text-indigo-500 mt-0.5">Configure your school's identity, contact details and bank accounts</p>
-                </div>
-              </div>
-
-              {/* Basic Info */}
-              <SectionCard icon="🏫" title="Basic Information" color="indigo">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {[
-                    { label: 'School Name', key: 'school_name', required: true, placeholder: 'Enter school name' },
-                    { label: 'Motto', key: 'motto', placeholder: 'School motto' },
-                    { label: 'Registration No.', key: 'registration_number', placeholder: 'SCH/2025/001' },
-                    { label: 'TSC Code', key: 'tsc_code', placeholder: 'TSC code' },
-                    { label: 'KNEC Code', key: 'knec_code', placeholder: 'KNEC code' },
-                    { label: 'Sub-County Code', key: 'sub_county_code', placeholder: 'Sub-county code' },
-                  ].map(f => (
-                    <div key={f.key}>
-                      <Lbl required={f.required}>{f.label}</Lbl>
-                      <Inp value={schoolDetails[f.key] || ''} onChange={e => setSchoolDetails({ ...schoolDetails, [f.key]: e.target.value })} placeholder={f.placeholder} />
-                    </div>
-                  ))}
-                </div>
-              </SectionCard>
-
-              {/* School Type + Level */}
-              <SectionCard icon="🏷️" title="Classification" color="purple">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <div><Lbl>School Type</Lbl>
-                    <Sel value={schoolDetails.school_type || ''} onChange={e => setSchoolDetails({ ...schoolDetails, school_type: e.target.value })}>
-                      <option value="">— Select Type —</option>
-                      {['Public', 'Private', 'National', 'County', 'Sub-County', 'Extra-County'].map(t => <option key={t} value={t}>{t}</option>)}
-                    </Sel>
-                  </div>
-                  <div><Lbl>School Category</Lbl>
-                    <Sel value={schoolDetails.school_category || ''} onChange={e => setSchoolDetails({ ...schoolDetails, school_category: e.target.value })}>
-                      <option value="">— Select Category —</option>
-                      <optgroup label="── Day Schools ──">
-                        {['Mixed Day', 'Boys Day', 'Girls Day'].map(t => <option key={t} value={t}>{t}</option>)}
-                      </optgroup>
-                      <optgroup label="── Boarding Schools ──">
-                        {['Mixed Boarding', 'Boys Boarding', 'Girls Boarding'].map(t => <option key={t} value={t}>{t}</option>)}
-                      </optgroup>
-                      <optgroup label="── Day & Boarding (Combined) ──">
-                        {['Mixed Day & Boarding', 'Boys Day & Boarding', 'Girls Day & Boarding'].map(t => <option key={t} value={t}>{t}</option>)}
-                      </optgroup>
-                    </Sel>
-                  </div>
-                  <div><Lbl>Education Level</Lbl>
-                    <Sel value={schoolDetails.education_level || ''} onChange={e => setSchoolDetails({ ...schoolDetails, education_level: e.target.value })}>
-                      <option value="">— Select Level —</option>
-                      {['Primary', 'Secondary', 'Combined (Primary & Secondary)'].map(t => <option key={t} value={t}>{t}</option>)}
-                    </Sel>
-                  </div>
-                  <div><Lbl>Curriculum</Lbl>
-                    <Sel value={schoolDetails.curriculum || ''} onChange={e => setSchoolDetails({ ...schoolDetails, curriculum: e.target.value })}>
-                      <option value="">— Select Curriculum —</option>
-                      {['8-4-4', 'CBC', 'Both 8-4-4 and CBC', 'IGCSE', 'IB'].map(t => <option key={t} value={t}>{t}</option>)}
-                    </Sel>
-                  </div>
-                  <div><Lbl>Established Year</Lbl>
-                    <Inp type="number" value={schoolDetails.established_year || ''} onChange={e => setSchoolDetails({ ...schoolDetails, established_year: e.target.value })} placeholder="e.g. 1985" min={1900} max={2030} />
-                  </div>
-                  <div><Lbl>Total Capacity</Lbl>
-                    <Inp type="number" value={schoolDetails.total_capacity || ''} onChange={e => setSchoolDetails({ ...schoolDetails, total_capacity: e.target.value })} placeholder="Max student capacity" />
-                  </div>
-                </div>
-              </SectionCard>
-
-              {/* Location */}
-              <SectionCard icon="📍" title="Location & Address" color="green">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div><Lbl>Postal Address</Lbl><Inp value={schoolDetails.postal_address || ''} onChange={e => setSchoolDetails({ ...schoolDetails, postal_address: e.target.value })} placeholder="P.O. Box 123" /></div>
-                  <div><Lbl>Physical Address</Lbl><Inp value={schoolDetails.physical_address || ''} onChange={e => setSchoolDetails({ ...schoolDetails, physical_address: e.target.value })} placeholder="e.g. Nairobi" /></div>
-                  <div><Lbl>County</Lbl>
-                    <Sel value={schoolDetails.county || ''} onChange={e => setSchoolDetails({ ...schoolDetails, county: e.target.value, sub_county: '' })}>
-                      <option value="">— Select County —</option>
-                      {counties.map(c => <option key={c} value={c}>{c}</option>)}
-                    </Sel>
-                  </div>
-                  <div><Lbl>Sub-County</Lbl>
-                    <Sel value={schoolDetails.sub_county || ''} onChange={e => setSchoolDetails({ ...schoolDetails, sub_county: e.target.value })}>
-                      <option value="">— Select Sub-County —</option>
-                      {schoolDetails.county && getSubCounties(schoolDetails.county).map(sc => <option key={sc} value={sc}>{sc}</option>)}
-                    </Sel>
-                  </div>
-                </div>
-              </SectionCard>
-
-              {/* Contact */}
-              <SectionCard icon="📞" title="Contact Details" color="amber">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {[
-                    { label: 'Phone 1', key: 'phone1', type: 'tel', placeholder: '0712 345 678' },
-                    { label: 'Phone 2', key: 'phone2', type: 'tel', placeholder: '0700 000 000' },
-                    { label: 'Email', key: 'email', type: 'email', placeholder: 'school@example.com' },
-                    { label: 'Website', key: 'website', type: 'url', placeholder: 'https://' },
-                    { label: 'Principal Name', key: 'principal_name', type: 'text', placeholder: 'Mr./Ms. Full Name' },
-                    { label: 'Principal Phone', key: 'principal_phone', type: 'tel', placeholder: '0712 000 000' },
-                  ].map(f => (
-                    <div key={f.key}><Lbl>{f.label}</Lbl><Inp type={f.type} value={schoolDetails[f.key] || ''} onChange={e => setSchoolDetails({ ...schoolDetails, [f.key]: e.target.value })} placeholder={f.placeholder} /></div>
-                  ))}
-                </div>
-              </SectionCard>
-
-              {/* Bank */}
-              <SectionCard icon="🏦" title="Bank & Payment Details" color="blue">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {[
-                    { label: 'Bank Name', key: 'bank_name', placeholder: 'e.g. KCB, Equity' },
-                    { label: 'Account Name', key: 'bank_account_name', placeholder: 'Official account name' },
-                    { label: 'Account Number', key: 'bank_account_number', placeholder: 'Account number' },
-                    { label: 'Bank Branch', key: 'bank_branch', placeholder: 'Branch name' },
-                    { label: 'M-Pesa Paybill', key: 'mpesa_paybill', placeholder: 'Paybill number' },
-                    { label: 'M-Pesa Account Name', key: 'mpesa_account_name', placeholder: 'Account name for Mpesa' },
-                  ].map(f => (
-                    <div key={f.key}><Lbl>{f.label}</Lbl><Inp value={schoolDetails[f.key] || ''} onChange={e => setSchoolDetails({ ...schoolDetails, [f.key]: e.target.value })} placeholder={f.placeholder} /></div>
-                  ))}
-                </div>
-              </SectionCard>
-
-              <div className="flex justify-end pt-2"><SaveBtn onClick={saveSchoolDetails} loading={savingInfo} label="Save Secondary School Details" /></div>
-            </div>
+            <SchoolProfileEditorTab
+              mode="secondary"
+              data={schoolDetails}
+              setData={setSchoolDetails}
+              saving={savingInfo}
+              onSave={saveSchoolDetails}
+            />
           )}
 
-          {/* ══════════ PRIMARY SCHOOL INFO ══════════ */}
+          {/* ══════════ PRIMARY SCHOOL INFO (ENHANCED EDITOR + LIVE PREVIEW) ══════════ */}
           {tab === 'primary-school' && (
-            <div className="p-6 space-y-5">
-              {/* Header */}
-              <div className="flex items-center gap-3 p-4 rounded-2xl bg-purple-50 border border-purple-100">
-                <div className="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center text-xl">🏫</div>
-                <div>
-                  <p className="text-sm font-black text-purple-900">Primary School Information</p>
-                  <p className="text-[10px] text-purple-500 mt-0.5">PP1 · PP2 · Grade 1–6 · CBC Curriculum · KPSEA</p>
-                </div>
-                {primaryDetails.id && (
-                  <span className="ml-auto text-[10px] font-black text-green-600 bg-green-100 px-3 py-1 rounded-full">✅ Profile Saved</span>
+            <SchoolProfileEditorTab
+              mode="primary"
+              data={primaryDetails}
+              setData={setPrimaryDetails}
+              saving={savingPrimary}
+              onSave={savePrimaryDetails}
+            />
+          )}
+
+          {/* ══════════ FORMS TABLE (PAGINATED 15/PAGE) ══════════ */}
+          {tab === 'forms' && (() => {
+            const q = tableSearch.trim().toLowerCase();
+            const filtered = forms.filter((f) => !q || `${f.form_name} ${f.form_level} ${f.description || ''}`.toLowerCase().includes(q));
+            const paged = filtered.slice((tablePage - 1) * tablePerPage, tablePage * tablePerPage);
+            return (
+              <div>
+                <TableFilterToolbar
+                  title="Form Levels / Grades"
+                  subtitle={`${filtered.length} of ${forms.length} forms configured`}
+                  search={tableSearch}
+                  onSearchChange={(v) => { setTableSearch(v); setTablePage(1); }}
+                  perPage={tablePerPage}
+                  onPerPageChange={(n) => { setTablePerPage(n); setTablePage(1); }}
+                  totalFiltered={filtered.length}
+                />
+                {filtered.length === 0 ? <EmptyState icon="📋" title="No matching forms found" sub="Click Add Form above or adjust search filter" /> : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left">
+                        <thead className="bg-gradient-to-r from-[#071e4e] to-[#1d4ed8]">
+                          <tr>{['#', 'Form Name', 'Level', 'Description', 'Status', 'Actions'].map((h) => <TH key={h}>{h}</TH>)}</tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {paged.map((item, i) => (
+                            <tr key={item.id} className={`${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/45'} hover:bg-blue-50/35 transition-colors`}>
+                              <TD className="text-slate-400 font-mono text-xs">{(tablePage - 1) * tablePerPage + i + 1}</TD>
+                              <TD className="font-black text-slate-900">{item.form_name}</TD>
+                              <TD><Badge color="indigo">Level {item.form_level}</Badge></TD>
+                              <TD className="text-slate-500 text-xs">{item.description || <span className="text-slate-300 italic">No description</span>}</TD>
+                              <TD><Badge color="green">Active</Badge></TD>
+                              <TD><div className="flex gap-2"><ActionBtn onClick={() => openEditForm(item)} variant="edit" /><ActionBtn onClick={() => deleteForm(item.id)} variant="delete" /></div></TD>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <TablePaginationFooter page={tablePage} perPage={tablePerPage} totalFiltered={filtered.length} onPageChange={setTablePage} />
+                  </>
                 )}
               </div>
+            );
+          })()}
 
-              {/* Basic Info */}
-              <SectionCard icon="🏫" title="Primary School Identity" color="purple">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {[
-                    { label: 'Primary School Name', key: 'school_name', required: true, placeholder: 'e.g. St. Mary\'s Primary School' },
-                    { label: 'Motto', key: 'motto', placeholder: 'e.g. Excellence in All We Do' },
-                    { label: 'Registration No.', key: 'registration_number', placeholder: 'MoE Registration number' },
-                    { label: 'TSC Code', key: 'tsc_code', placeholder: 'TSC code' },
-                    { label: 'KNEC Code', key: 'knec_code', placeholder: 'KNEC code for KPSEA' },
-                    { label: 'Sub-County Code', key: 'sub_county_code', placeholder: 'Sub-county code' },
-                  ].map(f => (
-                    <div key={f.key}>
-                      <Lbl required={(f as any).required}>{f.label}</Lbl>
-                      <Inp value={primaryDetails[f.key] || ''} onChange={e => setPrimaryDetails({ ...primaryDetails, [f.key]: e.target.value })} placeholder={f.placeholder} />
+          {/* ══════════ STREAMS TABLE (PAGINATED 15/PAGE) ══════════ */}
+          {tab === 'streams' && (() => {
+            const q = tableSearch.trim().toLowerCase();
+            const filtered = streams.filter((s) => !q || `${s.stream_name} ${s.description || ''}`.toLowerCase().includes(q));
+            const paged = filtered.slice((tablePage - 1) * tablePerPage, tablePage * tablePerPage);
+            return (
+              <div>
+                <TableFilterToolbar
+                  title="Streams / Parallel Sections"
+                  subtitle={`${filtered.length} of ${streams.length} streams configured`}
+                  search={tableSearch}
+                  onSearchChange={(v) => { setTableSearch(v); setTablePage(1); }}
+                  perPage={tablePerPage}
+                  onPerPageChange={(n) => { setTablePerPage(n); setTablePage(1); }}
+                  totalFiltered={filtered.length}
+                />
+                {filtered.length === 0 ? <EmptyState icon="🏷️" title="No matching streams found" sub="Click Add Stream to create a stream" /> : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left">
+                        <thead className="bg-gradient-to-r from-[#071e4e] to-[#1d4ed8]">
+                          <tr>{['#', 'Stream Name', 'Description', 'Classes Linked', 'Status', 'Actions'].map((h) => <TH key={h}>{h}</TH>)}</tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {paged.map((item, i) => (
+                            <tr key={item.id} className={`${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/45'} hover:bg-blue-50/35 transition-colors`}>
+                              <TD className="text-slate-400 font-mono text-xs">{(tablePage - 1) * tablePerPage + i + 1}</TD>
+                              <TD><span className="font-black text-slate-900">{item.stream_name}</span></TD>
+                              <TD className="text-slate-500 text-xs">{item.description || <span className="text-slate-300 italic">No description</span>}</TD>
+                              <TD><Badge color="blue">{classes.filter((c) => c.stream_id === item.id).length} classes</Badge></TD>
+                              <TD><Badge color="green">Active</Badge></TD>
+                              <TD><div className="flex gap-2"><ActionBtn onClick={() => openEditStream(item)} variant="edit" /><ActionBtn onClick={() => deleteStream(item.id)} variant="delete" /></div></TD>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
-                  ))}
-                </div>
-              </SectionCard>
-
-              {/* Classification */}
-              <SectionCard icon="🏷️" title="Classification" color="indigo">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <div><Lbl>School Type</Lbl>
-                    <Sel value={primaryDetails.school_type || ''} onChange={e => setPrimaryDetails({ ...primaryDetails, school_type: e.target.value })}>
-                      <option value="">— Select Type —</option>
-                      {['Public', 'Private', 'National', 'County', 'Sub-County'].map(t => <option key={t} value={t}>{t}</option>)}
-                    </Sel>
-                  </div>
-                  <div><Lbl>School Category</Lbl>
-                    <Sel value={primaryDetails.school_category || ''} onChange={e => setPrimaryDetails({ ...primaryDetails, school_category: e.target.value })}>
-                      <option value="">— Select Category —</option>
-                      <optgroup label="── Day Schools ──">
-                        {['Mixed Day', 'Boys Day', 'Girls Day'].map(t => <option key={t} value={t}>{t}</option>)}
-                      </optgroup>
-                      <optgroup label="── Boarding Schools ──">
-                        {['Mixed Boarding', 'Boys Boarding', 'Girls Boarding'].map(t => <option key={t} value={t}>{t}</option>)}
-                      </optgroup>
-                      <optgroup label="── Day & Boarding (Combined) ──">
-                        {['Mixed Day & Boarding', 'Boys Day & Boarding', 'Girls Day & Boarding'].map(t => <option key={t} value={t}>{t}</option>)}
-                      </optgroup>
-                    </Sel>
-                  </div>
-                  <div><Lbl>Curriculum</Lbl>
-                    <Sel value={primaryDetails.curriculum || 'Primary CBC'} onChange={e => setPrimaryDetails({ ...primaryDetails, curriculum: e.target.value })}>
-                      {['Primary CBC', '8-4-4 Primary', 'Both'].map(t => <option key={t} value={t}>{t}</option>)}
-                    </Sel>
-                  </div>
-                  <div><Lbl>Established Year</Lbl>
-                    <Inp type="number" value={primaryDetails.established_year || ''} onChange={e => setPrimaryDetails({ ...primaryDetails, established_year: e.target.value })} placeholder="e.g. 1998" min={1900} max={2030} />
-                  </div>
-                  <div><Lbl>Total Capacity (Pupils)</Lbl>
-                    <Inp type="number" value={primaryDetails.total_capacity || ''} onChange={e => setPrimaryDetails({ ...primaryDetails, total_capacity: e.target.value })} placeholder="Max pupil capacity" />
-                  </div>
-                </div>
-              </SectionCard>
-
-              {/* Location */}
-              <SectionCard icon="📍" title="Location & Address" color="green">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div><Lbl>Postal Address</Lbl><Inp value={primaryDetails.postal_address || ''} onChange={e => setPrimaryDetails({ ...primaryDetails, postal_address: e.target.value })} placeholder="P.O. Box 123" /></div>
-                  <div><Lbl>Physical Address / Location</Lbl><Inp value={primaryDetails.physical_address || ''} onChange={e => setPrimaryDetails({ ...primaryDetails, physical_address: e.target.value })} placeholder="e.g. Westlands, Nairobi" /></div>
-                  <div><Lbl>County</Lbl>
-                    <Sel value={primaryDetails.county || ''} onChange={e => setPrimaryDetails({ ...primaryDetails, county: e.target.value, sub_county: '' })}>
-                      <option value="">— Select County —</option>
-                      {counties.map(c => <option key={c} value={c}>{c}</option>)}
-                    </Sel>
-                  </div>
-                  <div><Lbl>Sub-County</Lbl>
-                    <Sel value={primaryDetails.sub_county || ''} onChange={e => setPrimaryDetails({ ...primaryDetails, sub_county: e.target.value })}>
-                      <option value="">— Select Sub-County —</option>
-                      {primaryDetails.county && getSubCounties(primaryDetails.county).map((sc: string) => <option key={sc} value={sc}>{sc}</option>)}
-                    </Sel>
-                  </div>
-                </div>
-              </SectionCard>
-
-              {/* Contact */}
-              <SectionCard icon="📞" title="Contact Details" color="amber">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {[
-                    { label: 'Phone 1', key: 'phone1', type: 'tel', placeholder: '0712 345 678' },
-                    { label: 'Phone 2', key: 'phone2', type: 'tel', placeholder: '0700 000 000' },
-                    { label: 'Email', key: 'email', type: 'email', placeholder: 'primary@school.ac.ke' },
-                    { label: 'Website', key: 'website', type: 'url', placeholder: 'https://' },
-                    { label: 'Head Teacher Name', key: 'principal_name', type: 'text', placeholder: 'Mr./Ms. Full Name' },
-                    { label: 'Head Teacher Phone', key: 'principal_phone', type: 'tel', placeholder: '0712 000 000' },
-                  ].map(f => (
-                    <div key={f.key}><Lbl>{f.label}</Lbl><Inp type={f.type} value={primaryDetails[f.key] || ''} onChange={e => setPrimaryDetails({ ...primaryDetails, [f.key]: e.target.value })} placeholder={f.placeholder} /></div>
-                  ))}
-                </div>
-              </SectionCard>
-
-              {/* Bank */}
-              <SectionCard icon="🏦" title="Bank & Fee Payment Details" color="blue">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {[
-                    { label: 'Bank Name', key: 'bank_name', placeholder: 'e.g. KCB, Equity, Co-op' },
-                    { label: 'Account Name', key: 'bank_account_name', placeholder: 'Official account name' },
-                    { label: 'Account Number', key: 'bank_account_number', placeholder: 'Account number' },
-                    { label: 'Bank Branch', key: 'bank_branch', placeholder: 'Branch name' },
-                    { label: 'M-Pesa Paybill', key: 'mpesa_paybill', placeholder: 'Paybill number' },
-                    { label: 'M-Pesa Account Name', key: 'mpesa_account_name', placeholder: 'Account name for M-Pesa' },
-                  ].map(f => (
-                    <div key={f.key}><Lbl>{f.label}</Lbl><Inp value={primaryDetails[f.key] || ''} onChange={e => setPrimaryDetails({ ...primaryDetails, [f.key]: e.target.value })} placeholder={f.placeholder} /></div>
-                  ))}
-                </div>
-              </SectionCard>
-
-              <div className="flex justify-end pt-2">
-                <SaveBtn onClick={savePrimaryDetails} loading={savingPrimary} label="Save Primary School Details" color="#7c3aed" />
+                    <TablePaginationFooter page={tablePage} perPage={tablePerPage} totalFiltered={filtered.length} onPageChange={setTablePage} />
+                  </>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
 
-          {/* ══════════ FORMS TABLE ══════════ */}
-          {tab === 'forms' && (
-            <div>
-              <div className="px-5 py-4 border-b border-gray-50 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-indigo-100 flex items-center justify-center text-base">📋</div>
-                <div><p className="text-xs font-black text-gray-800">Form Levels / Grades</p><p className="text-[10px] text-gray-400">{forms.length} forms configured</p></div>
+          {/* ══════════ SUBJECTS TABLE (PAGINATED 15/PAGE) ══════════ */}
+          {tab === 'subjects' && (() => {
+            const q = tableSearch.trim().toLowerCase();
+            const filtered = subjects.filter((s) => !q || `${s.subject_name} ${s.subject_code || ''} ${s.category || ''}`.toLowerCase().includes(q));
+            const paged = filtered.slice((tablePage - 1) * tablePerPage, tablePage * tablePerPage);
+            return (
+              <div>
+                <TableFilterToolbar
+                  title="Curriculum Subjects"
+                  subtitle={`${filtered.length} subjects · ${subjects.filter((s) => s.category === 'Core').length} Core · ${subjects.filter((s) => s.category === 'Elective').length} Elective`}
+                  search={tableSearch}
+                  onSearchChange={(v) => { setTableSearch(v); setTablePage(1); }}
+                  perPage={tablePerPage}
+                  onPerPageChange={(n) => { setTablePerPage(n); setTablePage(1); }}
+                  totalFiltered={filtered.length}
+                />
+                {filtered.length === 0 ? <EmptyState icon="📚" title="No matching subjects" sub="Click Add Subject or clear filter" /> : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left">
+                        <thead className="bg-gradient-to-r from-[#071e4e] to-[#1d4ed8]">
+                          <tr>{['#', 'Subject Name', 'Code', 'Category', 'Teachers Linked', 'Status', 'Actions'].map((h) => <TH key={h}>{h}</TH>)}</tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {paged.map((item, i) => {
+                            const catColor = item.category === 'Core' ? 'indigo' : item.category === 'Elective' ? 'blue' : 'orange';
+                            return (
+                              <tr key={item.id} className={`${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/45'} hover:bg-blue-50/35 transition-colors`}>
+                                <TD className="text-slate-400 font-mono text-xs">{(tablePage - 1) * tablePerPage + i + 1}</TD>
+                                <TD className="font-black text-slate-900">{item.subject_name}</TD>
+                                <TD><span className="font-mono text-[10px] px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">{item.subject_code || '—'}</span></TD>
+                                <TD><Badge color={catColor}>{item.category}</Badge></TD>
+                                <TD><Badge color="purple">{subjectTeachers.filter((st) => st.subject_id === item.id).length} teachers</Badge></TD>
+                                <TD><Badge color="green">Active</Badge></TD>
+                                <TD><div className="flex gap-2"><ActionBtn onClick={() => openEditSubject(item)} variant="edit" /><ActionBtn onClick={() => deleteSubject(item.id)} variant="delete" /></div></TD>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <TablePaginationFooter page={tablePage} perPage={tablePerPage} totalFiltered={filtered.length} onPageChange={setTablePage} />
+                  </>
+                )}
               </div>
-              {forms.length === 0 ? <EmptyState icon="📋" title="No forms configured yet" sub="Click Add Form above to get started" /> : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead><tr>{['#', 'Form Name', 'Level', 'Description', 'Students', 'Status', 'Actions'].map(h => <TH key={h}>{h}</TH>)}</tr></thead>
-                    <tbody className="divide-y divide-gray-50">
-                      {forms.map((item, i) => (
-                        <tr key={item.id} className="hover:bg-indigo-50/30 transition-colors group">
-                          <TD className="text-gray-300 font-mono">{i + 1}</TD>
-                          <TD className="font-black text-gray-900">{item.form_name}</TD>
-                          <TD><Badge color="indigo">Level {item.form_level}</Badge></TD>
-                          <TD className="text-gray-500 text-xs">{item.description || <span className="text-gray-300 italic">No description</span>}</TD>
-                          <TD><span className="text-xs font-bold text-gray-600">—</span></TD>
-                          <TD><Badge color="green">✅ Active</Badge></TD>
-                          <TD>
-                            <div className="flex gap-2">
-                              <ActionBtn onClick={() => openEditForm(item)} variant="edit" />
-                              <ActionBtn onClick={() => deleteForm(item.id)} variant="delete" />
-                            </div>
-                          </TD>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
+            );
+          })()}
 
-          {/* ══════════ STREAMS TABLE ══════════ */}
-          {tab === 'streams' && (
-            <div>
-              <div className="px-5 py-4 border-b border-gray-50 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-cyan-100 flex items-center justify-center text-base">🏷️</div>
-                <div><p className="text-xs font-black text-gray-800">Streams / Sections</p><p className="text-[10px] text-gray-400">{streams.length} streams configured</p></div>
+          {/* ══════════ CLASSES TABLE (PAGINATED 15/PAGE) ══════════ */}
+          {tab === 'classes' && (() => {
+            const q = tableSearch.trim().toLowerCase();
+            const filtered = classes.filter((c) => {
+              const str = `${getFormName(c.form_id)} ${getStreamName(c.stream_id)} ${getTeacherName(c.teacher_id)} ${c.year || ''}`.toLowerCase();
+              return !q || str.includes(q);
+            });
+            const paged = filtered.slice((tablePage - 1) * tablePerPage, tablePage * tablePerPage);
+            return (
+              <div>
+                <TableFilterToolbar
+                  title="Form–Stream Classes & Class Teachers"
+                  subtitle={`${filtered.length} classes linked (Form + Stream + Class Teacher)`}
+                  search={tableSearch}
+                  onSearchChange={(v) => { setTableSearch(v); setTablePage(1); }}
+                  perPage={tablePerPage}
+                  onPerPageChange={(n) => { setTablePerPage(n); setTablePage(1); }}
+                  totalFiltered={filtered.length}
+                />
+                {filtered.length === 0 ? <EmptyState icon="🏫" title="No matching classes found" sub="Link forms with streams and assign class teachers" /> : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left">
+                        <thead className="bg-gradient-to-r from-[#071e4e] to-[#1d4ed8]">
+                          <tr>{['#', 'Form', 'Stream', 'Class Name', 'Class Teacher', 'Year', 'Actions'].map((h) => <TH key={h}>{h}</TH>)}</tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {paged.map((item, i) => (
+                            <tr key={item.id} className={`${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/45'} hover:bg-blue-50/35 transition-colors`}>
+                              <TD className="text-slate-400 font-mono text-xs">{(tablePage - 1) * tablePerPage + i + 1}</TD>
+                              <TD><Badge color="indigo">{getFormName(item.form_id)}</Badge></TD>
+                              <TD><Badge color="blue">{getStreamName(item.stream_id)}</Badge></TD>
+                              <TD><span className="font-black text-slate-900 text-sm">{getFormName(item.form_id)} {getStreamName(item.stream_id)}</span></TD>
+                              <TD>
+                                {item.teacher_id
+                                  ? <span className="flex items-center gap-1.5 text-emerald-700 font-bold text-xs"><FiUsers size={12} />{getTeacherName(item.teacher_id)}</span>
+                                  : <span className="text-slate-300 italic text-xs">Not assigned</span>}
+                              </TD>
+                              <TD><Badge color="amber">{item.year}</Badge></TD>
+                              <TD><div className="flex gap-2"><ActionBtn onClick={() => openEditClass(item)} variant="edit" /><ActionBtn onClick={() => deleteClass(item.id)} variant="delete" /></div></TD>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <TablePaginationFooter page={tablePage} perPage={tablePerPage} totalFiltered={filtered.length} onPageChange={setTablePage} />
+                  </>
+                )}
               </div>
-              {streams.length === 0 ? <EmptyState icon="🏷️" title="No streams yet" sub="Click Add Stream to create your first stream" /> : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead><tr>{['#', 'Stream Name', 'Description', 'Classes Linked', 'Status', 'Actions'].map(h => <TH key={h}>{h}</TH>)}</tr></thead>
-                    <tbody className="divide-y divide-gray-50">
-                      {streams.map((item, i) => (
-                        <tr key={item.id} className="hover:bg-cyan-50/30 transition-colors">
-                          <TD className="text-gray-300 font-mono">{i + 1}</TD>
-                          <TD><span className="font-black text-gray-900">{item.stream_name}</span></TD>
-                          <TD className="text-gray-500 text-xs">{item.description || <span className="text-gray-300 italic">No description</span>}</TD>
-                          <TD><Badge color="blue">{classes.filter(c => c.stream_id === item.id).length} classes</Badge></TD>
-                          <TD><Badge color="green">✅ Active</Badge></TD>
-                          <TD><div className="flex gap-2"><ActionBtn onClick={() => openEditStream(item)} variant="edit" /><ActionBtn onClick={() => deleteStream(item.id)} variant="delete" /></div></TD>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
+            );
+          })()}
 
-          {/* ══════════ SUBJECTS TABLE ══════════ */}
-          {tab === 'subjects' && (
-            <div>
-              <div className="px-5 py-4 border-b border-gray-50 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-emerald-100 flex items-center justify-center text-base">📚</div>
-                <div><p className="text-xs font-black text-gray-800">Curriculum Subjects</p><p className="text-[10px] text-gray-400">{subjects.length} subjects · {subjects.filter(s => s.category === 'Core').length} Core · {subjects.filter(s => s.category === 'Elective').length} Elective</p></div>
+          {/* ══════════ SUBJECT-TEACHERS TABLE (PAGINATED 15/PAGE) ══════════ */}
+          {tab === 'subject-teachers' && (() => {
+            const q = tableSearch.trim().toLowerCase();
+            const filtered = subjectTeachers.filter((st) => {
+              const teacher = teachers.find((t) => t.id === st.teacher_id);
+              const str = `${getSubjectName(st.subject_id)} ${getTeacherName(st.teacher_id)} ${teacher?.tsc_number || ''} ${st.form_id ? getFormName(st.form_id) : 'All Forms'} ${st.stream_id ? getStreamName(st.stream_id) : 'All Streams'}`.toLowerCase();
+              return !q || str.includes(q);
+            });
+            const paged = filtered.slice((tablePage - 1) * tablePerPage, tablePage * tablePerPage);
+            return (
+              <div>
+                <TableFilterToolbar
+                  title="Subject–Teacher Allocations"
+                  subtitle={`${filtered.length} of ${subjectTeachers.length} links · Scoped by Form & Stream`}
+                  search={tableSearch}
+                  onSearchChange={(v) => { setTableSearch(v); setTablePage(1); }}
+                  perPage={tablePerPage}
+                  onPerPageChange={(n) => { setTablePerPage(n); setTablePage(1); }}
+                  totalFiltered={filtered.length}
+                />
+                {filtered.length === 0 ? <EmptyState icon="🔗" title="No matching subject-teacher links" sub="Assign teachers to their subjects" /> : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left">
+                        <thead className="bg-gradient-to-r from-[#071e4e] to-[#1d4ed8]">
+                          <tr>{['#', 'Subject', 'Teacher', 'TSC No.', 'Form', 'Stream', 'Scope', 'Actions'].map((h) => <TH key={h}>{h}</TH>)}</tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {paged.map((item, i) => {
+                            const teacher = teachers.find((t) => t.id === item.teacher_id);
+                            const scopeLabel = !item.form_id ? 'All Forms' : !item.stream_id ? `${getFormName(item.form_id)} — All Streams` : `${getFormName(item.form_id)} ${getStreamName(item.stream_id)}`;
+                            return (
+                              <tr key={item.id} className={`${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/45'} hover:bg-blue-50/35 transition-colors`}>
+                                <TD className="text-slate-400 font-mono text-xs">{(tablePage - 1) * tablePerPage + i + 1}</TD>
+                                <TD><Badge color="purple">{getSubjectName(item.subject_id)}</Badge></TD>
+                                <TD className="font-bold text-slate-800 text-xs">{getTeacherName(item.teacher_id)}</TD>
+                                <TD><span className="font-mono text-[10px] text-slate-500">{teacher?.tsc_number || '—'}</span></TD>
+                                <TD>{item.form_id ? <Badge color="indigo">{getFormName(item.form_id)}</Badge> : <span className="text-slate-300 text-xs italic">All</span>}</TD>
+                                <TD>{item.stream_id ? <Badge color="orange">{getStreamName(item.stream_id)}</Badge> : <span className="text-slate-300 text-xs italic">All</span>}</TD>
+                                <TD><Badge color="blue">{scopeLabel}</Badge></TD>
+                                <TD><div className="flex gap-2"><ActionBtn onClick={() => openEditSubjectTeacher(item)} variant="edit" /><ActionBtn onClick={() => deleteSubjectTeacher(item.id)} variant="delete" /></div></TD>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <TablePaginationFooter page={tablePage} perPage={tablePerPage} totalFiltered={filtered.length} onPageChange={setTablePage} />
+                  </>
+                )}
               </div>
-              {subjects.length === 0 ? <EmptyState icon="📚" title="No subjects yet" sub="Click Add Subject to configure your curriculum" /> : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead><tr>{['#', 'Subject Name', 'Code', 'Category', 'Teachers Linked', 'Status', 'Actions'].map(h => <TH key={h}>{h}</TH>)}</tr></thead>
-                    <tbody className="divide-y divide-gray-50">
-                      {subjects.map((item, i) => {
-                        const catColor = item.category === 'Core' ? 'indigo' : item.category === 'Elective' ? 'blue' : 'orange';
-                        return (
-                          <tr key={item.id} className="hover:bg-emerald-50/30 transition-colors">
-                            <TD className="text-gray-300 font-mono">{i + 1}</TD>
-                            <TD className="font-black text-gray-900">{item.subject_name}</TD>
-                            <TD><span className="font-mono text-[10px] px-2 py-1 rounded-lg bg-gray-100 text-gray-600 font-bold">{item.subject_code || '—'}</span></TD>
-                            <TD><Badge color={catColor}>{item.category}</Badge></TD>
-                            <TD><Badge color="purple">{subjectTeachers.filter(st => st.subject_id === item.id).length} teachers</Badge></TD>
-                            <TD><Badge color="green">✅ Active</Badge></TD>
-                            <TD><div className="flex gap-2"><ActionBtn onClick={() => openEditSubject(item)} variant="edit" /><ActionBtn onClick={() => deleteSubject(item.id)} variant="delete" /></div></TD>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ══════════ CLASSES TABLE ══════════ */}
-          {tab === 'classes' && (
-            <div>
-              <div className="px-5 py-4 border-b border-gray-50 flex items-center gap-3 justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-blue-100 flex items-center justify-center text-base">🏫</div>
-                  <div><p className="text-xs font-black text-gray-800">Form–Stream Classes</p><p className="text-[10px] text-gray-400">{classes.length} classes linked</p></div>
-                </div>
-                <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-100 rounded-xl">
-                  <FiInfo size={13} className="text-blue-500 flex-shrink-0" />
-                  <p className="text-[10px] font-bold text-blue-700">Class = Form + Stream + Class Teacher</p>
-                </div>
-              </div>
-              {classes.length === 0 ? <EmptyState icon="🏫" title="No classes created yet" sub="Link forms with streams and assign class teachers" /> : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead><tr>{['#', 'Form', 'Stream', 'Class Name', 'Class Teacher', 'Year', 'Actions'].map(h => <TH key={h}>{h}</TH>)}</tr></thead>
-                    <tbody className="divide-y divide-gray-50">
-                      {classes.map((item, i) => (
-                        <tr key={item.id} className="hover:bg-blue-50/30 transition-colors">
-                          <TD className="text-gray-300 font-mono">{i + 1}</TD>
-                          <TD><Badge color="indigo">{getFormName(item.form_id)}</Badge></TD>
-                          <TD><Badge color="blue">{getStreamName(item.stream_id)}</Badge></TD>
-                          <TD><span className="font-black text-gray-900 text-sm">{getFormName(item.form_id)} {getStreamName(item.stream_id)}</span></TD>
-                          <TD>
-                            {item.teacher_id
-                              ? <span className="flex items-center gap-1.5 text-emerald-700 font-bold text-xs"><FiUsers size={12} />{getTeacherName(item.teacher_id)}</span>
-                              : <span className="text-gray-300 italic text-xs">Not assigned</span>}
-                          </TD>
-                          <TD><Badge color="amber">{item.year}</Badge></TD>
-                          <TD><div className="flex gap-2"><ActionBtn onClick={() => openEditClass(item)} variant="edit" /><ActionBtn onClick={() => deleteClass(item.id)} variant="delete" /></div></TD>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ══════════ SUBJECT-TEACHERS TABLE ══════════ */}
-          {tab === 'subject-teachers' && (
-            <div>
-              <div className="px-5 py-4 border-b border-gray-50 flex items-center gap-3 justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-purple-100 flex items-center justify-center text-base">🔗</div>
-                  <div><p className="text-xs font-black text-gray-800">Subject–Teacher Assignments</p><p className="text-[10px] text-gray-400">{subjectTeachers.length} links · Assign teachers to their subjects</p></div>
-                </div>
-                <div className="flex items-center gap-2 px-3 py-2 bg-purple-50 border border-purple-100 rounded-xl">
-                  <FiInfo size={13} className="text-purple-500 flex-shrink-0" />
-                  <p className="text-[10px] font-bold text-purple-700">Scope to a specific form or stream</p>
-                </div>
-              </div>
-              {subjectTeachers.length === 0 ? <EmptyState icon="🔗" title="No subject-teacher links yet" sub="Assign teachers to their subjects" /> : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead><tr>{['#', 'Subject', 'Teacher', 'TSC No.', 'Form', 'Stream', 'Scope', 'Actions'].map(h => <TH key={h}>{h}</TH>)}</tr></thead>
-                    <tbody className="divide-y divide-gray-50">
-                      {subjectTeachers.map((item, i) => {
-                        const teacher = teachers.find(t => t.id === item.teacher_id);
-                        const scopeLabel = !item.form_id ? 'All Forms' : !item.stream_id ? `${getFormName(item.form_id)} — All Streams` : `${getFormName(item.form_id)} ${getStreamName(item.stream_id)}`;
-                        return (
-                          <tr key={item.id} className="hover:bg-purple-50/30 transition-colors">
-                            <TD className="text-gray-300 font-mono">{i + 1}</TD>
-                            <TD><Badge color="purple">{getSubjectName(item.subject_id)}</Badge></TD>
-                            <TD className="font-bold text-gray-800 text-xs">{getTeacherName(item.teacher_id)}</TD>
-                            <TD><span className="font-mono text-[10px] text-gray-500">{teacher?.tsc_number || '—'}</span></TD>
-                            <TD>{item.form_id ? <Badge color="indigo">{getFormName(item.form_id)}</Badge> : <span className="text-gray-300 text-xs italic">All</span>}</TD>
-                            <TD>{item.stream_id ? <Badge color="orange">{getStreamName(item.stream_id)}</Badge> : <span className="text-gray-300 text-xs italic">All</span>}</TD>
-                            <TD><Badge color="blue">{scopeLabel}</Badge></TD>
-                            <TD><div className="flex gap-2"><ActionBtn onClick={() => openEditSubjectTeacher(item)} variant="edit" /><ActionBtn onClick={() => deleteSubjectTeacher(item.id)} variant="delete" /></div></TD>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
+            );
+          })()}
 
           {/* ══════════ CBC PATHWAYS ══════════ */}
           {tab === 'cbc-pathways' && (
-            <div className="p-6 space-y-5">
-              <div className="flex items-center gap-3 p-4 rounded-2xl bg-indigo-50 border border-indigo-100">
-                <div className="w-10 h-10 rounded-xl bg-indigo-100 flex items-center justify-center text-lg">🛤️</div>
-                <div><p className="text-sm font-black text-indigo-900">CBC Senior School Pathways</p><p className="text-[10px] text-indigo-500">Assign elective subjects to each pathway. Each non-compulsory subject may belong to only one pathway.</p></div>
-              </div>
-              {cbcPathways.length === 0 ? (
-                <EmptyState icon="🛤️" title="No pathways found" sub="Run the CBC migration SQL to seed the three pathways." />
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    {cbcPathways.map(pathway => {
-                      const electiveCount = countElectivesForPathway(pathway.id, cbcPathwaySubjects);
-                      const isSelected = selectedPathwayForEdit === pathway.id;
-                      return (
-                        <button key={pathway.id} onClick={() => handleSelectPathwayForEdit(pathway.id)}
-                          className={`text-left p-5 rounded-2xl border-2 transition-all hover:shadow-md ${isSelected ? 'border-indigo-400 bg-indigo-50 shadow-lg shadow-indigo-100' : 'border-gray-200 bg-white hover:border-indigo-200'}`}>
-                          <div className="flex items-center justify-between mb-3">
-                            <PathwayBadge pathwayName={pathway.pathway_name} colorHex={pathway.color_hex} />
-                            {electiveCount < 3 && <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-100 text-amber-700 border border-amber-200">⚠️ {electiveCount} electives</span>}
-                          </div>
-                          <p className="font-black text-gray-800 text-sm">{pathway.pathway_name}</p>
-                          {pathway.description && <p className="text-xs text-gray-400 mt-1">{pathway.description}</p>}
-                          <div className="mt-3 flex items-center gap-1.5">
-                            <div className="h-1.5 flex-1 bg-gray-100 rounded-full overflow-hidden">
-                              <div className="h-1.5 bg-indigo-400 rounded-full" style={{ width: `${Math.min((electiveCount / 5) * 100, 100)}%` }} />
-                            </div>
-                            <span className={`text-[9px] font-black ${electiveCount >= 3 ? 'text-emerald-600' : 'text-amber-600'}`}>{electiveCount} subjects</span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {selectedPathwayForEdit !== null && (() => {
-                    const pathway = cbcPathways.find(p => p.id === selectedPathwayForEdit);
-                    const compulsorySubjectIds = cbcPathwaySubjects.filter(ps => ps.is_compulsory).map(ps => ps.subject_id);
-                    const compulsorySubjects = subjects.filter(s => compulsorySubjectIds.includes(s.id));
-                    const nonCompulsorySubjects = subjects.filter(s => !compulsorySubjectIds.includes(s.id));
-                    return (
-                      <div className="border-2 border-indigo-200 rounded-2xl overflow-hidden">
-                        <div className="bg-indigo-50 px-5 py-4 border-b border-indigo-200 flex items-center justify-between">
-                          <div>
-                            <p className="text-sm font-black text-indigo-800">✏️ Editing: {pathway?.pathway_name}</p>
-                            <p className="text-[10px] text-indigo-500 mt-0.5">Check subjects to assign as electives for this pathway</p>
-                          </div>
-                          <SaveBtn onClick={savePathwaySubjects} loading={savingPathway} label="Save Pathway" color="#6366f1" />
-                        </div>
-                        <div className="p-5 space-y-5">
-                          <div>
-                            <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-2">🔒 Compulsory Subjects (all pathways)</p>
-                            <div className="flex flex-wrap gap-2">
-                              {compulsorySubjects.length === 0
-                                ? <span className="text-xs text-gray-300 italic">No compulsory subjects configured</span>
-                                : compulsorySubjects.map(s => <span key={s.id} className="px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">🔒 {s.subject_name}</span>)}
-                            </div>
-                          </div>
-                          <div>
-                            <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-3">📚 Elective Subjects</p>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                              {nonCompulsorySubjects.map(s => {
-                                const isChecked = pathwaySubjectDraft.includes(s.id);
-                                const assignedElsewhere = cbcPathwaySubjects.find(ps => ps.subject_id === s.id && ps.pathway_id !== selectedPathwayForEdit && !ps.is_compulsory);
-                                const otherPathwayName = assignedElsewhere ? cbcPathways.find(p => p.id === assignedElsewhere.pathway_id)?.pathway_name : null;
-                                return (
-                                  <label key={s.id} className={`flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition-all ${isChecked ? 'border-indigo-300 bg-indigo-50' : 'border-gray-100 bg-white hover:border-indigo-200'} ${assignedElsewhere && !isChecked ? 'opacity-50' : ''}`}>
-                                    <input type="checkbox" checked={isChecked} onChange={() => toggleElectiveSubject(s.id)} className="w-4 h-4 accent-indigo-600" />
-                                    <div className="flex-1 min-w-0">
-                                      <p className="text-xs font-bold text-gray-800 truncate">{s.subject_name}</p>
-                                      {s.subject_code && <p className="text-[9px] text-gray-400 font-mono">{s.subject_code}</p>}
-                                      {otherPathwayName && !isChecked && <p className="text-[9px] text-amber-600 font-bold">In: {otherPathwayName}</p>}
-                                    </div>
-                                  </label>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </>
-              )}
-            </div>
+            <CbcPathwaysTab
+              cbcPathways={cbcPathways}
+              cbcPathwaySubjects={cbcPathwaySubjects}
+              subjects={subjects}
+              selectedPathwayForEdit={selectedPathwayForEdit}
+              pathwaySubjectDraft={pathwaySubjectDraft}
+              savingPathway={savingPathway}
+              onSelectPathway={handleSelectPathwayForEdit}
+              onToggleElective={toggleElectiveSubject}
+              onSavePathway={savePathwaySubjects}
+            />
           )}
 
           {/* ══════════ CBC GRADING ══════════ */}
           {tab === 'cbc-grading' && (
-            <div className="p-6 space-y-5">
-              <div className="flex items-center gap-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-100">
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-lg">📊</div>
-                <div><p className="text-sm font-black text-emerald-900">CBC Grading / Rubric Configuration</p><p className="text-[10px] text-emerald-500">Customize labels and colors for each CBC rubric level. Affects all report cards.</p></div>
-              </div>
-              <div className="flex items-start gap-3 p-3.5 bg-blue-50 border border-blue-100 rounded-2xl">
-                <FiInfo size={14} className="text-blue-400 mt-0.5 flex-shrink-0" />
-                <p className="text-xs text-blue-700">The four rubric levels (EE, ME, AE, BE) are fixed and cannot be deleted. You can only update their labels and colors.</p>
-              </div>
-              {rubricDraft.length === 0 ? <EmptyState icon="📊" title="No rubric config found" sub="Run the CBC migration SQL to seed the rubric levels." /> : (
-                <>
-                  <div className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
-                    <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-wider">Rubric Level Configuration</p>
-                    </div>
-                    <div className="divide-y divide-gray-50">
-                      {rubricDraft.map(row => (
-                        <div key={row.level_code} className="p-5 flex flex-col sm:flex-row sm:items-center gap-4">
-                          <div className="flex-shrink-0 w-16"><RubricLevelBadge level={row.level_code} rubricConfig={rubricDraft} size="md" /></div>
-                          <div className="flex-1"><Lbl>Label</Lbl><Inp value={row.level_label || ''} onChange={e => updateRubricDraft(row.level_code, 'level_label', e.target.value)} placeholder="e.g. Exceeds Expectation" /></div>
-                          <div className="w-36">
-                            <Lbl>Text Color</Lbl>
-                            <div className="flex items-center gap-2">
-                              <Inp value={row.color_hex || ''} onChange={e => updateRubricDraft(row.level_code, 'color_hex', e.target.value)} placeholder="#15803d" maxLength={7} className="font-mono text-xs" />
-                              <div className="w-9 h-10 rounded-xl border-2 border-gray-200 flex-shrink-0 cursor-pointer shadow-sm" style={{ backgroundColor: row.color_hex || '#6b7280' }} />
-                            </div>
-                          </div>
-                          <div className="w-36">
-                            <Lbl>Background</Lbl>
-                            <div className="flex items-center gap-2">
-                              <Inp value={row.bg_hex || ''} onChange={e => updateRubricDraft(row.level_code, 'bg_hex', e.target.value)} placeholder="#f0fdf4" maxLength={7} className="font-mono text-xs" />
-                              <div className="w-9 h-10 rounded-xl border-2 border-gray-200 flex-shrink-0 cursor-pointer shadow-sm" style={{ backgroundColor: row.bg_hex || '#f3f4f6' }} />
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="bg-white border border-gray-100 rounded-2xl shadow-sm p-5">
-                    <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-3">Preview</p>
-                    <div className="flex flex-wrap gap-4">
-                      {rubricDraft.map(row => (
-                        <div key={row.level_code} className="flex flex-col items-center gap-1.5">
-                          <RubricLevelBadge level={row.level_code} rubricConfig={rubricDraft} size="md" />
-                          <span className="text-[9px] text-gray-400 text-center max-w-[80px] leading-tight">{row.level_label || row.level_code}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex justify-end"><SaveBtn onClick={saveRubricConfig} loading={savingRubric} label="Save Grading Config" color="#10b981" /></div>
-                </>
-              )}
-            </div>
+            <CbcGradingTab
+              rubricDraft={rubricDraft}
+              savingRubric={savingRubric}
+              onUpdateDraft={updateRubricDraft}
+              onSaveRubric={saveRubricConfig}
+            />
           )}
 
           {/* ══════════ ACADEMIC TARGETS & MEAN SCORES (SCHOOL, CLASS, STREAM & CBC) ══════════ */}
@@ -1666,149 +1457,44 @@ export default function SettingsPage() {
             </div>
           )}
 
-          {/* ══════════ SMS CONFIG ══════════ */}
+          {/* ══════════ SMS CONFIG (ENHANCED GATEWAY + DISPATCH CONSOLE) ══════════ */}
           {tab === 'sms' && (
-            <div className="p-6 space-y-5">
-              <div className="flex items-center gap-3 p-4 rounded-2xl bg-amber-50 border border-amber-100">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center"><FiMessageCircle size={18} className="text-amber-600" /></div>
-                <div><p className="text-sm font-black text-amber-900">SMS & Notifications — Africa's Talking</p><p className="text-[10px] text-amber-500">Configure SMS gateway for leave-out alerts, fee reminders and bulk parent communication</p></div>
-              </div>
-              <SectionCard icon="💬" title="Africa's Talking Configuration" color="amber">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div><Lbl>SMS Enabled</Lbl>
-                    <Sel value={schoolDetails.sms_enabled ? 'true' : 'false'} onChange={e => setSchoolDetails({ ...schoolDetails, sms_enabled: e.target.value === 'true' })}>
-                      <option value="false">❌ Disabled</option><option value="true">✅ Enabled</option>
-                    </Sel>
-                  </div>
-                  <div><Lbl>Provider</Lbl><Inp value={schoolDetails.sms_provider || 'AfricasTalking'} onChange={e => setSchoolDetails({ ...schoolDetails, sms_provider: e.target.value })} placeholder="AfricasTalking" /></div>
-                  <div><Lbl>SMS Username</Lbl><Inp value={schoolDetails.sms_username || ''} onChange={e => setSchoolDetails({ ...schoolDetails, sms_username: e.target.value })} placeholder="sandbox or your AT username" /></div>
-                  <div><Lbl>🔑 SMS API Key</Lbl>
-                    <div className="relative">
-                      <Inp type={showApiKey ? 'text' : 'password'} value={schoolDetails.sms_api_key || ''} onChange={e => setSchoolDetails({ ...schoolDetails, sms_api_key: e.target.value })} placeholder="Your API Key" className="pr-20" />
-                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                        {schoolDetails.sms_api_key && <button onClick={() => { navigator.clipboard.writeText(schoolDetails.sms_api_key); toast.success('Copied!'); }} className="p-1.5 rounded-lg text-gray-300 hover:text-amber-500 transition"><FiCopy size={13} /></button>}
-                        <button onClick={() => setShowApiKey(!showApiKey)} className="p-1.5 rounded-lg text-gray-300 hover:text-amber-500 transition">{showApiKey ? <FiEyeOff size={13} /> : <FiEye size={13} />}</button>
-                      </div>
-                    </div>
-                  </div>
-                  <div><Lbl>Sender ID</Lbl><Inp value={schoolDetails.sms_sender_id || ''} onChange={e => setSchoolDetails({ ...schoolDetails, sms_sender_id: e.target.value })} placeholder="APSIMS" /></div>
-                  <div><Lbl>Environment</Lbl>
-                    <Sel value={schoolDetails.sms_is_sandbox ? 'true' : 'false'} onChange={e => setSchoolDetails({ ...schoolDetails, sms_is_sandbox: e.target.value === 'true' })}>
-                      <option value="true">🧪 Sandbox (Testing)</option><option value="false">🚀 Production (Live)</option>
-                    </Sel>
-                  </div>
-                </div>
-              </SectionCard>
-              <SectionCard icon="🧪" title="Test SMS" color="green">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-                  <div><Lbl>Phone Number</Lbl><Inp value={testPhone} onChange={e => setTestPhone(e.target.value)} placeholder="0712345678" /></div>
-                  <div><Lbl>Message</Lbl><Inp value={testMessage} onChange={e => setTestMessage(e.target.value)} placeholder="Test SMS from APSIMS" /></div>
-                </div>
-                <button onClick={async () => {
-                  if (!testPhone || !testMessage) { toast.error('Enter phone and message'); return; }
-                  setSendingTest(true); setTestResult(null);
-                  try {
-                    const res = await fetch('/api/send-sms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: testPhone, message: testMessage }) });
-                    const data = await res.json(); setTestResult(data);
-                    if (data.success) toast.success('✅ Test SMS sent!'); else toast.error(data.error || 'Failed');
-                  } catch (e: any) { toast.error(e.message); setTestResult({ error: e.message }); }
-                  setSendingTest(false);
-                }} disabled={sendingTest} className="flex items-center gap-2 px-5 py-2.5 font-black text-sm text-white rounded-2xl shadow hover:shadow-md disabled:opacity-60 transition-all" style={{ background: 'linear-gradient(135deg,#22c55e,#16a34a)' }}>
-                  {sendingTest ? <><FiRefreshCw size={14} className="animate-spin" />Sending…</> : <><FiSend size={14} />Send Test SMS</>}
-                </button>
-                {testResult && <div className={`mt-3 px-4 py-3 rounded-2xl text-xs font-mono ${testResult.success ? 'bg-green-50 text-green-800 border border-green-200' : 'bg-red-50 text-red-800 border border-red-200'}`}>{JSON.stringify(testResult, null, 2)}</div>}
-              </SectionCard>
-              <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-100 rounded-2xl">
-                <FiInfo size={14} className="text-amber-500 mt-0.5 flex-shrink-0" />
-                <div>
-                  <p className="text-xs font-black text-amber-800 mb-1">How SMS works in APSIMS</p>
-                  <ul className="text-[10px] text-amber-700 space-y-1 list-disc list-inside">
-                    <li>Leave-out notifications auto-send when a student is issued a leave pass</li>
-                    <li>Fee reminders and demand letters via the Communication page</li>
-                    <li>All sent messages are logged in the SMS Logs table</li>
-                    <li>Use 'sandbox' mode for testing — no real SMS is sent</li>
-                  </ul>
-                </div>
-              </div>
-              <div className="flex justify-end"><SaveBtn onClick={saveSchoolDetails} loading={savingInfo} label="Save SMS Settings" color="#f59e0b" /></div>
-            </div>
+            <SmsGatewayTab
+              schoolDetails={schoolDetails}
+              setSchoolDetails={setSchoolDetails}
+              showApiKey={showApiKey}
+              setShowApiKey={setShowApiKey}
+              testPhone={testPhone}
+              setTestPhone={setTestPhone}
+              testMessage={testMessage}
+              setTestMessage={setTestMessage}
+              sendingTest={sendingTest}
+              setSendingTest={setSendingTest}
+              testResult={testResult}
+              setTestResult={setTestResult}
+              savingInfo={savingInfo}
+              onSave={saveSchoolDetails}
+            />
           )}
 
-          {/* ══════════ M-PESA CONFIG ══════════ */}
+          {/* ══════════ M-PESA CONFIG (ENHANCED DARAJA CONSOLE) ══════════ */}
           {tab === 'mpesa' && (
-            <div className="p-6 space-y-5">
-              <div className="flex items-center gap-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-100">
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-lg">📲</div>
-                <div><p className="text-sm font-black text-emerald-900">M-Pesa STK Push Configuration</p><p className="text-[10px] text-emerald-500">Configure Safaricom Daraja API for STK Push payments. Parents pay directly from their phones.</p></div>
-              </div>
-              <SectionCard icon="🔑" title="Daraja API Credentials" color="green">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {[
-                    { key: 'mpesa_consumer_key', label: 'Consumer Key', placeholder: 'Daraja Consumer Key', secret: false },
-                    { key: 'mpesa_consumer_secret', label: 'Consumer Secret', placeholder: 'Daraja Consumer Secret', secret: true },
-                    { key: 'mpesa_shortcode', label: 'Business Shortcode', placeholder: '174379' },
-                    { key: 'mpesa_passkey', label: 'Lipa Na M-Pesa Passkey', placeholder: 'Online passkey', secret: true },
-                    { key: 'mpesa_callback_url', label: 'Callback URL', placeholder: 'https://yourschool.com/api/mpesa/callback' },
-                    { key: 'mpesa_environment', label: 'Environment', placeholder: 'sandbox or production' },
-                  ].map(f => (
-                    <div key={f.key}><Lbl>{f.label}</Lbl><Inp type={(f as any).secret ? 'password' : 'text'} value={(schoolDetails as any)[f.key] || ''} onChange={e => setSchoolDetails({ ...schoolDetails, [f.key]: e.target.value })} placeholder={f.placeholder} /></div>
-                  ))}
-                  <div className="sm:col-span-2">
-                    <Lbl>Account Reference Prefix</Lbl>
-                    <Inp value={schoolDetails.mpesa_account_prefix || 'FEE'} onChange={e => setSchoolDetails({ ...schoolDetails, mpesa_account_prefix: e.target.value })} placeholder="e.g. FEE or ADM" />
-                    <p className="text-[10px] text-gray-400 mt-1">Prefix + student admission no = M-Pesa account reference (e.g. FEE-2024001)</p>
-                  </div>
-                </div>
-              </SectionCard>
-              <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-2xl">
-                <p className="text-xs font-black text-emerald-800 mb-2">✅ How M-Pesa STK Push works in APSIMS:</p>
-                <ol className="text-[10px] text-emerald-700 space-y-1 list-decimal list-inside">
-                  <li>Admin clicks "Collect Fee via M-Pesa" from the student fee page</li>
-                  <li>APSIMS sends an STK Push prompt to the parent's phone</li>
-                  <li>Parent enters M-Pesa PIN to confirm payment</li>
-                  <li>Safaricom callback fires and fee is automatically recorded</li>
-                  <li>Parent receives SMS receipt automatically</li>
-                </ol>
-              </div>
-              <div className="flex justify-end"><SaveBtn onClick={saveSchoolDetails} loading={savingInfo} label="Save M-Pesa Config" color="#16a34a" /></div>
-            </div>
+            <MpesaGatewayTab
+              schoolDetails={schoolDetails}
+              setSchoolDetails={setSchoolDetails}
+              savingInfo={savingInfo}
+              onSave={saveSchoolDetails}
+            />
           )}
 
-          {/* ══════════ WHATSAPP CONFIG ══════════ */}
+          {/* ══════════ WHATSAPP CONFIG (ENHANCED + LIVE BUBBLE PREVIEW) ══════════ */}
           {tab === 'whatsapp' && (
-            <div className="p-6 space-y-5">
-              <div className="flex items-center gap-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-100">
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-lg">💚</div>
-                <div><p className="text-sm font-black text-emerald-900">WhatsApp Integration</p><p className="text-[10px] text-emerald-500">Send report cards, fee reminders and attendance alerts to parents via WhatsApp</p></div>
-              </div>
-              <SectionCard icon="⚙️" title="WhatsApp API Settings" color="green">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div><Lbl>Provider</Lbl>
-                    <Sel value={schoolDetails.whatsapp_provider || 'ultramsg'} onChange={e => setSchoolDetails({ ...schoolDetails, whatsapp_provider: e.target.value })}>
-                      <option value="ultramsg">UltraMsg (Recommended)</option>
-                      <option value="whatsapp-business">Official WhatsApp Business API</option>
-                      <option value="twilio">Twilio WhatsApp</option>
-                      <option value="whatsmate">WhatsMate</option>
-                      <option value="africas-talking">Africa's Talking</option>
-                    </Sel>
-                  </div>
-                  {[
-                    { key: 'whatsapp_api_url', label: 'API Base URL', placeholder: 'https://api.ultramsg.com/instance...' },
-                    { key: 'whatsapp_token', label: 'API Token / Secret', placeholder: 'Your API token', secret: true },
-                    { key: 'whatsapp_instance_id', label: 'Instance ID', placeholder: 'instance12345' },
-                    { key: 'whatsapp_phone_number', label: 'Business Phone Number', placeholder: '+254700000000' },
-                  ].map(f => (
-                    <div key={f.key}><Lbl>{f.label}</Lbl><Inp type={(f as any).secret ? 'password' : 'text'} value={(schoolDetails as any)[f.key] || ''} onChange={e => setSchoolDetails({ ...schoolDetails, [f.key]: e.target.value })} placeholder={f.placeholder} /></div>
-                  ))}
-                  <div><Lbl>WhatsApp Enabled</Lbl>
-                    <Sel value={schoolDetails.whatsapp_enabled ? 'true' : 'false'} onChange={e => setSchoolDetails({ ...schoolDetails, whatsapp_enabled: e.target.value === 'true' })}>
-                      <option value="false">❌ Disabled</option><option value="true">✅ Enabled</option>
-                    </Sel>
-                  </div>
-                </div>
-              </SectionCard>
-              <div className="flex justify-end"><SaveBtn onClick={saveSchoolDetails} loading={savingInfo} label="Save WhatsApp Config" color="#25d366" /></div>
-            </div>
+            <WhatsappGatewayTab
+              schoolDetails={schoolDetails}
+              setSchoolDetails={setSchoolDetails}
+              savingInfo={savingInfo}
+              onSave={saveSchoolDetails}
+            />
           )}
 
           {/* ══════════ RECEIPT SETTINGS ══════════ */}
@@ -1827,82 +1513,46 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* ══════════ TERMS TAB ══════════ */}
+      {/* ══════════ TERMS TAB (SPOTLIGHT + PROGRESS GRID) ══════════ */}
       {!loading && tab === 'terms' && (
-        <div className="space-y-4">
-          {/* Info */}
-          <div className="flex items-start gap-3 px-5 py-4 bg-amber-50 border border-amber-100 rounded-2xl shadow-sm">
-            <span className="text-xl flex-shrink-0">💡</span>
-            <div>
-              <p className="text-xs font-black text-amber-800">How Terms Work in APSIMS</p>
-              <p className="text-[10px] text-amber-700 mt-0.5 leading-relaxed">Only <strong>ONE term</strong> can be active at a time. All fees, exam marks, SMS reminders and reports use the active term automatically. Click <strong>"Set as Current"</strong> when a new term begins.</p>
-            </div>
-          </div>
-
-          {/* Terms list */}
-          {terms.length === 0 ? (
-            <div className="bg-white rounded-2xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center py-16 gap-3">
-              <div className="text-4xl">📅</div>
-              <p className="font-black text-gray-600">No terms configured yet</p>
-              <p className="text-xs text-gray-400">Click "+ Add Term" above to create your first term</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {terms.map((term: any) => {
-                const isCurrent = !!term.is_current;
-                const today = new Date();
-                const start = term.start_date ? new Date(term.start_date) : null;
-                const end = term.end_date ? new Date(term.end_date) : null;
-                const isRunning = !!(start && end && today >= start && today <= end);
-                const isPast = !!(end && today > end);
-                return (
-                  <div key={term.id} className={`bg-white rounded-2xl border-2 p-5 flex items-center gap-5 flex-wrap transition-all relative overflow-hidden ${isCurrent ? 'border-indigo-300 shadow-lg shadow-indigo-100' : 'border-gray-100 shadow-sm hover:shadow-md'}`}>
-                    {isCurrent && <div className="absolute inset-x-0 top-0 h-1" style={{ background: 'linear-gradient(90deg,#6366f1,#8b5cf6,#ec4899)' }} />}
-                    <div className={`w-4 h-4 rounded-full flex-shrink-0 border-2 border-white shadow-sm ${isCurrent ? 'bg-indigo-500' : isPast ? 'bg-red-300' : isRunning ? 'bg-emerald-400' : 'bg-gray-300'}`} />
-                    <div className="flex-1 min-w-48">
-                      <div className="flex items-center gap-2.5 flex-wrap mb-1.5">
-                        <span className={`text-base font-black ${isCurrent ? 'text-indigo-700' : 'text-gray-900'}`}>{term.term_name}</span>
-                        <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide ${isCurrent ? 'bg-indigo-600 text-white' : isPast ? 'bg-red-100 text-red-600' : isRunning ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
-                          {isCurrent ? '✓ ACTIVE NOW' : isPast ? 'PAST' : isRunning ? 'RUNNING' : 'UPCOMING'}
-                        </span>
-                        <Badge color="gray">Academic Year {term.academic_year || '—'}</Badge>
-                      </div>
-                      <p className="text-[11px] text-gray-400">
-                        📆 {term.start_date ? new Date(term.start_date).toLocaleDateString('en-KE', { day: 'numeric', month: 'long', year: 'numeric' }) : 'No start date'}
-                        {' → '}
-                        {term.end_date ? new Date(term.end_date).toLocaleDateString('en-KE', { day: 'numeric', month: 'long', year: 'numeric' }) : 'No end date'}
-                      </p>
-                    </div>
-                    <div className="flex gap-2 flex-shrink-0">
-                      {!isCurrent && (
-                        <button disabled={settingCurrent === term.id}
-                          onClick={async () => {
-                            setSettingCurrent(term.id);
-                            await supabase.from('school_terms').update({ is_current: false }).neq('id', 0);
-                            const { error } = await supabase.from('school_terms').update({ is_current: true }).eq('id', term.id);
-                            if (error) { toast.error('Failed: ' + error.message); } else { toast.success(`✅ ${term.term_name} is now the active term!`); fetchAll(); }
-                            setSettingCurrent(null);
-                          }}
-                          className="flex items-center gap-1.5 px-4 py-2 rounded-xl border-2 border-indigo-300 text-indigo-600 text-xs font-black hover:bg-indigo-50 transition disabled:opacity-50 whitespace-nowrap">
-                          <FiCheckCircle size={13} />{settingCurrent === term.id ? 'Setting…' : 'Set as Current'}
-                        </button>
-                      )}
-                      <button onClick={() => { setEditTermId(term.id); setTermForm({ term_name: term.term_name || '', term_number: term.term_number || '', start_date: term.start_date || '', end_date: term.end_date || '', academic_year: term.academic_year || new Date().getFullYear(), is_current: term.is_current || false }); setShowTermModal(true); }}
-                        className="p-2.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 transition"><FiEdit2 size={14} /></button>
-                      {!isCurrent && (
-                        <button onClick={async () => {
-                          if (!confirm(`Delete "${term.term_name}"? This cannot be undone.`)) return;
-                          const { error } = await supabase.from('school_terms').delete().eq('id', term.id);
-                          if (error) { toast.error('Cannot delete — term may have fees or marks linked to it'); return; }
-                          toast.success('Term deleted'); fetchAll();
-                        }} className="p-2.5 rounded-xl border border-red-200 bg-red-50 text-red-500 hover:bg-red-100 transition"><FiTrash2 size={14} /></button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+          <TermsManagerTab
+            terms={terms}
+            settingCurrent={settingCurrent}
+            onSetCurrent={async (term) => {
+              setSettingCurrent(term.id);
+              await supabase.from('school_terms').update({ is_current: false }).neq('id', 0);
+              const { error } = await supabase.from('school_terms').update({ is_current: true }).eq('id', term.id);
+              if (error) toast.error('Failed: ' + error.message);
+              else {
+                toast.success(`${term.term_name} is now the active term!`);
+                fetchAll();
+              }
+              setSettingCurrent(null);
+            }}
+            onEditTerm={(term) => {
+              setEditTermId(term.id);
+              setTermForm({
+                term_name: term.term_name || '',
+                term_number: term.term_number || '',
+                start_date: term.start_date || '',
+                end_date: term.end_date || '',
+                academic_year: term.academic_year || new Date().getFullYear(),
+                is_current: term.is_current || false,
+              });
+              setShowTermModal(true);
+            }}
+            onDeleteTerm={async (term) => {
+              if (!confirm(`Delete "${term.term_name}"? This cannot be undone.`)) return;
+              const { error } = await supabase.from('school_terms').delete().eq('id', term.id);
+              if (error) {
+                toast.error('Cannot delete — term may have fees or marks linked to it');
+                return;
+              }
+              toast.success('Term deleted');
+              fetchAll();
+            }}
+          />
         </div>
       )}
 
