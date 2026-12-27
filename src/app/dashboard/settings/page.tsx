@@ -120,7 +120,8 @@ export default function SettingsPage() {
   useEffect(() => {
     try { const u = JSON.parse(localStorage.getItem('school_user') || '{}'); setUserRole((u.role || '').toLowerCase()); } catch {}
   }, []);
-  const isSuperAdmin = ['super-admin', 'superadmin', 'super_admin'].includes(userRole);
+  const normRole = userRole.replace(/[\s_-]+/g, '').trim();
+  const isSuperAdmin = normRole === 'admin' || normRole === 'superadmin';
 
   /* ─── State ─── */
   const [forms, setForms] = useState<any[]>([]);

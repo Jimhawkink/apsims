@@ -15,7 +15,7 @@ import {
   FiCopy,
   FiAlertTriangle,
 } from 'react-icons/fi';
-import { setRuntimeSupabaseConfig } from '@/lib/supabase';
+import { supabase, setRuntimeSupabaseConfig } from '@/lib/supabase';
 import { ALL_APSIMS_TABLES } from '@/lib/db-tables';
 import type { SafeEnvStatusRow, EnvCategoryMeta } from '@/lib/env-vault';
 import {
@@ -29,13 +29,18 @@ import DbEnvVaultPanel from '@/components/db-control/DbEnvVaultPanel';
 import DbBackupRestorePanel from '@/components/db-control/DbBackupRestorePanel';
 import DbSqlAuditPanel from '@/components/db-control/DbSqlAuditPanel';
 
-const ALLOWED_SUPER_ROLES = ['super-admin', 'superadmin', 'super_admin'];
+const isAllowedSuperRole = (r?: string | null) => {
+  const norm = String(r || '').toLowerCase().replace(/[\s_-]+/g, '').trim();
+  return norm === 'admin' || norm === 'superadmin';
+};
 
 export default function SuperAdminDatabaseVaultPage() {
   const [authChecking, setAuthChecking] = useState(true);
   const [authorized, setAuthorized] = useState(false);
 
   const [tab, setTab] = useState<DbControlTab>('switcher');
+  const [showKpis, setShowKpis] = useState(true);
+  const [schoolInfo, setSchoolInfo] = useState<{ school_name?: string; registration_number?: string; knec_code?: string }>({});
   const [dbConfig, setDbConfig] = useState<any>(null);
   const [auditTrail, setAuditTrail] = useState<any[]>([]);
   const [bootstrapSql, setBootstrapSql] = useState('');
@@ -71,10 +76,14 @@ export default function SuperAdminDatabaseVaultPage() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [cfgRes, vaultRes] = await Promise.all([
+      const [cfgRes, vaultRes, schoolRes] = await Promise.all([
         fetch('/api/system/db-config?includeAudit=1&includeSql=1', { cache: 'no-store' }),
         fetch('/api/system/env-vault', { cache: 'no-store' }),
+        supabase.from('school_details').select('school_name, registration_number, knec_code').limit(1).maybeSingle(),
       ]);
+      if (schoolRes?.data) {
+        setSchoolInfo(schoolRes.data);
+      }
       if (cfgRes.ok) {
         const cfg = await cfgRes.json();
         setDbConfig(cfg);
@@ -127,8 +136,7 @@ export default function SuperAdminDatabaseVaultPage() {
           return;
         }
         const { user } = await res.json();
-        const roleLower = String(user?.role || '').toLowerCase().trim();
-        const isSuper = ALLOWED_SUPER_ROLES.includes(roleLower);
+        const isSuper = isAllowedSuperRole(user?.role) || isAllowedSuperRole(user?.user_type);
         setAuthorized(isSuper);
         setAuthChecking(false);
         if (isSuper) {
@@ -155,7 +163,7 @@ export default function SuperAdminDatabaseVaultPage() {
       a.download = `APSIMS_Full_Vault_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(dlUrl);
-      toast.success('Complete 180+ table JSON snapshot downloaded!');
+      toast.success('Complete 190+ table JSON snapshot downloaded!');
     } catch (err: any) {
       toast.error(err?.message || 'Backup failed');
     } finally {
@@ -263,12 +271,10 @@ export default function SuperAdminDatabaseVaultPage() {
         <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center">
           <FiShield size={32} />
         </div>
-        <h1 className="text-xl font-black text-slate-900">
-          Restricted — Super Admin Only
-        </h1>
+        <h1 className="text-xl font-black text-slate-900">Restricted — Super Admin Only</h1>
         <p className="text-xs text-slate-600 leading-relaxed">
-          Database switching, live migration, Vercel environment variables, and encrypted credentials vault are strictly locked to{' '}
-          <strong>Super Admin</strong> accounts. Regular Admin, Principal, Bursar, and Teacher accounts cannot view or modify infrastructure credentials.
+          Database switching, live migration, Vercel environment variables, and encrypted credentials vault are locked to{' '}
+          <strong>Super Admin</strong> accounts. Principal, Bursar, and Teacher roles cannot access infrastructure secrets.
         </p>
       </div>
     );
@@ -277,9 +283,12 @@ export default function SuperAdminDatabaseVaultPage() {
   const configuredEnvsCount = envItems.filter((i) => i.configured).length;
 
   return (
-    <div className="space-y-4 pb-16">
+    <div className="space-y-3 pb-16">
       <DbControlHeader
         kpis={{
+          schoolName: schoolInfo.school_name,
+          moeReg: schoolInfo.registration_number,
+          knecCode: schoolInfo.knec_code,
           projectName: dbConfig?.projectName || 'Primary Supabase',
           environmentLabel: dbConfig?.environmentLabel || 'Production',
           isDefault: dbConfig?.isDefault !== false,
@@ -294,15 +303,18 @@ export default function SuperAdminDatabaseVaultPage() {
           totalInventoryTables: ALL_APSIMS_TABLES.length,
           totalSampleRows: probeData?.totalSampleRows ?? 0,
           configuredEnvs: configuredEnvsCount,
-          totalEnvs: envItems.length || 52,
+          totalEnvs: envItems.length || 54,
           version: dbConfig?.version || 1,
           lastSwitchedAt: dbConfig?.switchedAt || '',
         }}
+        activeTab={tab}
+        onSelectTab={setTab}
+        showKpis={showKpis}
+        onToggleKpis={() => setShowKpis((v) => !v)}
         loadingProbe={loadingProbe}
         onProbeActive={handleProbeActive}
         onQuickBackup={handleQuickBackup}
         backingUp={backingUp}
-        onOpenSqlTab={() => setTab('sql_audit')}
       />
 
       {probeData && !probeData.routingTableReady && (
@@ -323,7 +335,6 @@ export default function SuperAdminDatabaseVaultPage() {
       {/* ══════ TAB 1: LIVE DATABASE SWITCHER ══════ */}
       {tab === 'switcher' && (
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-          {/* Left 2 cols: Switch Target Config Form */}
           <div className="xl:col-span-2 bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
@@ -405,7 +416,7 @@ export default function SuperAdminDatabaseVaultPage() {
               </div>
               <div>
                 <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">
-                  New Service Role Key (Encrypted Server-Side Vault)
+                  New Service Role Key (Encrypted Server Vault)
                 </label>
                 <input
                   type={showKeys ? 'text' : 'password'}
@@ -477,7 +488,7 @@ export default function SuperAdminDatabaseVaultPage() {
                     },
                   });
                 }}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-xs font-black shadow-sm hover:shadow-md cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#047857] to-[#1d4ed8] text-white text-xs font-black shadow-sm hover:shadow-md cursor-pointer"
               >
                 <FiDatabase size={13} />
                 Activate Switched Database (Web + APK)
@@ -485,7 +496,6 @@ export default function SuperAdminDatabaseVaultPage() {
             </div>
           </div>
 
-          {/* Right Col: APK Live Broadcast & Switch History */}
           <div className="space-y-4">
             <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs space-y-3">
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
@@ -493,7 +503,7 @@ export default function SuperAdminDatabaseVaultPage() {
                 Live Discovery Endpoint (APK &amp; Web)
               </h3>
               <p className="text-[11px] text-slate-500 leading-relaxed">
-                Both the Next.js Web client and APSIMS Android APK pull active Supabase coordinates from this public-safe endpoint at startup:
+                Both Next.js Web and APSIMS Android APK pull active Supabase coordinates from this public-safe endpoint at launch:
               </p>
               <div className="flex items-center gap-2 bg-slate-950 text-cyan-300 px-3 py-2 rounded-xl font-mono text-[11px]">
                 <span className="truncate flex-1">/api/system/db-config</span>
@@ -534,10 +544,7 @@ export default function SuperAdminDatabaseVaultPage() {
               ) : (
                 <div className="space-y-2 max-h-60 overflow-y-auto">
                   {dbConfig.history.map((h: any, idx: number) => (
-                    <div
-                      key={`${h.url}-${idx}`}
-                      className="rounded-xl border border-slate-200 p-2.5 bg-slate-50/70 space-y-1"
-                    >
+                    <div key={`${h.url}-${idx}`} className="rounded-xl border border-slate-200 p-2.5 bg-slate-50/70 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-black text-slate-800 truncate">{h.projectName}</span>
                         <button
@@ -609,9 +616,7 @@ export default function SuperAdminDatabaseVaultPage() {
       )}
 
       {/* ══════ TAB 5: BOOTSTRAP SQL & AUDIT LOG ══════ */}
-      {tab === 'sql_audit' && (
-        <DbSqlAuditPanel bootstrapSql={bootstrapSql} auditTrail={auditTrail} />
-      )}
+      {tab === 'sql_audit' && <DbSqlAuditPanel bootstrapSql={bootstrapSql} auditTrail={auditTrail} />}
 
       {/* Safety Switch / Rollback Modal (anchored cleanly below navbar) */}
       {confirmModal && (

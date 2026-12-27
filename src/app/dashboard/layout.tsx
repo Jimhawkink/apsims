@@ -487,7 +487,7 @@ const menuGroups = [
             { href: '/dashboard/nemis/validation', label: '✅ NEMIS Validation Engine', icon: FiShield, perm: 'reports' },
             { href: '/dashboard/users', label: 'User Roles', icon: FiKey, perm: 'users' },
             { href: '/dashboard/super-admin', label: '👑 Super Admin — User Management', icon: FiShield, perm: 'super-admin' },
-            { href: '/dashboard/super-admin/database', label: '🗄️ DB Switcher, Vault & Envs', icon: FiHardDrive, perm: 'super-admin', superAdminOnly: true },
+            { href: '/dashboard/super-admin/database', label: '👑 Super Config, Envs & DB Vault', icon: FiHardDrive, perm: 'super-admin', superAdminOnly: true },
             { href: '/dashboard/settings', label: 'System Settings', icon: FiSettings, perm: 'settings' },
             { href: '/dashboard/settings/cbc-config', label: '🔧 CBC Subject/Strand Config', icon: FiSettings, perm: 'settings' },
             { href: '/dashboard/website-builder', label: '🌐 School Website Builder', icon: FiGlobe, perm: 'settings' },
@@ -773,7 +773,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }
     }, [pathname]);
 
-    const isSuperAdmin = userRole === 'super-admin' || userRole === 'superadmin' || userRole === 'super_admin';
+    const normUserRole = userRole.replace(/[\s_-]+/g, '').trim();
+    const normUserType = String((user as any)?.user_type || '').toLowerCase().replace(/[\s_-]+/g, '').trim();
+    const isSuperAdmin =
+        normUserRole === 'admin' ||
+        normUserRole === 'superadmin' ||
+        normUserType === 'admin' ||
+        normUserType === 'superadmin';
     const isAdmin = isSuperAdmin || userRole === 'admin' || userRole === 'principal';
     // Super-admin gets ALL permissions — no page or function is ever blocked
     const effectivePermissions = isSuperAdmin ? ALL_PERMISSIONS : userPermissions;

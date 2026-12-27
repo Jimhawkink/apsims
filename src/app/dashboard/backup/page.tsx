@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 import { FiDownload, FiUpload, FiShield, FiClock, FiDatabase, FiRefreshCw, FiCheckCircle, FiAlertTriangle, FiHardDrive } from 'react-icons/fi';
@@ -58,8 +59,8 @@ export default function UltraBackupPage() {
                 const res = await fetch('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text });
                 const result = await res.json();
                 if (result.success) {
-                    toast.success(`Restored ${result.restored_tables} tables, ${result.total_records} records`, { id: 'restore', duration: 5000 });
-                } else { toast.error(result.error || 'Restore failed', { id: 'restore' }); }
+                    toast.success(`Restored ${result.tablesRestored ?? result.restored_tables ?? 0} tables, ${result.totalInserted ?? result.total_records ?? 0} records`, { id: 'restore', duration: 5000 });
+                } else { toast.error(result.error || `Restore failed (${result.errorCount ?? 0} errors)`, { id: 'restore' }); }
                 fetchLogs();
             } catch (err: any) { toast.error(err.message || 'Restore failed', { id: 'restore' }); }
             setRestoring(false);
@@ -72,6 +73,16 @@ export default function UltraBackupPage() {
 
     return (
         <div className="space-y-6 animate-fade-in">
+            <div className="rounded-2xl p-4 border border-blue-200 bg-gradient-to-r from-[#059669] via-[#071e4e] to-[#1d4ed8] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
+                <div>
+                    <p className="text-[10px] font-black uppercase tracking-wider text-emerald-200">👑 Super Admin Vault Suite Upgraded</p>
+                    <h2 className="text-sm sm:text-base font-black">Switch Supabase Databases, Manage Vercel Envs &amp; Run Zero-Loss Migrations</h2>
+                </div>
+                <Link href="/dashboard/super-admin/database"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-slate-900 text-xs font-black shadow-sm hover:bg-emerald-50 transition-all shrink-0">
+                    <FiShield size={14} className="text-emerald-600" /> Open Super Vault &amp; Envs Hub
+                </Link>
+            </div>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">

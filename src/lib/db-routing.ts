@@ -542,10 +542,11 @@ export async function persistActiveDbSwitch(input: DbSwitchInput): Promise<{
   };
 }
 
-/** Allowed Super Admin roles (single source of truth across APIs) */
-export const SUPER_ADMIN_ROLES = ['super-admin', 'superadmin', 'super_admin'] as const;
+/** Allowed Super Admin roles (single source of truth across APIs; excludes principal/bursar/teacher) */
+export const SUPER_ADMIN_ROLES = ['admin', 'super-admin', 'superadmin', 'super_admin', 'super admin'] as const;
 
 export function isSuperAdminRole(role?: string | null): boolean {
   if (!role) return false;
-  return (SUPER_ADMIN_ROLES as readonly string[]).includes(String(role).toLowerCase().trim());
+  const norm = String(role).toLowerCase().replace(/[\s_-]+/g, '').trim();
+  return norm === 'admin' || norm === 'superadmin';
 }

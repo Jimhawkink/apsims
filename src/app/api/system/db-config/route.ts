@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized: Sign in required' }, { status: 401 });
   }
-  if (!isSuperAdminRole(session.role)) {
+  if (!isSuperAdminRole(session.role || session.user_type)) {
     return NextResponse.json(
       { error: 'Forbidden: Only Super Admin can switch or configure the system database.' },
       { status: 403 }

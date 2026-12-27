@@ -14,7 +14,7 @@ const PUBLIC_ROUTES = [
 // super-admin → ULTIMATE ACCESS — bypasses middleware entirely (line ~92)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const SUPER_ADMIN_ROLES = ['super-admin', 'superadmin', 'super_admin'];
+const SUPER_ADMIN_ROLES = ['admin', 'super-admin', 'superadmin', 'super_admin', 'super admin'];
 
 // Routes that require specific roles
 const ROLE_ROUTES: Record<string, string[]> = {
@@ -104,7 +104,8 @@ export async function middleware(req: NextRequest) {
     const userRole = (decoded.role || decoded.user_type || '').toLowerCase();
 
     // ══ SUPER-ADMIN: ultimate access — bypasses ALL role checks ══
-    const isSuperAdmin = userRole === 'super-admin' || userRole === 'superadmin' || userRole === 'super_admin';
+    const normRole = userRole.replace(/[\s_-]+/g, '').trim();
+    const isSuperAdmin = normRole === 'admin' || normRole === 'superadmin';
     if (isSuperAdmin) {
       // Super-admin sees everything — skip all route guards
       return NextResponse.next();

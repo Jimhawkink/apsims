@@ -171,8 +171,8 @@ export default function SuperAdminPage() {
     useEffect(() => {
         try {
             const u = JSON.parse(localStorage.getItem('school_user') || '{}');
-            const role = String(u?.role || '').toLowerCase();
-            setIsSuperAdmin(['super-admin', 'superadmin', 'super_admin'].includes(role));
+            const norm = String(u?.role || u?.user_type || '').toLowerCase().replace(/[\s_-]+/g, '').trim();
+            setIsSuperAdmin(norm === 'admin' || norm === 'superadmin');
         } catch {}
     }, []);
 

@@ -23,7 +23,7 @@ import { ALL_APSIMS_TABLES } from '@/lib/db-tables';
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (!isSuperAdminRole(session.role)) {
+  if (!isSuperAdminRole(session.role || session.user_type)) {
     return NextResponse.json({ error: 'Forbidden: Super Admin required for live DB migration' }, { status: 403 });
   }
 
