@@ -14,6 +14,7 @@ import {
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
 import { Bar } from 'react-chartjs-2';
 import { generateUltraMarksExcel, generateBlankRawMarksExcel } from '@/components/exams/UltraMarksExcelExport';
+import { MarksCanopyHeader, StudentSubjectDossierModal } from '@/components/marks/MarksEntryPrimitives';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
@@ -128,7 +129,7 @@ function CSVImportModal({ students, maxScore, onImport, onClose }: {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
+        <div className="fixed inset-x-0 bottom-0 top-[70px] sm:top-[78px] z-[65] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200">
                 <div className="px-6 py-4 flex items-center justify-between bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white">
                     <div>
@@ -421,8 +422,13 @@ export default function UltraMarksEntryPage() {
 
     // UI Toggles requested by user to bring datagrid up and manage visibility
     const [showCoverageMetrics, setShowCoverageMetrics] = useState(false); // Collapsed by default to bring datagrid up
+    const [showAnalytics, setShowAnalytics]             = useState(false); // Collapsible Chart.js KNEC analytics drawer
     const [showCards, setShowCards]                     = useState(true);  // Toggle KPI Cards on/off
     const [showDatagrid, setShowDatagrid]               = useState(true);  // Toggle Datagrid on/off
+    const [sortOrder, setSortOrder]                     = useState<'adm' | 'name' | 'score_desc' | 'missing_first'>('adm');
+    const [confirmClearOpen, setConfirmClearOpen]       = useState(false);
+    const [dossierStudent, setDossierStudent]           = useState<any | null>(null);
+    const [dossierMarks, setDossierMarks]               = useState<any[]>([]);
 
     // Column Visibility Manager
     const [visibleCols, setVisibleCols] = useState<Record<string, boolean>>({
@@ -498,9 +504,10 @@ export default function UltraMarksEntryPage() {
                 eightFourFourFormIds.includes(stu.form_id)
             );
 
+            const subs = sub.data || [];
             setForms(eightFourFourForms);
             setStreams(st.data || []);
-            setSubjects(sub.data || []);
+            setSubjects(subs);
             setStudents(eightFourFourStudents);
             setTerms(t.data || []);
             setSubjectTeachers(stl.data || []);
@@ -514,19 +521,19 @@ export default function UltraMarksEntryPage() {
             const cur = (t.data || []).find((x: any) => x.is_current);
             if (cur) setSelTerm(String(cur.id));
 
-            // Set default Form if empty
-            if (eightFourFourForms.length > 0 && !selForm) {
-                setSelForm(String(eightFourFourForms[0].id));
+            // Set default Form and Subject safely without re-triggering fetchAll on switch
+            if (eightFourFourForms.length > 0) {
+                setSelForm(prev => prev || String(eightFourFourForms[0].id));
             }
-            if ((sub.data || []).length > 0 && !selSubject) {
-                setSelSubject(String(sub.data[0].id));
+            if (subs.length > 0) {
+                setSelSubject(prev => prev || String(subs[0].id));
             }
         } catch (err: any) {
             console.error('Error fetching reference data:', err);
         } finally {
             setLoading(false);
         }
-    }, [selForm, selSubject]);
+    }, []);
 
     useEffect(() => {
         fetchAll();
@@ -652,28 +659,52 @@ export default function UltraMarksEntryPage() {
             .sort((a, b) => (a.admission_no || a.admission_number || '').localeCompare(b.admission_no || b.admission_number || ''))
     , [students, selForm, selStream, searchQ]);
 
-    // ── Status Filtered Students ──────────────────────────────────────────────
+    // ── Status Filtered & Sorted Students ─────────────────────────────────────
     const statusFilteredStudents = useMemo(() => {
-        if (statusFilter === 'all') return classStudents;
-        return classStudents.filter(s => {
-            const v = marks[`${s.id}_${selSubject}`];
-            const hasVal = v !== '' && v !== undefined;
-            if (statusFilter === 'entered') return hasVal;
-            if (statusFilter === 'missing') return !hasVal;
-            if (statusFilter === 'high') return hasVal && ((Number(v) / maxScore) * 100 >= 70);
-            if (statusFilter === 'remedial') return hasVal && ((Number(v) / maxScore) * 100 < 50);
-            return true;
-        });
-    }, [classStudents, statusFilter, marks, selSubject, maxScore]);
+        const filtered = statusFilter === 'all'
+            ? [...classStudents]
+            : classStudents.filter(s => {
+                const v = marks[`${s.id}_${selSubject}`];
+                const hasVal = v !== '' && v !== undefined;
+                if (statusFilter === 'entered') return hasVal;
+                if (statusFilter === 'missing') return !hasVal;
+                if (statusFilter === 'high') return hasVal && ((Number(v) / maxScore) * 100 >= 70);
+                if (statusFilter === 'remedial') return hasVal && ((Number(v) / maxScore) * 100 < 50);
+                return true;
+            });
 
-    // ── Paginated Students (15 Records per Page Strictly Maintained) ──────────
-    const totalPages = Math.max(1, Math.ceil(statusFilteredStudents.length / pageSize));
+        if (sortOrder === 'name') {
+            filtered.sort((a, b) => `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`));
+        } else if (sortOrder === 'score_desc') {
+            filtered.sort((a, b) => {
+                const va = marks[`${a.id}_${selSubject}`];
+                const vb = marks[`${b.id}_${selSubject}`];
+                const na = va !== '' && va !== undefined ? Number(va) : -1;
+                const nb = vb !== '' && vb !== undefined ? Number(vb) : -1;
+                return nb - na;
+            });
+        } else if (sortOrder === 'missing_first') {
+            filtered.sort((a, b) => {
+                const ma = marks[`${a.id}_${selSubject}`];
+                const mb = marks[`${b.id}_${selSubject}`];
+                const ha = ma !== '' && ma !== undefined ? 1 : 0;
+                const hb = mb !== '' && mb !== undefined ? 1 : 0;
+                return ha - hb;
+            });
+        }
+        return filtered;
+    }, [classStudents, statusFilter, marks, selSubject, maxScore, sortOrder]);
+
+    // ── Paginated Students (15 Records per Page Default) ─────────────────────
+    const effectivePageSize = pageSize > 0 ? pageSize : Math.max(1, statusFilteredStudents.length);
+    const totalPages = pageSize <= 0 ? 1 : Math.max(1, Math.ceil(statusFilteredStudents.length / effectivePageSize));
     const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
 
     const paginatedStudents = useMemo(() => {
-        const start = (safeCurrentPage - 1) * pageSize;
-        return statusFilteredStudents.slice(start, start + pageSize);
-    }, [statusFilteredStudents, safeCurrentPage, pageSize]);
+        if (pageSize <= 0) return statusFilteredStudents;
+        const start = (safeCurrentPage - 1) * effectivePageSize;
+        return statusFilteredStudents.slice(start, start + effectivePageSize);
+    }, [statusFilteredStudents, safeCurrentPage, pageSize, effectivePageSize]);
 
     // Reset page to 1 on filter changes
     useEffect(() => {
@@ -1080,7 +1111,7 @@ export default function UltraMarksEntryPage() {
         a.href = url;
         a.download = `Marks_${formName}_${subName}_${selExamType}_${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
-        URL.revokeObjectURL(a);
+        URL.revokeObjectURL(url);
         toast.success('CSV Export downloaded! 📄');
     };
 
@@ -1163,7 +1194,10 @@ export default function UltraMarksEntryPage() {
 
     const handleClearPageMarks = () => {
         if (locked) return;
-        if (!confirm('Clear marks for students on the current page?')) return;
+        setConfirmClearOpen(true);
+    };
+
+    const executeClearPageMarks = () => {
         const newMarks = { ...marks };
         const newUnsaved = new Set(unsavedCells);
         paginatedStudents.forEach(s => {
@@ -1173,7 +1207,39 @@ export default function UltraMarksEntryPage() {
         });
         setMarks(newMarks);
         setUnsavedCells(newUnsaved);
+        setConfirmClearOpen(false);
         toast('Page marks cleared');
+    };
+
+    const openStudentDossier = async (student: any) => {
+        setDossierStudent(student);
+        try {
+            const { data } = await supabase
+                .from('school_exam_marks')
+                .select('subject_id, score, grade, points, entered_by_name')
+                .eq('student_id', student.id)
+                .eq('term_id', Number(selTerm))
+                .eq('exam_type', selExamType);
+            const map = new Map<number, any>();
+            (data || []).forEach((r: any) => map.set(r.subject_id, r));
+            const rows = subjects.map((sub) => {
+                const hit = map.get(sub.id);
+                const liveVal = String(sub.id) === selSubject ? marks[`${student.id}_${selSubject}`] : undefined;
+                const finalScore = liveVal !== undefined && liveVal !== '' ? Number(liveVal) : hit?.score != null ? Number(hit.score) : null;
+                const g = finalScore !== null ? getGrade(finalScore) : null;
+                return {
+                    subjectName: sub.subject_name,
+                    code: sub.subject_code,
+                    score: finalScore,
+                    grade: hit?.grade || g?.grade || '',
+                    points: hit?.points || g?.points || 0,
+                    enteredBy: hit?.entered_by_name || (finalScore !== null ? loggedInTeacherName : ''),
+                };
+            });
+            setDossierMarks(rows);
+        } catch {
+            setDossierMarks([]);
+        }
     };
 
     const handleRandomDemoMarks = () => {
@@ -1327,125 +1393,46 @@ export default function UltraMarksEntryPage() {
             <Toaster position="top-right" />
 
             {/* ══════════════════════════════════════════════════════════════
-                1. EXECUTIVE SCHOOL IDENTITY BANNER (COMPACT & FADING PASTEL)
+                1. APSIMS SIGNATURE CANOPY HEADER (COMPACT & ZERO DEAD SPACE)
             ══════════════════════════════════════════════════════════════ */}
-            <div className="bg-gradient-to-r from-blue-50/90 via-indigo-50/60 to-slate-50/90 border border-blue-200/70 rounded-2xl p-3 sm:p-3.5 shadow-xs relative overflow-hidden w-full min-w-0 backdrop-blur-xs">
-                <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-bl from-blue-200/30 via-indigo-100/20 to-transparent rounded-full pointer-events-none -mr-16 -mt-16" />
-
-                <div className="relative flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 w-full min-w-0">
-                    {/* Left: Compact School & System Title */}
-                    <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-900 via-indigo-900 to-slate-900 flex items-center justify-center text-white shadow-md shrink-0">
-                            <span className="text-lg">✏️</span>
-                        </div>
-                        <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[10px] font-black uppercase tracking-wider bg-white/90 text-blue-950 border border-blue-200 px-2 py-0.5 rounded-md truncate max-w-xs shadow-2xs">
-                                    {schoolDetails.school_name || "ST. CATHERINE GIRL'S SCHOOL TEGAT"}
-                                </span>
-                                <span className="text-[10px] font-bold text-slate-500">
-                                    MoE: {schoolDetails.registration_number || '2566'}
-                                </span>
-                                <span className="text-[10px] font-bold text-slate-500">
-                                    KNEC: {schoolDetails.knec_code || '1462125'}
-                                </span>
-                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-emerald-100/80 text-emerald-800 border border-emerald-300/60 flex items-center gap-1 shadow-2xs">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" /> 8-4-4 MARKS ENGINE
-                                </span>
-                                {locked && (
-                                    <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-red-100/80 text-red-800 border border-red-300/60 flex items-center gap-1 shadow-2xs">
-                                        <FiLock size={9} /> LOCKED
-                                    </span>
-                                )}
-                            </div>
-
-                            <div className="flex items-center gap-2 mt-0.5">
-                                <h1 className="text-sm sm:text-base font-black text-slate-900 tracking-tight whitespace-nowrap">
-                                    Kenya Leading 8-4-4 Marks Entry System
-                                </h1>
-                                <span className="text-[9px] font-black bg-gradient-to-r from-blue-800 to-indigo-800 text-white px-1.5 py-0.2 rounded shadow-2xs shrink-0">
-                                    8-4-4 ONLY
-                                </span>
-                            </div>
-
-                            <p className="text-[11px] text-slate-600 font-medium truncate mt-0.5">
-                                {isReady && subjectInfo
-                                    ? `${subjectInfo.subject_name} (${subjectInfo.subject_code || '101'}) • ${formInfo?.form_name}${streamInfo ? ` (${streamInfo.stream_name})` : ''} • ${termInfo?.term_name} • ${selExamType}`
-                                    : 'Select 8-4-4 Form, Stream, Subject and Term to commence Broadspread mark capture'}
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* Right: Sleek Action Buttons (No dead space, compact styling) */}
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                        {isReady && (
-                            <>
-                                <button
-                                    onClick={handleExportUltraExcel}
-                                    className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 transition-all flex items-center gap-1.5 shadow-xs hover:scale-102"
-                                    title="Download 3-Sheet Master Workbook (Register + Blank Entry Sheet + Analytics)"
-                                >
-                                    <FiDownload size={12} /> Export 3-Sheet Excel
-                                </button>
-                                <button
-                                    onClick={handleExportBlankSheet}
-                                    className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-amber-950 bg-gradient-to-r from-amber-100 to-amber-200/80 hover:from-amber-200 hover:to-amber-300 border border-amber-300/80 transition-all flex items-center gap-1.5 shadow-2xs"
-                                    title="Download Fillable & Printable Blank Raw Marks Entry Template"
-                                >
-                                    <FiDownload size={12} /> Blank Entry Sheet (.xlsx)
-                                </button>
-                                <button
-                                    onClick={exportMarksCSV}
-                                    className="px-2 py-1.5 rounded-xl text-[11px] font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 transition-all flex items-center gap-1 shadow-2xs"
-                                >
-                                    <FiDownload size={12} /> CSV
-                                </button>
-                                <button
-                                    onClick={() => setShowImport(true)}
-                                    className="px-2 py-1.5 rounded-xl text-[11px] font-bold text-blue-900 bg-blue-100/70 hover:bg-blue-200/70 border border-blue-200 transition-all flex items-center gap-1 shadow-2xs"
-                                >
-                                    <FiUpload size={12} /> Import
-                                </button>
-                                <button
-                                    onClick={printMarksSheet}
-                                    className="px-2 py-1.5 rounded-xl text-[11px] font-bold text-indigo-900 bg-indigo-100/70 hover:bg-indigo-200/70 border border-indigo-200 transition-all flex items-center gap-1 shadow-2xs"
-                                >
-                                    <FiPrinter size={12} /> Print
-                                </button>
-                            </>
-                        )}
-                        {isSuperUser ? (
-                            <button
-                                onClick={() => setLocked(l => !l)}
-                                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 shadow-2xs ${
-                                    locked
-                                        ? 'bg-red-100 text-red-800 border border-red-300'
-                                        : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                                }`}
-                            >
-                                {locked ? <><FiLock size={11} /> Unlock</> : <><FiUnlock size={11} /> Lock Marks</>}
-                            </button>
-                        ) : dbLocked ? (
-                            <span className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-red-100 text-red-800 border border-red-300 flex items-center gap-1">
-                                <FiLock size={11} /> Read Only
-                            </span>
-                        ) : null}
-                        <button
-                            onClick={() => { fetchAll(); fetchCohortMarks(); }}
-                            className="p-1.5 rounded-xl text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200 transition-all shadow-2xs"
-                            title="Synchronize Live Database"
-                        >
-                            <FiRefreshCw size={12} />
-                        </button>
-                    </div>
-                </div>
-            </div>
+            <MarksCanopyHeader
+                schoolDetails={schoolDetails}
+                isReady={isReady}
+                subjectInfo={subjectInfo}
+                formInfo={formInfo}
+                streamInfo={streamInfo}
+                termInfo={termInfo}
+                selExamType={selExamType}
+                teacherName={loggedInTeacherName}
+                locked={locked}
+                dbLocked={dbLocked}
+                isSuperUser={isSuperUser}
+                enteredCount={enteredCount}
+                totalCount={classStudents.length}
+                completionPct={completionPct}
+                showCoverageMetrics={showCoverageMetrics}
+                onToggleCoverageMetrics={() => setShowCoverageMetrics(v => !v)}
+                showAnalytics={showAnalytics}
+                onToggleAnalytics={() => setShowAnalytics(v => !v)}
+                showCards={showCards}
+                onToggleCards={() => setShowCards(v => !v)}
+                showDatagrid={showDatagrid}
+                onToggleDatagrid={() => setShowDatagrid(v => !v)}
+                onExportUltraExcel={handleExportUltraExcel}
+                onExportBlankSheet={handleExportBlankSheet}
+                onExportCSV={exportMarksCSV}
+                onOpenImport={() => setShowImport(true)}
+                onPrintSheet={printMarksSheet}
+                onToggleLock={() => setLocked(l => !l)}
+                onRefresh={() => { fetchAll(); fetchCohortMarks(); }}
+                loading={loading || marksLoading}
+            />
 
             {/* ══════════════════════════════════════════════════════════════
                 2. CLASS & EXAM SELECTION COMMAND DECK (8-4-4 ONLY & TOGGLES)
             ══════════════════════════════════════════════════════════════ */}
             <div className="bg-gradient-to-r from-white via-sky-50/30 to-indigo-50/30 border border-slate-200 rounded-2xl p-3 sm:p-3.5 shadow-2xs w-full min-w-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-200/70">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2.5 border-b border-slate-200/70">
                     <div className="flex items-center gap-2">
                         <div className="w-5 h-5 rounded-md bg-blue-100 text-blue-700 flex items-center justify-center text-xs">
                             <FiBookOpen size={11} />
@@ -1457,56 +1444,10 @@ export default function UltraMarksEntryPage() {
                             Secondary Forms 1–4 Only
                         </span>
                     </div>
-
-                    {/* Quick Visibility Toggles Toolbar */}
-                    {isReady && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            {/* Toggle Form & Stream Coverage Metrics */}
-                            <button
-                                type="button"
-                                onClick={() => setShowCoverageMetrics(v => !v)}
-                                className={`text-[11px] font-bold px-2 py-1 rounded-lg border transition-colors flex items-center gap-1 shadow-2xs ${
-                                    showCoverageMetrics
-                                        ? 'bg-blue-100 text-blue-900 border-blue-300'
-                                        : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
-                                }`}
-                                title="Toggle Form & Stream Coverage Intelligence"
-                            >
-                                <span>📊 Form Metrics</span>
-                                {showCoverageMetrics ? <FiChevronUp size={12} /> : <FiChevronDown size={12} />}
-                            </button>
-
-                            {/* Toggle KPI Cards (Bring Datagrid Up) */}
-                            <button
-                                type="button"
-                                onClick={() => setShowCards(v => !v)}
-                                className={`text-[11px] font-bold px-2 py-1 rounded-lg border transition-colors flex items-center gap-1 shadow-2xs ${
-                                    showCards
-                                        ? 'bg-purple-100 text-purple-900 border-purple-300'
-                                        : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
-                                }`}
-                                title="Toggle KPI Metric Cards (Hide to bring datagrid up immediately)"
-                            >
-                                {showCards ? <FiEye size={12} /> : <FiEyeOff size={12} />}
-                                <span>KPI Cards: {showCards ? 'ON' : 'OFF'}</span>
-                            </button>
-
-                            {/* Toggle Student Datagrid */}
-                            <button
-                                type="button"
-                                onClick={() => setShowDatagrid(v => !v)}
-                                className={`text-[11px] font-bold px-2 py-1 rounded-lg border transition-colors flex items-center gap-1 shadow-2xs ${
-                                    showDatagrid
-                                        ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                                        : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
-                                }`}
-                                title="Toggle Student Datagrid"
-                            >
-                                {showDatagrid ? <FiEye size={12} /> : <FiEyeOff size={12} />}
-                                <span>Datagrid: {showDatagrid ? 'ON' : 'OFF'}</span>
-                            </button>
-                        </div>
-                    )}
+                    <div className="flex items-center gap-2 text-[10.5px] font-semibold text-slate-500">
+                        <span className="hidden sm:inline">Enter / ↓ moves next ·</span>
+                        <span className="text-blue-700 font-bold">Click student name for scorecard</span>
+                    </div>
                 </div>
 
                 {/* 6 Clean Dropdowns Row */}
@@ -1745,104 +1686,61 @@ export default function UltraMarksEntryPage() {
                 </div>
             )}
 
+            {/* Collapsible KNEC Analytics Drawer above Grid */}
+            {isReady && showAnalytics && (
+                <div className="rounded-2xl border border-indigo-200/80 bg-white shadow-xs overflow-hidden">
+                    <AnalyticsFooter
+                        analytics={analytics}
+                        marks={marks}
+                        classStudents={classStudents}
+                        grading={grading}
+                        maxScore={maxScore}
+                        selSubject={selSubject}
+                        enteredCount={enteredCount}
+                        completionPct={completionPct}
+                    />
+                </div>
+            )}
+
             {/* ══════════════════════════════════════════════════════════════
-                4. EXECUTIVE HUD METRIC CARDS (8 DISTINCT LIGHT FADING COLORS)
+                4. 3D WAVE-ORB EXECUTIVE KPI DECK (8 DISTINCT PASTEL ORBS)
             ══════════════════════════════════════════════════════════════ */}
             {isReady && showCards && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 w-full min-w-0 animate-fadeIn">
-                    {/* Card 1: Enrolled (Soft Indigo Fading) */}
-                    <div className="bg-gradient-to-br from-indigo-50/90 via-blue-50/50 to-white border border-indigo-200/70 rounded-2xl p-2.5 shadow-2xs">
-                        <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-[9px] font-black text-indigo-700 uppercase tracking-wider">Class Roll</span>
-                            <span className="text-xs">👨‍🎓</span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 w-full min-w-0">
+                    {[
+                        { label: 'Class Roll', value: classStudents.length, sub: '8-4-4 Candidates', badge: 'ROLL', orb: 'radial-gradient(circle at 30% 25%, #c7d2fe, #6366f1 45%, #4338ca 90%)', bg: 'linear-gradient(155deg,#fff 0%,#eef2ff 100%)', border: '#c7d2fe', wave: '#4f46e5', txt: '#312e81', icon: '👨‍🎓' },
+                        { label: 'Captured', value: enteredCount, sub: `${completionPct}% Entered`, badge: `${completionPct}%`, orb: 'radial-gradient(circle at 30% 25%, #6ee7b7, #10b981 45%, #047857 90%)', bg: 'linear-gradient(155deg,#fff 0%,#ecfdf5 100%)', border: '#a7f3d0', wave: '#059669', txt: '#065f46', icon: '✏️' },
+                        { label: 'Pending', value: missingCount, sub: 'Missing Marks', badge: missingCount > 0 ? 'TODO' : 'DONE', orb: 'radial-gradient(circle at 30% 25%, #fde68a, #f59e0b 45%, #b45309 90%)', bg: 'linear-gradient(155deg,#fff 0%,#fffbeb 100%)', border: '#fde68a', wave: '#d97706', txt: '#92400e', icon: '📋' },
+                        { label: 'Mean Score', value: analytics ? analytics.mean : '—', sub: analytics ? `${((analytics.mean / maxScore) * 100).toFixed(0)}% of ${maxScore}` : `Max ${maxScore}`, badge: 'MEAN', orb: 'radial-gradient(circle at 30% 25%, #93c5fd, #3b82f6 45%, #1d4ed8 90%)', bg: 'linear-gradient(155deg,#fff 0%,#eff6ff 100%)', border: '#bfdbfe', wave: '#2563eb', txt: '#1e3a8a', icon: '📊' },
+                        { label: 'Mean Grade', value: analytics ? analytics.meanGrade.grade : '—', sub: analytics ? `${analytics.meanGrade.points || 0} KNEC Pts` : 'KNEC Pts', badge: 'KNEC', orb: 'radial-gradient(circle at 30% 25%, #ddd6fe, #8b5cf6 45%, #6d28d9 90%)', bg: 'linear-gradient(155deg,#fff 0%,#f5f3ff 100%)', border: '#ddd6fe', wave: '#7c3aed', txt: '#4c1d95', icon: '🏅' },
+                        { label: 'Pass Rate', value: analytics ? `${analytics.passRate}%` : '—', sub: '≥50% Threshold', badge: 'PASS', orb: 'radial-gradient(circle at 30% 25%, #99f6e4, #14b8a6 45%, #0f766e 90%)', bg: 'linear-gradient(155deg,#fff 0%,#f0fdfa 100%)', border: '#99f6e4', wave: '#0d9488', txt: '#115e59', icon: '🎯' },
+                        { label: 'Highest', value: analytics ? analytics.max : '—', sub: 'Top Performer', badge: 'PEAK', orb: 'radial-gradient(circle at 30% 25%, #86efac, #22c55e 45%, #15803d 90%)', bg: 'linear-gradient(155deg,#fff 0%,#f0fdf4 100%)', border: '#bbf7d0', wave: '#16a34a', txt: '#14532d', icon: '⭐' },
+                        { label: 'Unsaved', value: unsavedCells.size, sub: 'Pending Writes', badge: unsavedCells.size > 0 ? 'SYNC' : 'SAVED', orb: 'radial-gradient(circle at 30% 25%, #fda4af, #f43f5e 45%, #be123c 90%)', bg: 'linear-gradient(155deg,#fff 0%,#fff1f2 100%)', border: '#fecdd3', wave: '#e11d48', txt: '#881337', icon: unsavedCells.size > 0 ? '⚡' : '✅' },
+                    ].map((k, idx) => (
+                        <div
+                            key={k.label}
+                            className="relative overflow-hidden rounded-2xl p-2.5 border shadow-2xs flex flex-col justify-between min-h-[82px]"
+                            style={{ background: k.bg, borderColor: k.border }}
+                        >
+                            <svg viewBox="0 0 120 30" preserveAspectRatio="none" className="pointer-events-none absolute right-0 bottom-0 w-24 h-7 opacity-65">
+                                <path d={idx % 2 === 0 ? 'M0,24 Q20,10 45,18 T90,10 T120,6 L120,30 L0,30 Z' : 'M0,18 Q25,25 55,12 T100,15 T120,9 L120,30 L0,30 Z'} fill={`${k.wave}18`} />
+                                <path d={idx % 2 === 0 ? 'M0,24 Q20,10 45,18 T90,10 T120,6' : 'M0,18 Q25,25 55,12 T100,15 T120,9'} fill="none" stroke={k.wave} strokeWidth="1.8" />
+                            </svg>
+                            <div className="relative z-10 flex items-center justify-between gap-1">
+                                <div className="w-6 h-6 rounded-full flex items-center justify-center text-xs text-white shadow-xs shrink-0" style={{ background: k.orb }}>
+                                    {k.icon}
+                                </div>
+                                <span className="text-[8px] font-black uppercase px-1.5 py-0.2 rounded-full bg-white/85 border" style={{ borderColor: k.border, color: k.txt }}>
+                                    {k.badge}
+                                </span>
+                            </div>
+                            <div className="relative z-10 mt-1">
+                                <p className="text-base font-black leading-tight" style={{ color: k.txt }}>{k.value}</p>
+                                <p className="text-[9px] font-black uppercase tracking-wider text-slate-500">{k.label}</p>
+                                <p className="text-[9px] font-semibold text-slate-500 truncate">{k.sub}</p>
+                            </div>
                         </div>
-                        <p className="text-base font-black text-slate-900 leading-tight">{classStudents.length}</p>
-                        <p className="text-[9px] font-semibold text-slate-500 mt-0.5">8-4-4 Candidates</p>
-                    </div>
-
-                    {/* Card 2: Captured (Soft Emerald Fading) */}
-                    <div className="bg-gradient-to-br from-emerald-50/90 via-teal-50/50 to-white border border-emerald-200/70 rounded-2xl p-2.5 shadow-2xs">
-                        <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-[9px] font-black text-emerald-700 uppercase tracking-wider">Captured</span>
-                            <span className="text-xs">✏️</span>
-                        </div>
-                        <p className="text-base font-black text-emerald-700 leading-tight">{enteredCount}</p>
-                        <p className="text-[9px] font-semibold text-emerald-600 mt-0.5">{completionPct}% Entered</p>
-                    </div>
-
-                    {/* Card 3: Pending (Soft Amber Fading) */}
-                    <div className="bg-gradient-to-br from-amber-50/90 via-orange-50/40 to-white border border-amber-200/70 rounded-2xl p-2.5 shadow-2xs">
-                        <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-[9px] font-black text-amber-700 uppercase tracking-wider">Pending</span>
-                            <span className="text-xs">📋</span>
-                        </div>
-                        <p className="text-base font-black text-amber-700 leading-tight">{missingCount}</p>
-                        <p className="text-[9px] font-semibold text-amber-600 mt-0.5">Missing Marks</p>
-                    </div>
-
-                    {/* Card 4: Class Mean (Soft Sky/Blue Fading) */}
-                    <div className="bg-gradient-to-br from-sky-50/90 via-blue-50/50 to-white border border-sky-200/70 rounded-2xl p-2.5 shadow-2xs">
-                        <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-[9px] font-black text-sky-800 uppercase tracking-wider">Mean Score</span>
-                            <span className="text-xs">📊</span>
-                        </div>
-                        <p className="text-base font-black text-blue-900 leading-tight">
-                            {analytics ? analytics.mean : '—'}
-                        </p>
-                        <p className="text-[9px] font-semibold text-sky-700 mt-0.5">
-                            {analytics ? `${((analytics.mean / maxScore) * 100).toFixed(0)}%` : 'Out of ' + maxScore}
-                        </p>
-                    </div>
-
-                    {/* Card 5: Mean Grade (Soft Violet Fading) */}
-                    <div className="bg-gradient-to-br from-violet-50/90 via-purple-50/50 to-white border border-violet-200/70 rounded-2xl p-2.5 shadow-2xs">
-                        <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-[9px] font-black text-purple-700 uppercase tracking-wider">Mean Grade</span>
-                            <span className="text-xs">🏅</span>
-                        </div>
-                        <p className="text-base font-black text-purple-900 leading-tight">
-                            {analytics ? analytics.meanGrade.grade : '—'}
-                        </p>
-                        <p className="text-[9px] font-semibold text-purple-600 mt-0.5">
-                            {analytics ? `${analytics.meanGrade.points || 0} Pts` : 'KNEC Pts'}
-                        </p>
-                    </div>
-
-                    {/* Card 6: Pass Rate (Soft Teal Fading) */}
-                    <div className="bg-gradient-to-br from-teal-50/90 via-emerald-50/40 to-white border border-teal-200/70 rounded-2xl p-2.5 shadow-2xs">
-                        <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-[9px] font-black text-teal-800 uppercase tracking-wider">Pass Rate</span>
-                            <span className="text-xs">🎯</span>
-                        </div>
-                        <p className="text-base font-black text-teal-700 leading-tight">
-                            {analytics ? `${analytics.passRate}%` : '—'}
-                        </p>
-                        <p className="text-[9px] font-semibold text-teal-600 mt-0.5">&gt;= 50% Threshold</p>
-                    </div>
-
-                    {/* Card 7: Highest (Soft Green Fading) */}
-                    <div className="bg-gradient-to-br from-green-50/90 via-emerald-50/50 to-white border border-green-200/70 rounded-2xl p-2.5 shadow-2xs">
-                        <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-[9px] font-black text-green-700 uppercase tracking-wider">Highest</span>
-                            <span className="text-xs">⭐</span>
-                        </div>
-                        <p className="text-base font-black text-emerald-700 leading-tight">
-                            {analytics ? analytics.max : '—'}
-                        </p>
-                        <p className="text-[9px] font-semibold text-emerald-600 mt-0.5">Top Performer</p>
-                    </div>
-
-                    {/* Card 8: Unsaved Changes (Soft Rose Fading) */}
-                    <div className="bg-gradient-to-br from-rose-50/90 via-pink-50/50 to-white border border-rose-200/70 rounded-2xl p-2.5 shadow-2xs">
-                        <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-[9px] font-black text-rose-700 uppercase tracking-wider">Unsaved</span>
-                            <span className="text-xs">{unsavedCells.size > 0 ? '⚡' : '✅'}</span>
-                        </div>
-                        <p className={`text-base font-black leading-tight ${unsavedCells.size > 0 ? 'text-amber-600 animate-pulse' : 'text-slate-800'}`}>
-                            {unsavedCells.size}
-                        </p>
-                        <p className="text-[9px] font-semibold text-slate-500 mt-0.5">Pending Writes</p>
-                    </div>
+                    ))}
                 </div>
             )}
 
@@ -1929,6 +1827,31 @@ export default function UltraMarksEntryPage() {
 
                         {/* Right: Columns Manager, Batch Utilities & Save */}
                         <div className="flex flex-wrap items-center gap-1.5">
+                            {/* Sort & Rows per page Controls */}
+                            <select
+                                value={sortOrder}
+                                onChange={e => setSortOrder(e.target.value as any)}
+                                className="px-2 py-1 text-[11px] font-bold text-slate-700 bg-white border border-slate-200 rounded-xl outline-none cursor-pointer"
+                                title="Sort Students"
+                            >
+                                <option value="adm">Sort: Adm No</option>
+                                <option value="name">Sort: Name</option>
+                                <option value="score_desc">Sort: Highest Score</option>
+                                <option value="missing_first">Sort: Missing First</option>
+                            </select>
+
+                            <select
+                                value={pageSize}
+                                onChange={e => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
+                                className="px-2 py-1 text-[11px] font-bold text-slate-700 bg-white border border-slate-200 rounded-xl outline-none cursor-pointer"
+                                title="Rows per page"
+                            >
+                                <option value={10}>10 rows</option>
+                                <option value={15}>15 rows (Default)</option>
+                                <option value={30}>30 rows</option>
+                                <option value={0}>All rows</option>
+                            </select>
+
                             {/* Column Visibility Dropdown */}
                             <div className="relative">
                                 <button
@@ -2077,7 +2000,7 @@ export default function UltraMarksEntryPage() {
                                             </tr>
                                         ) : (
                                             paginatedStudents.map((s, idx) => {
-                                                const globalIndex = (safeCurrentPage - 1) * pageSize + idx;
+                                                const globalIndex = (safeCurrentPage - 1) * effectivePageSize + idx;
                                                 const key = `${s.id}_${selSubject}`;
                                                 const scoreVal = marks[key] ?? '';
                                                 const hasScore = scoreVal !== '';
@@ -2116,15 +2039,20 @@ export default function UltraMarksEntryPage() {
                                                             </td>
                                                         )}
 
-                                                        {/* Candidate Full Name */}
+                                                        {/* Candidate Full Name (Clickable for Cross-Subject Dossier) */}
                                                         {visibleCols.name && (
                                                             <td className="py-2 px-4 font-semibold text-slate-900">
-                                                                <div className="flex items-center gap-2.5">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openStudentDossier(s)}
+                                                                    className="flex items-center gap-2.5 text-left hover:text-blue-700 transition-colors cursor-pointer group"
+                                                                    title="Click to inspect student's full subject scorecard"
+                                                                >
                                                                     <Avatar name={`${s.first_name} ${s.last_name}`} size={26} />
-                                                                    <span className="truncate">
+                                                                    <span className="truncate group-hover:underline">
                                                                         {s.first_name} {s.last_name}
                                                                     </span>
-                                                                </div>
+                                                                </button>
                                                             </td>
                                                         )}
 
@@ -2266,15 +2194,15 @@ export default function UltraMarksEntryPage() {
                             <div className="text-xs text-slate-600 font-medium">
                                 Showing{' '}
                                 <span className="font-bold text-slate-800">
-                                    {statusFilteredStudents.length === 0 ? 0 : (safeCurrentPage - 1) * pageSize + 1}
+                                    {statusFilteredStudents.length === 0 ? 0 : pageSize <= 0 ? 1 : (safeCurrentPage - 1) * effectivePageSize + 1}
                                 </span>{' '}
                                 to{' '}
                                 <span className="font-bold text-slate-800">
-                                    {Math.min(safeCurrentPage * pageSize, statusFilteredStudents.length)}
+                                    {pageSize <= 0 ? statusFilteredStudents.length : Math.min(safeCurrentPage * effectivePageSize, statusFilteredStudents.length)}
                                 </span>{' '}
                                 of <span className="font-bold text-slate-800">{statusFilteredStudents.length}</span> candidates
                                 <span className="ml-2 text-[10px] font-bold bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded-full shadow-2xs">
-                                    15 Records / Page (MoE Standard)
+                                    {pageSize <= 0 ? 'All Records' : `${pageSize} Records / Page`}
                                 </span>
                             </div>
 
@@ -2384,6 +2312,56 @@ export default function UltraMarksEntryPage() {
                     onImport={handleImport}
                     onClose={() => setShowImport(false)}
                 />
+            )}
+
+            {/* ════ STUDENT CROSS-SUBJECT DOSSIER MODAL ════ */}
+            <StudentSubjectDossierModal
+                student={dossierStudent}
+                formName={formInfo?.form_name || 'Form'}
+                termName={termInfo?.term_name || 'Term'}
+                examType={selExamType}
+                subjectMarks={dossierMarks}
+                onClose={() => setDossierStudent(null)}
+            />
+
+            {/* ════ CLEAR PAGE MARKS CONFIRMATION MODAL (SAFE BELOW NAVBAR) ════ */}
+            {confirmClearOpen && (
+                <div
+                    className="fixed inset-x-0 bottom-0 top-[70px] sm:top-[78px] z-[65] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+                    onClick={(e) => { if (e.target === e.currentTarget) setConfirmClearOpen(false); }}
+                >
+                    <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-rose-200 overflow-hidden">
+                        <div className="px-5 py-3.5 bg-gradient-to-r from-rose-600 to-rose-700 text-white flex items-center justify-between">
+                            <span className="font-black text-sm flex items-center gap-2">
+                                <FiAlertTriangle size={15} /> Confirm Clear Page Marks
+                            </span>
+                            <button onClick={() => setConfirmClearOpen(false)} className="p-1 rounded-lg bg-white/15 hover:bg-white/25 cursor-pointer">
+                                <FiX size={15} />
+                            </button>
+                        </div>
+                        <div className="p-5 space-y-4">
+                            <p className="text-xs text-slate-700 leading-relaxed">
+                                Clear entered marks for the <strong>{paginatedStudents.length}</strong> students shown on Page {safeCurrentPage}? Unsaved clearing will take effect when you click Save.
+                            </p>
+                            <div className="flex justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setConfirmClearOpen(false)}
+                                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={executeClearPageMarks}
+                                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black cursor-pointer"
+                                >
+                                    Clear Page
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             )}
 
             {/* ════ STICKY FLOATING SAVE PILL ════ */}
