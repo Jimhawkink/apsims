@@ -1,1547 +1,1708 @@
 ﻿'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { supabase } from '@/lib/supabase';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import toast from 'react-hot-toast';
+import { supabase } from '@/lib/supabase';
 import {
-    FiDownload, FiPrinter, FiGrid, FiBarChart2, FiTrendingUp,
-    FiTrendingDown, FiUsers, FiBookOpen, FiAward, FiActivity,
-    FiAlertCircle, FiCheckCircle, FiInfo, FiRefreshCw,
-    FiChevronUp, FiChevronDown, FiMinus, FiTarget, FiZap,
-    FiStar, FiLayers, FiEye, FiFilter, FiSearch
+  FiActivity,
+  FiAlertCircle,
+  FiAward,
+  FiBarChart2,
+  FiBookOpen,
+  FiCheck,
+  FiCheckCircle,
+  FiChevronDown,
+  FiChevronLeft,
+  FiChevronRight,
+  FiChevronUp,
+  FiFilter,
+  FiGrid,
+  FiInfo,
+  FiLayers,
+  FiSearch,
+  FiSliders,
+  FiStar,
+  FiUsers,
+  FiZap,
 } from 'react-icons/fi';
+import {
+  avgNums,
+  CBC_RUBRIC_META,
+  DEFAULT_KNEC_GRADING,
+  openPrintableBroadsheet,
+  pctFmt,
+  scoreToCbc,
+  type BroadsheetForm,
+  type BroadsheetMark,
+  type BroadsheetStream,
+  type BroadsheetStudent,
+  type BroadsheetSubject,
+  type BroadsheetTerm,
+  type GradeEntry,
+  type SchoolMeta,
+  type StudentBroadsheetRow,
+  type SubjectBroadsheetStat,
+} from '@/components/broadsheet/broadsheet-types';
+import { exportUltraBroadsheetExcel } from '@/components/broadsheet/broadsheet-excel-export';
+import {
+  BroadsheetAnalyticsDrawer,
+  BroadsheetCanopyHeader,
+  BroadsheetWaveOrbDeck,
+  GradeBadge,
+  GradeDistBar,
+  StudentBroadsheetDossierModal,
+} from '@/components/broadsheet/BroadsheetPrimitives';
 
-// --- Types --------------------------------------------------------------------
-interface GradeEntry { grade: string; min_score: number; max_score: number; points: number; remarks: string; }
-interface Student { id: number; first_name: string; last_name: string; admission_no?: string; admission_number?: string; form_id: number; stream_id?: number; gender?: string; status: string; }
-interface Subject { id: number; subject_name: string; subject_code?: string; is_active: boolean; teacher_id?: number; category?: string; }
-interface Mark { student_id: number; subject_id: number; score: number; term_id: number; exam_type: string; }
-interface Form { id: number; form_name: string; form_level: number; }
-interface Stream { id: number; stream_name: string; form_id?: number; }
-interface Term { id: number; term_name: string; is_current: boolean; }
-interface Staff { id: number; first_name: string; last_name: string; }
+type TabKey = 'broadsheet' | 'subject' | 'class' | 'stream' | 'form' | 'school';
 
-interface StudentRow {
-    student: Student;
-    subjectScores: Record<number, { score: number; grade: string; points: number }>;
-    totalScore: number;
-    totalPoints: number;
-    subjectCount: number;
-    avgScore: number;
-    meanGrade: GradeEntry;
-    rank?: number;
+const TABS: Array<{ key: TabKey; label: string; icon: any }> = [
+  { key: 'broadsheet', label: 'Broadsheet Matrix', icon: FiGrid },
+  { key: 'subject', label: 'Subject Analysis', icon: FiBookOpen },
+  { key: 'class', label: 'Class Breakdown', icon: FiBarChart2 },
+  { key: 'stream', label: 'Stream Battle', icon: FiLayers },
+  { key: 'form', label: 'Form Comparison', icon: FiUsers },
+  { key: 'school', label: 'School Overview', icon: FiActivity },
+];
+
+async function safeQuery<T = any>(promise: PromiseLike<{ data: T[] | null; error: any }>): Promise<T[]> {
+  try {
+    const res = await promise;
+    if (res.error) return [];
+    return (res.data || []) as T[];
+  } catch {
+    return [];
+  }
 }
 
-// --- Grade color mapping -------------------------------------------------------
-const GRADE_COLORS: Record<string, { bg: string; text: string; light: string }> = {
-    'A':  { bg: '#059669', text: '#fff', light: '#d1fae5' },
-    'A-': { bg: '#10b981', text: '#fff', light: '#d1fae5' },
-    'B+': { bg: '#3b82f6', text: '#fff', light: '#dbeafe' },
-    'B':  { bg: '#6366f1', text: '#fff', light: '#e0e7ff' },
-    'B-': { bg: '#8b5cf6', text: '#fff', light: '#ede9fe' },
-    'C+': { bg: '#ec4899', text: '#fff', light: '#fce7f3' },
-    'C':  { bg: '#f97316', text: '#fff', light: '#ffedd5' },
-    'C-': { bg: '#f59e0b', text: '#fff', light: '#fef3c7' },
-    'D+': { bg: '#ef4444', text: '#fff', light: '#fee2e2' },
-    'D':  { bg: '#dc2626', text: '#fff', light: '#fee2e2' },
-    'D-': { bg: '#b91c1c', text: '#fff', light: '#fee2e2' },
-    'E':  { bg: '#7f1d1d', text: '#fff', light: '#fee2e2' },
-};
-
-const getGradeColor = (grade: string) => GRADE_COLORS[grade] || { bg: '#94a3b8', text: '#fff', light: '#f1f5f9' };
-
-// --- Tab Definition ------------------------------------------------------------
-const TABS = [
-    { key: 'broadsheet', label: 'Broadsheet', icon: FiGrid },
-    { key: 'subject',    label: 'Subject Analysis', icon: FiBookOpen },
-    { key: 'class',      label: 'Class Analysis', icon: FiBarChart2 },
-    { key: 'stream',     label: 'Stream Analysis', icon: FiLayers },
-    { key: 'form',       label: 'Form Analysis', icon: FiUsers },
-    { key: 'school',     label: 'School Overview', icon: FiActivity },
-] as const;
-type TabKey = typeof TABS[number]['key'];
-
-// --- Helpers ------------------------------------------------------------------
-const pct = (n: number) => `${n.toFixed(1)}%`;
-const avg = (arr: number[]) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
-
-function GradeBadge({ grade, small }: { grade: string; small?: boolean }) {
-    const c = getGradeColor(grade);
-    return (
-        <span style={{ background: c.bg, color: c.text }}
-            className={`inline-flex items-center justify-center font-bold rounded ${small ? 'text-[9px] px-1.5 py-0.5' : 'text-[11px] px-2 py-1 min-w-[28px]'}`}>
-            {grade}
-        </span>
-    );
-}
-
-function StatCard({ label, value, sub, color = 'blue', icon: Icon, trend }: {
-    label: string; value: string | number; sub?: string; color?: string; icon?: any; trend?: 'up' | 'down' | 'flat';
-}) {
-    const colorMap: Record<string, string> = {
-        blue: 'bg-blue-50 text-blue-600', green: 'bg-green-50 text-green-600',
-        purple: 'bg-purple-50 text-purple-600', amber: 'bg-amber-50 text-amber-600',
-        red: 'bg-red-50 text-red-600', cyan: 'bg-cyan-50 text-cyan-600',
-        pink: 'bg-pink-50 text-pink-600', indigo: 'bg-indigo-50 text-indigo-600',
-    };
-    return (
-        <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-3 hover:shadow-md transition-shadow">
-            {Icon && <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${colorMap[color]}`}><Icon size={18} /></div>}
-            <div className="min-w-0">
-                <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">{label}</p>
-                <div className="flex items-baseline gap-1.5">
-                    <p className="text-xl font-bold text-gray-800">{value}</p>
-                    {trend && (
-                        trend === 'up' ? <FiTrendingUp size={13} className="text-green-500" /> :
-                        trend === 'down' ? <FiTrendingDown size={13} className="text-red-500" /> :
-                        <FiMinus size={13} className="text-gray-400" />
-                    )}
-                </div>
-                {sub && <p className="text-[11px] text-gray-500 truncate">{sub}</p>}
-            </div>
-        </div>
-    );
-}
-
-function SectionHeader({ title, sub }: { title: string; sub?: string }) {
-    return (
-        <div className="mb-4">
-            <h2 className="text-base font-bold text-gray-800">{title}</h2>
-            {sub && <p className="text-xs text-gray-500 mt-0.5">{sub}</p>}
-        </div>
-    );
-}
-
-// --- Grade distribution bar ----------------------------------------------------
-function GradeDistBar({ data, total }: { data: Record<string, number>; total: number }) {
-    const order = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'D-', 'E'];
-    return (
-        <div>
-            <div className="flex h-6 rounded-lg overflow-hidden w-full">
-                {order.map(g => {
-                    const cnt = data[g] || 0;
-                    const w = total > 0 ? (cnt / total) * 100 : 0;
-                    if (w === 0) return null;
-                    return (
-                        <div key={g} style={{ width: `${w}%`, background: getGradeColor(g).bg }}
-                            className="flex items-center justify-center text-white text-[9px] font-bold overflow-hidden hover:opacity-90 transition-opacity cursor-default"
-                            title={`${g}: ${cnt} (${pct(w)})`}>
-                            {w > 5 ? g : ''}
-                        </div>
-                    );
-                })}
-            </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2">
-                {order.filter(g => (data[g] || 0) > 0).map(g => (
-                    <span key={g} className="flex items-center gap-1 text-[10px] text-gray-600">
-                        <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: getGradeColor(g).bg }}></span>
-                        {g}: {data[g]}
-                    </span>
-                ))}
-            </div>
-        </div>
-    );
-}
-
-// --- Insight chip --------------------------------------------------------------
-function Insight({ type, text }: { type: 'good' | 'warn' | 'info' | 'bad'; text: string }) {
-    const map = {
-        good: { cls: 'bg-green-50 border-green-200 text-green-800', Icon: FiCheckCircle, ic: 'text-green-500' },
-        warn: { cls: 'bg-amber-50 border-amber-200 text-amber-800', Icon: FiAlertCircle, ic: 'text-amber-500' },
-        bad:  { cls: 'bg-red-50 border-red-200 text-red-800', Icon: FiAlertCircle, ic: 'text-red-500' },
-        info: { cls: 'bg-blue-50 border-blue-200 text-blue-800', Icon: FiInfo, ic: 'text-blue-500' },
-    };
-    const { cls, Icon, ic } = map[type];
-    return (
-        <div className={`flex items-start gap-2 px-3 py-2.5 rounded-lg border text-[12px] font-medium ${cls}`}>
-            <Icon size={13} className={`mt-0.5 flex-shrink-0 ${ic}`} />
-            <span>{text}</span>
-        </div>
-    );
-}
-
-// ===============================================================================
 export default function UltraBroadsheetPage() {
-    // --- State ----------------------------------------------------------------
-    const [forms, setForms] = useState<Form[]>([]);
-    const [streams, setStreams] = useState<Stream[]>([]);
-    const [subjects, setSubjects] = useState<Subject[]>([]);
-    const [students, setStudents] = useState<Student[]>([]);
-    const [terms, setTerms] = useState<Term[]>([]);
-    const [grading, setGrading] = useState<GradeEntry[]>([]);
-    const [marks, setMarks] = useState<Mark[]>([]);
-    const [allMarks, setAllMarks] = useState<Mark[]>([]); // school-wide marks for overview
-    const [staff, setStaff] = useState<Staff[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [loadingMarks, setLoadingMarks] = useState(false);
-    const [activeTab, setActiveTab] = useState<TabKey>('broadsheet');
-    const [expandedStudent, setExpandedStudent] = useState<number | null>(null);
+  const [school, setSchool] = useState<SchoolMeta>({ school_name: 'APSIMS School' });
+  const [forms, setForms] = useState<BroadsheetForm[]>([]);
+  const [streams, setStreams] = useState<BroadsheetStream[]>([]);
+  const [subjects, setSubjects] = useState<BroadsheetSubject[]>([]);
+  const [students, setStudents] = useState<BroadsheetStudent[]>([]);
+  const [terms, setTerms] = useState<BroadsheetTerm[]>([]);
+  const [grading, setGrading] = useState<GradeEntry[]>(DEFAULT_KNEC_GRADING);
+  const [marks, setMarks] = useState<BroadsheetMark[]>([]);
+  const [allMarks, setAllMarks] = useState<BroadsheetMark[]>([]);
+  const [dbExamTypes, setDbExamTypes] = useState<any[]>([]);
+  const fallbackExamTypes = ['CAT 1', 'CAT 2', 'Mid-Term', 'End-Term', 'Mock', 'KCSE Trial'];
 
-    const [selForm, setSelForm] = useState('');
-    const [selStream, setSelStream] = useState('');
-    const [selTerm, setSelTerm] = useState('');
-    const [selExamType, setSelExamType] = useState('End-Term');
-    const [sortBy, setSortBy] = useState<'rank' | 'name' | 'total'>('rank');
-    const [genderFilter, setGenderFilter] = useState('');
-    const [showTopN, setShowTopN] = useState(0); // 0 = all
-    const [searchQ, setSearchQ] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadingMarks, setLoadingMarks] = useState(false);
 
-    const [dbExamTypes, setDbExamTypes] = useState<any[]>([]);
-    const fallbackExamTypes = ['CAT 1', 'CAT 2', 'Mid-Term', 'End-Term', 'Mock', 'KCSE Trial'];
-    const [curriculumMode, setCurriculumMode] = useState<'844' | 'cbc'>('844');
-    const [cbcMarks, setCbcMarks] = useState<any[]>([]);
-    const [cbcLAs, setCbcLAs] = useState<any[]>([]);
-    const [loadingCBC, setLoadingCBC] = useState(false);
+  // Filters & Mode
+  const [curriculumMode, setCurriculumMode] = useState<'844' | 'cbc'>('844');
+  const [showDualCbcOverlay, setShowDualCbcOverlay] = useState(false);
+  const [selForm, setSelForm] = useState('');
+  const [selStream, setSelStream] = useState('');
+  const [selTerm, setSelTerm] = useState('');
+  const [selExamType, setSelExamType] = useState('End-Term');
+  const [genderFilter, setGenderFilter] = useState('');
+  const [sortBy, setSortBy] = useState<'rank' | 'name' | 'total' | 'avg' | `sub_${number}`>('rank');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [showTopN, setShowTopN] = useState(0);
+  const [searchQ, setSearchQ] = useState('');
 
-    // --- Fetch base data ------------------------------------------------------
-    const fetchBase = useCallback(async () => {
-        setLoading(true);
-        const [f, st, sub, s, t, gr, sf] = await Promise.all([
-            supabase.from('school_forms').select('*').order('form_level'),
-            supabase.from('school_streams').select('*').order('stream_name'),
-            supabase.from('school_subjects').select('*').eq('is_active', true).order('subject_name'),
-            supabase.from('school_students').select('*').eq('status', 'Active').order('first_name'),
-            supabase.from('school_terms').select('*').order('id', { ascending: false }),
-            supabase.from('school_grading_system').select('*').order('points', { ascending: false }),
-            supabase.from('school_staff').select('id,first_name,last_name').limit(200),
+  // CBC real data
+  const [cbcLAs, setCbcLAs] = useState<any[]>([]);
+  const [cbcMarks, setCbcMarks] = useState<any[]>([]);
+  const [loadingCBC, setLoadingCBC] = useState(false);
+
+  // UI toggles & DataGrid pagination (15 records default)
+  const [activeTab, setActiveTab] = useState<TabKey>('broadsheet');
+  const [showKpis, setShowKpis] = useState(true);
+  const [showAnalytics, setShowAnalytics] = useState(false);
+  const [perPage, setPerPage] = useState<number>(15);
+  const [page, setPage] = useState<number>(1);
+  const [colMenuOpen, setColMenuOpen] = useState(false);
+  const [hiddenMetaCols, setHiddenMetaCols] = useState<Record<string, boolean>>({});
+  const [hiddenSubIds, setHiddenSubIds] = useState<Record<number, boolean>>({});
+  const [dossierRow, setDossierRow] = useState<StudentBroadsheetRow | null>(null);
+
+  const fetchBase = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [schRes, fData, stData, subData, sData, tData, grData] = await Promise.all([
+        supabase.from('school_details').select('*').limit(1).maybeSingle(),
+        safeQuery<BroadsheetForm>(supabase.from('school_forms').select('*').order('form_level')),
+        safeQuery<BroadsheetStream>(supabase.from('school_streams').select('*').order('stream_name')),
+        safeQuery<BroadsheetSubject>(supabase.from('school_subjects').select('*').eq('is_active', true).order('subject_name')),
+        safeQuery<BroadsheetStudent>(supabase.from('school_students').select('*').eq('status', 'Active').order('first_name')),
+        safeQuery<BroadsheetTerm>(supabase.from('school_terms').select('*').order('id', { ascending: false })),
+        safeQuery<GradeEntry>(supabase.from('school_grading_system').select('*').order('points', { ascending: false })),
+      ]);
+
+      if (schRes.data) {
+        setSchool({
+          school_name: schRes.data.school_name || 'APSIMS School',
+          motto: schRes.data.motto || '',
+          registration_number: schRes.data.registration_number || '',
+          knec_code: schRes.data.knec_code || '',
+          postal_address: schRes.data.postal_address || '',
+          phone1: schRes.data.phone1 || '',
+          email: schRes.data.email || '',
+          logo_url: schRes.data.logo_url || '',
+        });
+      }
+
+      setForms(fData);
+      setStreams(stData);
+      setSubjects(subData);
+      setStudents(sData);
+      setTerms(tData);
+      setGrading(grData.length > 0 ? grData : DEFAULT_KNEC_GRADING);
+
+      const curTerm = tData.find((x) => x.is_current) || tData[0];
+      if (curTerm) setSelTerm((prev) => prev || String(curTerm.id));
+
+      // Auto-select first form with students so the broadsheet renders immediately
+      const formWithStudents = fData.find((f) => sData.some((st) => st.form_id === f.id)) || fData[0];
+      if (formWithStudents) setSelForm((prev) => prev || String(formWithStudents.id));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchBase();
+  }, [fetchBase]);
+
+  // Load exam types for term
+  useEffect(() => {
+    if (!selTerm) {
+      setDbExamTypes([]);
+      return;
+    }
+    (async () => {
+      const types = await safeQuery<any>(
+        supabase
+          .from('school_exam_types')
+          .select('*')
+          .eq('term_id', Number(selTerm))
+          .eq('is_active', true)
+          .order('id')
+      );
+      setDbExamTypes(types);
+      if (types.length > 0 && !types.some((t) => t.exam_name === selExamType)) {
+        setSelExamType(types[0].exam_name);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selTerm]);
+
+  // Load CBC marks & learning areas safely when in CBC mode
+  useEffect(() => {
+    if (curriculumMode !== 'cbc' || !selTerm || !selForm) {
+      setCbcMarks([]);
+      setCbcLAs([]);
+      return;
+    }
+    const studentIds = students.filter((s) => String(s.form_id) === selForm).map((s) => s.id);
+    if (studentIds.length === 0) return;
+
+    (async () => {
+      setLoadingCBC(true);
+      try {
+        const [las, jssMs, cbcScoreMs, summaries] = await Promise.all([
+          safeQuery(supabase.from('jss_learning_areas').select('*').eq('is_active', true).order('sort_order')),
+          safeQuery(supabase.from('jss_marks').select('*').eq('term_id', Number(selTerm)).in('student_id', studentIds)),
+          safeQuery(supabase.from('cbc_mark_scores').select('*').eq('term_id', Number(selTerm)).in('student_id', studentIds)),
+          safeQuery(supabase.from('cbc_competency_summaries').select('*').eq('term_id', Number(selTerm)).in('student_id', studentIds)),
         ]);
-        setForms(f.data || []);
-        setStreams(st.data || []);
-        setSubjects(sub.data || []);
-        setStudents(s.data || []);
-        setTerms(t.data || []);
-        setGrading(gr.data || []);
-        setStaff(sf.data || []);
-        const cur = ((t.data || []) as any[]).find((x: any) => x.is_current);
-        if (cur) setSelTerm(String(cur.id));
-        setLoading(false);
-    }, []);
 
-    useEffect(() => { fetchBase(); }, [fetchBase]);
+        setCbcLAs(las.length > 0 ? las : subjects.map((s) => ({ id: s.id, code: s.subject_code || s.subject_name.slice(0, 4).toUpperCase(), name: s.subject_name })));
 
-    // --- Load exam types from DB when term changes ----------------------------
-    useEffect(() => {
-        if (!selTerm) { setDbExamTypes([]); return; }
-        supabase.from('school_exam_types').select('*')
-            .eq('term_id', Number(selTerm)).eq('is_active', true).order('id')
-            .then(({ data }) => {
-                const types = data || [];
-                setDbExamTypes(types);
-                if (types.length > 0 && !types.find((t: any) => t.exam_name === selExamType)) {
-                    setSelExamType(types[0].exam_name);
-                }
-            });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selTerm]);
+        // Merge whichever CBC source has entries cleanly
+        const normalized: any[] = [];
+        jssMs.forEach((m: any) =>
+          normalized.push({
+            student_id: m.student_id,
+            subject_id: m.learning_area_id,
+            level: m.competency_level,
+          })
+        );
+        cbcScoreMs.forEach((m: any) =>
+          normalized.push({
+            student_id: m.student_id,
+            subject_id: m.subject_id,
+            level: m.rubric_level,
+            score: Number(m.raw_score),
+          })
+        );
+        summaries.forEach((m: any) =>
+          normalized.push({
+            student_id: m.student_id,
+            subject_id: m.subject_id,
+            level: m.overall_level || m.summative_level || m.formative_level,
+          })
+        );
+        setCbcMarks(normalized);
+      } finally {
+        setLoadingCBC(false);
+      }
+    })();
+  }, [curriculumMode, selTerm, selForm, students, subjects]);
 
-    // --- Fetch CBC marks when CBC mode is active ---
-    useEffect(() => {
-        if (curriculumMode !== 'cbc' || !selTerm || !selForm) { setCbcMarks([]); setCbcLAs([]); return; }
-        const studentIds = students.filter((s: any) => String(s.form_id) === selForm).map((s: any) => s.id);
-        if (studentIds.length === 0) return;
-        setLoadingCBC(true);
-        Promise.all([
-            supabase.from('school_cbc_assessment_marks').select('*')
-                .eq('term_id', Number(selTerm)).in('student_id', studentIds)
-                .then((r: any) => r).catch(() => ({ data: [] })),
-            supabase.from('school_jss_learning_areas').select('*').order('code')
-                .then((r: any) => r).catch(() => ({ data: [] })),
-        ]).then(([m, la]: any[]) => {
-            setCbcMarks(m.data || []);
-            setCbcLAs(la.data || []);
-            setLoadingCBC(false);
-        }).catch(() => setLoadingCBC(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [curriculumMode, selTerm, selForm, students]);
+  const getGrade = useCallback(
+    (score: number): GradeEntry => {
+      const sortedGr = [...grading].sort((a, b) => b.min_score - a.min_score);
+      return (
+        sortedGr.find((g) => score >= g.min_score && score <= g.max_score) ||
+        sortedGr[sortedGr.length - 1] ||
+        DEFAULT_KNEC_GRADING[DEFAULT_KNEC_GRADING.length - 1]
+      );
+    },
+    [grading]
+  );
 
+  const streamMap = useMemo(() => {
+    const m = new Map<number, string>();
+    streams.forEach((s) => m.set(s.id, s.stream_name));
+    return m;
+  }, [streams]);
 
-    // --- Grade calculator -----------------------------------------------------
-    const getGrade = useCallback((score: number): GradeEntry => {
-        const sorted = [...grading].sort((a, b) => b.min_score - a.min_score);
-        return sorted.find(g => score >= g.min_score && score <= g.max_score)
-            || { grade: 'E', min_score: 0, max_score: 29, points: 1, remarks: 'Very Poor' };
-    }, [grading]);
+  const classStudents = useMemo(
+    () =>
+      students
+        .filter((s) => selForm && String(s.form_id) === selForm)
+        .filter((s) => !selStream || String(s.stream_id) === selStream)
+        .filter((s) => !genderFilter || s.gender === genderFilter),
+    [students, selForm, selStream, genderFilter]
+  );
 
-    // --- Students in selected class -------------------------------------------
-    const classStudents = useMemo(() => students
-        .filter(s => selForm && String(s.form_id) === selForm)
-        .filter(s => !selStream || String(s.stream_id) === selStream)
-        .filter(s => !genderFilter || s.gender === genderFilter),
-    [students, selForm, selStream, genderFilter]);
+  // Load 8-4-4 class marks
+  useEffect(() => {
+    if (!selForm || !selTerm || !selExamType) {
+      setMarks([]);
+      return;
+    }
+    const ids = students
+      .filter((s) => String(s.form_id) === selForm)
+      .filter((s) => !selStream || String(s.stream_id) === selStream)
+      .map((s) => s.id);
+    if (ids.length === 0) {
+      setMarks([]);
+      return;
+    }
+    (async () => {
+      setLoadingMarks(true);
+      const data = await safeQuery<BroadsheetMark>(
+        supabase
+          .from('school_exam_marks')
+          .select('*')
+          .eq('term_id', Number(selTerm))
+          .eq('exam_type', selExamType)
+          .in('student_id', ids)
+      );
+      setMarks(data);
+      setLoadingMarks(false);
+    })();
+  }, [selForm, selStream, selTerm, selExamType, students]);
 
-    // --- Fetch marks when filters change -------------------------------------
-    useEffect(() => {
-        if (!selForm || !selTerm || !selExamType) { setMarks([]); return; }
-        const studentIds = students
-            .filter(s => String(s.form_id) === selForm)
-            .filter(s => !selStream || String(s.stream_id) === selStream)
-            .map(s => s.id);
-        if (studentIds.length === 0) { setMarks([]); return; }
-        const load = async () => {
-            setLoadingMarks(true);
-            const { data } = await supabase.from('school_exam_marks').select('*')
-                .eq('term_id', Number(selTerm)).eq('exam_type', selExamType)
-                .in('student_id', studentIds);
-            setMarks(data || []);
-            setLoadingMarks(false);
-        };
-        load();
-    }, [selForm, selStream, selTerm, selExamType, students]);
+  // Load school-wide marks for cross-form/stream comparison
+  useEffect(() => {
+    if (!selTerm || !selExamType) {
+      setAllMarks([]);
+      return;
+    }
+    (async () => {
+      const data = await safeQuery<BroadsheetMark>(
+        supabase
+          .from('school_exam_marks')
+          .select('*')
+          .eq('term_id', Number(selTerm))
+          .eq('exam_type', selExamType)
+      );
+      setAllMarks(data);
+    })();
+  }, [selTerm, selExamType]);
 
-    // --- Fetch ALL marks for school overview ----------------------------------
-    useEffect(() => {
-        if (!selTerm || !selExamType) { setAllMarks([]); return; }
-        const load = async () => {
-            const { data } = await supabase.from('school_exam_marks').select('*')
-                .eq('term_id', Number(selTerm)).eq('exam_type', selExamType);
-            setAllMarks(data || []);
-        };
-        load();
-    }, [selTerm, selExamType]);
+  // Build rows with rank computation
+  const broadsheetData: StudentBroadsheetRow[] = useMemo(() => {
+    const base = classStudents.map((student) => {
+      const stMarks = marks.filter((m) => m.student_id === student.id);
+      const subjectScores: StudentBroadsheetRow['subjectScores'] = {};
+      let totalScore = 0;
+      let totalPoints = 0;
+      let subjectCount = 0;
 
-    // --- Build broadsheet rows ------------------------------------------------
-    const broadsheetData: StudentRow[] = useMemo(() => {
-        return classStudents.map(student => {
-            const studentMarks = marks.filter(m => m.student_id === student.id);
-            const subjectScores: Record<number, { score: number; grade: string; points: number }> = {};
-            let totalScore = 0, totalPoints = 0, subjectCount = 0;
-            subjects.forEach(sub => {
-                const mark = studentMarks.find(m => m.subject_id === sub.id);
-                if (mark) {
-                    const g = getGrade(Number(mark.score));
-                    subjectScores[sub.id] = { score: Number(mark.score), grade: g.grade, points: g.points };
-                    totalScore += Number(mark.score);
-                    totalPoints += g.points;
-                    subjectCount++;
-                }
-            });
-            const avgScore = subjectCount > 0 ? totalScore / subjectCount : 0;
-            return { student, subjectScores, totalScore, totalPoints, subjectCount, avgScore, meanGrade: getGrade(avgScore) };
-        });
-    }, [classStudents, marks, subjects, getGrade]);
-
-    // --- Sort & rank ----------------------------------------------------------
-    const sorted: StudentRow[] = useMemo(() => {
-        let arr = [...broadsheetData];
-        if (searchQ.trim()) {
-            const q = searchQ.toLowerCase();
-            arr = arr.filter(r =>
-                `${r.student.first_name} ${r.student.last_name}`.toLowerCase().includes(q) ||
-                (r.student.admission_no || r.student.admission_number || '').toLowerCase().includes(q)
-            );
+      subjects.forEach((sub) => {
+        const m = stMarks.find((x) => x.subject_id === sub.id);
+        if (m && m.score != null) {
+          const val = Number(m.score);
+          const g = getGrade(val);
+          subjectScores[sub.id] = {
+            score: val,
+            grade: g.grade,
+            points: g.points,
+            cbc: scoreToCbc(val),
+          };
+          totalScore += val;
+          totalPoints += g.points;
+          subjectCount += 1;
         }
-        arr.sort((a, b) => {
-            if (sortBy === 'name') return a.student.first_name.localeCompare(b.student.first_name);
-            if (sortBy === 'total') return b.totalScore - a.totalScore;
-            return b.totalPoints - a.totalPoints || b.totalScore - a.totalScore;
-        });
-        arr.forEach((row, i) => {
-            if (i === 0 || row.totalPoints !== arr[i - 1].totalPoints || row.totalScore !== arr[i - 1].totalScore) {
-                row.rank = i + 1;
-            } else {
-                row.rank = arr[i - 1].rank;
-            }
-        });
-        if (showTopN > 0) arr = arr.slice(0, showTopN);
-        return arr;
-    }, [broadsheetData, sortBy, searchQ, showTopN]);
+      });
 
-    const activeSubjects = useMemo(() =>
-        subjects.filter(sub => marks.some(m => m.subject_id === sub.id)),
-    [subjects, marks]);
+      const avgScore = subjectCount > 0 ? totalScore / subjectCount : 0;
+      const meanPoints = subjectCount > 0 ? totalPoints / subjectCount : 0;
+      return {
+        student,
+        streamName: student.stream_id ? streamMap.get(student.stream_id) || '' : '',
+        subjectScores,
+        totalScore,
+        totalPoints,
+        subjectCount,
+        avgScore,
+        meanPoints,
+        meanGrade: getGrade(avgScore),
+        cbcOverall: subjectCount > 0 ? scoreToCbc(avgScore) : null,
+        rank: 0,
+      };
+    });
 
-    const isReady = selForm && selTerm && selExamType;
+    // Standard KNEC dense-tie ranking by totalPoints then totalScore
+    const rankSorted = [...base].sort((a, b) => b.totalPoints - a.totalPoints || b.totalScore - a.totalScore);
+    rankSorted.forEach((row, idx) => {
+      if (idx === 0) row.rank = 1;
+      else if (row.totalPoints === rankSorted[idx - 1].totalPoints && row.totalScore === rankSorted[idx - 1].totalScore) {
+        row.rank = rankSorted[idx - 1].rank;
+      } else {
+        row.rank = idx + 1;
+      }
+    });
+    return rankSorted;
+  }, [classStudents, marks, subjects, getGrade, streamMap]);
 
-    // --- Computed analytics ---------------------------------------------------
-    const classAvg = useMemo(() => avg(sorted.filter(r => r.avgScore > 0).map(r => r.avgScore)), [sorted]);
-    const classAvgGrade = useMemo(() => getGrade(classAvg), [classAvg, getGrade]);
-    const topStudent = useMemo(() => sorted[0], [sorted]);
-    const passCount = useMemo(() => sorted.filter(r => r.avgScore >= 50).length, [sorted]);
-    const failCount = useMemo(() => sorted.filter(r => r.avgScore > 0 && r.avgScore < 50).length, [sorted]);
-    const absentCount = useMemo(() => sorted.filter(r => r.avgScore === 0).length, [sorted]);
-    const passRate = sorted.length > 0 ? (passCount / sorted.filter(r => r.avgScore > 0).length) * 100 : 0;
+  const sortedRows = useMemo(() => {
+    let arr = [...broadsheetData];
+    if (searchQ.trim()) {
+      const q = searchQ.toLowerCase();
+      arr = arr.filter(
+        (r) =>
+          `${r.student.first_name} ${r.student.last_name}`.toLowerCase().includes(q) ||
+          (r.student.admission_no || r.student.admission_number || '').toLowerCase().includes(q) ||
+          r.streamName.toLowerCase().includes(q)
+      );
+    }
 
-    // Grade distribution for entire class
-    const classGradeDist = useMemo(() => {
-        const dist: Record<string, number> = {};
-        sorted.forEach(r => {
-            if (r.avgScore > 0) {
-                const g = r.meanGrade.grade;
-                dist[g] = (dist[g] || 0) + 1;
-            }
-        });
-        return dist;
-    }, [sorted]);
+    arr.sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === 'name') cmp = a.student.first_name.localeCompare(b.student.first_name);
+      else if (sortBy === 'total') cmp = a.totalScore - b.totalScore;
+      else if (sortBy === 'avg') cmp = a.avgScore - b.avgScore;
+      else if (sortBy.startsWith('sub_')) {
+        const sid = Number(sortBy.slice(4));
+        cmp = (a.subjectScores[sid]?.score ?? -1) - (b.subjectScores[sid]?.score ?? -1);
+      } else {
+        cmp = a.rank - b.rank;
+      }
+      if (sortBy === 'rank') return sortDir === 'desc' ? -cmp : cmp;
+      if (sortBy === 'name') return sortDir === 'desc' ? -cmp : cmp;
+      return sortDir === 'asc' ? -cmp : cmp; // numbers default desc when toggled
+    });
 
-    // Per-subject stats
-    const subjectStats = useMemo(() => activeSubjects.map(sub => {
-        const scores = sorted.map(r => r.subjectScores[sub.id]?.score).filter(s => s !== undefined) as number[];
-        const avgSc = avg(scores);
+    if (showTopN > 0) arr = arr.slice(0, showTopN);
+    return arr;
+  }, [broadsheetData, searchQ, sortBy, sortDir, showTopN]);
+
+  const activeSubjects = useMemo(
+    () => subjects.filter((sub) => marks.some((m) => m.subject_id === sub.id)),
+    [subjects, marks]
+  );
+
+  const visibleSubjects = useMemo(
+    () => activeSubjects.filter((s) => !hiddenSubIds[s.id]),
+    [activeSubjects, hiddenSubIds]
+  );
+
+  const totalPages = perPage <= 0 ? 1 : Math.max(1, Math.ceil(sortedRows.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const pagedRows = useMemo(() => {
+    if (perPage <= 0) return sortedRows;
+    const start = (safePage - 1) * perPage;
+    return sortedRows.slice(start, start + perPage);
+  }, [sortedRows, perPage, safePage]);
+
+  const isReady = Boolean(selForm && selTerm && selExamType);
+
+  // Analytics & Derived Metrics
+  const scoredRows = useMemo(() => sortedRows.filter((r) => r.avgScore > 0), [sortedRows]);
+  const classAvg = useMemo(() => avgNums(scoredRows.map((r) => r.avgScore)), [scoredRows]);
+  const classAvgGrade = useMemo(() => getGrade(classAvg), [classAvg, getGrade]);
+  const passCount = useMemo(() => scoredRows.filter((r) => r.avgScore >= 50).length, [scoredRows]);
+  const failCount = useMemo(() => scoredRows.filter((r) => r.avgScore < 50).length, [scoredRows]);
+  const absentCount = useMemo(() => sortedRows.filter((r) => r.avgScore === 0).length, [sortedRows]);
+  const passRate = scoredRows.length > 0 ? (passCount / scoredRows.length) * 100 : 0;
+
+  const classGradeDist = useMemo(() => {
+    const dist: Record<string, number> = {};
+    scoredRows.forEach((r) => {
+      const g = r.meanGrade.grade;
+      dist[g] = (dist[g] || 0) + 1;
+    });
+    return dist;
+  }, [scoredRows]);
+
+  const subjectStats: SubjectBroadsheetStat[] = useMemo(
+    () =>
+      activeSubjects.map((sub) => {
+        const scores = sortedRows.map((r) => r.subjectScores[sub.id]?.score).filter((x) => x !== undefined) as number[];
+        const avgSc = avgNums(scores);
         const g = getGrade(avgSc);
         const dist: Record<string, number> = {};
-        sorted.forEach(r => {
-            const sc = r.subjectScores[sub.id];
-            if (sc) dist[sc.grade] = (dist[sc.grade] || 0) + 1;
+        sortedRows.forEach((r) => {
+          const item = r.subjectScores[sub.id];
+          if (item) dist[item.grade] = (dist[item.grade] || 0) + 1;
         });
-        const passes = scores.filter(s => s >= 50).length;
-        const highest = scores.length ? Math.max(...scores) : 0;
-        const lowest = scores.length ? Math.min(...scores) : 0;
-        return { subject: sub, avg: avgSc, grade: g, dist, passes, total: scores.length, highest, lowest, scores };
-    }), [activeSubjects, sorted, getGrade]);
-
-    // Gender split
-    const genderStats = useMemo(() => {
-        const boys = sorted.filter(r => r.student.gender === 'Male' || r.student.gender === 'M');
-        const girls = sorted.filter(r => r.student.gender === 'Female' || r.student.gender === 'F');
+        const passes = scores.filter((s) => s >= 50).length;
         return {
-            boys: { count: boys.length, avg: avg(boys.filter(r => r.avgScore > 0).map(r => r.avgScore)) },
-            girls: { count: girls.length, avg: avg(girls.filter(r => r.avgScore > 0).map(r => r.avgScore)) },
+          subject: sub,
+          avg: avgSc,
+          grade: g,
+          dist,
+          passes,
+          total: scores.length,
+          highest: scores.length ? Math.max(...scores) : 0,
+          lowest: scores.length ? Math.min(...scores) : 0,
+          passRate: scores.length > 0 ? (passes / scores.length) * 100 : 0,
+          scores,
         };
-    }, [sorted]);
+      }),
+    [activeSubjects, sortedRows, getGrade]
+  );
 
-    // Stream comparison (using allMarks)
-    const streamStats = useMemo(() => {
-        return streams.map(stream => {
-            const streamStudents = students.filter(s => String(s.form_id) === selForm && String(s.stream_id) === String(stream.id));
-            const streamMarks = allMarks.filter(m => streamStudents.map(s => s.id).includes(m.student_id));
-            if (streamStudents.length === 0) return null;
-            const avgScores = streamStudents.map(student => {
-                const sMarks = streamMarks.filter(m => m.student_id === student.id);
-                if (sMarks.length === 0) return 0;
-                return avg(sMarks.map(m => Number(m.score)));
-            }).filter(s => s > 0);
-            const streamAvg = avg(avgScores);
-            const g = getGrade(streamAvg);
-            return { stream, count: streamStudents.length, avg: streamAvg, grade: g };
-        }).filter(Boolean);
-    }, [streams, students, allMarks, selForm, getGrade]);
-
-    // Form analysis (all forms this term)
-    const formStats = useMemo(() => {
-        return forms.map(form => {
-            const formStudents = students.filter(s => String(s.form_id) === String(form.id));
-            const formMarks = allMarks.filter(m => formStudents.map(s => s.id).includes(m.student_id));
-            if (formStudents.length === 0) return null;
-            const avgScores = formStudents.map(student => {
-                const sMarks = formMarks.filter(m => m.student_id === student.id);
-                if (sMarks.length === 0) return 0;
-                return avg(sMarks.map(m => Number(m.score)));
-            }).filter(s => s > 0);
-            const formAvg = avg(avgScores);
-            const g = getGrade(formAvg);
-            const passes = avgScores.filter(s => s >= 50).length;
-            return { form, count: formStudents.length, avg: formAvg, grade: g, passes, scored: avgScores.length };
-        }).filter(Boolean);
-    }, [forms, students, allMarks, getGrade]);
-
-    // School-wide subject leaderboard
-    const schoolSubjectStats = useMemo(() => {
-        return subjects.map(sub => {
-            const subMarks = allMarks.filter(m => m.subject_id === sub.id).map(m => Number(m.score));
-            if (subMarks.length === 0) return null;
-            const avgSc = avg(subMarks);
-            const g = getGrade(avgSc);
-            const passes = subMarks.filter(s => s >= 50).length;
-            return { subject: sub, avg: avgSc, grade: g, passes, total: subMarks.length, passRate: (passes / subMarks.length) * 100 };
-        }).filter(Boolean).sort((a: any, b: any) => b.avg - a.avg);
-    }, [subjects, allMarks, getGrade]);
-
-    // School-wide summary
-    const schoolAvg = useMemo(() => {
-        const all = allMarks.map(m => Number(m.score)).filter(s => s > 0);
-        return avg(all);
-    }, [allMarks]);
-
-    // --- Export ---------------------------------------------------------------
-    const exportBroadsheet = () => {
-        const headers = ['Rank', 'Adm No', 'Name', 'Gender', ...activeSubjects.map(s => s.subject_code || s.subject_name), 'Total', 'Avg', 'Grade', 'Points'];
-        const rows = sorted.map(row => [
-            row.rank,
-            row.student.admission_no || row.student.admission_number || '',
-            `${row.student.first_name} ${row.student.last_name}`,
-            row.student.gender || '',
-            ...activeSubjects.map(sub => {
-                const s = row.subjectScores[sub.id];
-                return s ? `${s.score}(${s.grade})` : '-';
-            }),
-            row.totalScore || '-',
-            row.avgScore > 0 ? row.avgScore.toFixed(1) : '-',
-            row.meanGrade.grade,
-            row.totalPoints,
-        ]);
-        const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-        const blob = new Blob([csv], { type: 'text/csv' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        const termName = terms.find(t => String(t.id) === selTerm)?.term_name || selTerm;
-        const formName = forms.find(f => String(f.id) === selForm)?.form_name || selForm;
-        a.download = `broadsheet_${formName}_${termName}_${selExamType}_${new Date().toISOString().split('T')[0]}.csv`;
-        a.click();
-        toast.success('Broadsheet exported ✓');
+  const genderStats = useMemo(() => {
+    const boys = sortedRows.filter((r) => r.student.gender === 'Male' || r.student.gender === 'M');
+    const girls = sortedRows.filter((r) => r.student.gender === 'Female' || r.student.gender === 'F');
+    return {
+      boys: { count: boys.length, avg: avgNums(boys.filter((r) => r.avgScore > 0).map((r) => r.avgScore)) },
+      girls: { count: girls.length, avg: avgNums(girls.filter((r) => r.avgScore > 0).map((r) => r.avgScore)) },
     };
+  }, [sortedRows]);
 
-    // --- Smart insights -------------------------------------------------------
-    const insights = useMemo(() => {
-        const list: { type: 'good' | 'warn' | 'info' | 'bad'; text: string }[] = [];
-        if (sorted.length === 0) return list;
-        if (passRate >= 80) list.push({ type: 'good', text: `Excellent! ${passRate.toFixed(0)}% of students scored above 50%. Class is performing well.` });
-        else if (passRate >= 60) list.push({ type: 'info', text: `${passRate.toFixed(0)}% pass rate. Moderate performance - targeted remediation could boost results.` });
-        else list.push({ type: 'bad', text: `! Only ${passRate.toFixed(0)}% of students passed. Urgent intervention required.` });
+  const streamStats = useMemo(() => {
+    return streams
+      .map((stream) => {
+        const stList = students.filter((s) => String(s.form_id) === selForm && String(s.stream_id) === String(stream.id));
+        if (stList.length === 0) return null;
+        const stMarks = allMarks.filter((m) => stList.some((s) => s.id === m.student_id));
+        const avgScores = stList
+          .map((st) => {
+            const sm = stMarks.filter((m) => m.student_id === st.id);
+            return sm.length ? avgNums(sm.map((x) => Number(x.score))) : 0;
+          })
+          .filter((v) => v > 0);
+        const sAvg = avgNums(avgScores);
+        const g = getGrade(sAvg);
+        return { stream, streamName: stream.stream_name, count: stList.length, avg: sAvg, grade: g };
+      })
+      .filter(Boolean) as Array<{ stream: BroadsheetStream; streamName: string; count: number; avg: number; grade: GradeEntry }>;
+  }, [streams, students, allMarks, selForm, getGrade]);
 
-        if (genderStats.boys.count > 0 && genderStats.girls.count > 0) {
-            const diff = Math.abs(genderStats.boys.avg - genderStats.girls.avg);
-            if (diff > 10) {
-                const better = genderStats.boys.avg > genderStats.girls.avg ? 'Boys' : 'Girls';
-                list.push({ type: 'warn', text: `Gender gap detected: ${better} outperform by ${diff.toFixed(1)} points on average. Consider targeted support.` });
-            }
-        }
+  const formStats = useMemo(() => {
+    return forms
+      .map((form) => {
+        const fList = students.filter((s) => String(s.form_id) === String(form.id));
+        if (fList.length === 0) return null;
+        const fMarks = allMarks.filter((m) => fList.some((s) => s.id === m.student_id));
+        const avgScores = fList
+          .map((st) => {
+            const sm = fMarks.filter((m) => m.student_id === st.id);
+            return sm.length ? avgNums(sm.map((x) => Number(x.score))) : 0;
+          })
+          .filter((v) => v > 0);
+        const fAvg = avgNums(avgScores);
+        return {
+          form,
+          count: fList.length,
+          avg: fAvg,
+          grade: getGrade(fAvg),
+          passes: avgScores.filter((v) => v >= 50).length,
+          scored: avgScores.length,
+        };
+      })
+      .filter(Boolean) as Array<{ form: BroadsheetForm; count: number; avg: number; grade: GradeEntry; passes: number; scored: number }>;
+  }, [forms, students, allMarks, getGrade]);
 
-        const weakSubjects = subjectStats.filter(s => s.avg < 40 && s.total > 0);
-        if (weakSubjects.length > 0) {
-            list.push({ type: 'bad', text: `Weak subjects: ${weakSubjects.map(s => s.subject.subject_name).join(', ')} - class average below 40. Immediate attention needed.` });
-        }
+  const schoolSubjectStats = useMemo(() => {
+    return subjects
+      .map((sub) => {
+        const subMarks = allMarks.filter((m) => m.subject_id === sub.id).map((m) => Number(m.score));
+        if (subMarks.length === 0) return null;
+        const avgSc = avgNums(subMarks);
+        const passes = subMarks.filter((s) => s >= 50).length;
+        return {
+          subject: sub,
+          avg: avgSc,
+          grade: getGrade(avgSc),
+          passes,
+          total: subMarks.length,
+          passRate: (passes / subMarks.length) * 100,
+        };
+      })
+      .filter(Boolean)
+      .sort((a: any, b: any) => b.avg - a.avg);
+  }, [subjects, allMarks, getGrade]);
 
-        const strongSubjects = subjectStats.filter(s => s.avg >= 70 && s.total > 0);
-        if (strongSubjects.length > 0) {
-            list.push({ type: 'good', text: `Strong performance in: ${strongSubjects.map(s => s.subject.subject_name).join(', ')}.` });
-        }
+  const schoolAvg = useMemo(() => avgNums(allMarks.map((m) => Number(m.score)).filter((s) => s > 0)), [allMarks]);
 
-        if (absentCount > 0) {
-            list.push({ type: 'warn', text: `${absentCount} student(s) have no marks recorded - verify exam attendance.` });
-        }
+  const formName = forms.find((f) => String(f.id) === selForm)?.form_name || 'Class';
+  const streamName = streams.find((s) => String(s.id) === selStream)?.stream_name || '';
+  const termName = terms.find((t) => String(t.id) === selTerm)?.term_name || 'Term';
 
-        if (topStudent) {
-            list.push({ type: 'info', text: `Top student: ${topStudent.student.first_name} ${topStudent.student.last_name} - Avg ${topStudent.avgScore.toFixed(1)}%, Grade ${topStudent.meanGrade.grade}.` });
-        }
+  const handleSortCol = (key: typeof sortBy) => {
+    if (sortBy === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(key);
+      setSortDir(key === 'rank' || key === 'name' ? 'asc' : 'desc');
+    }
+    setPage(1);
+  };
 
-        return list;
-    }, [sorted, passRate, genderStats, subjectStats, absentCount, topStudent]);
+  const handleExportExcel = async () => {
+    const tid = toast.loading('Building 4-Sheet Ultra Broadsheet Excel...');
+    try {
+      await exportUltraBroadsheetExcel({
+        school,
+        formName,
+        streamName,
+        termName,
+        examType: selExamType,
+        rows: sortedRows,
+        subjects: visibleSubjects,
+        subjectStats,
+        streamStats: streamStats.map((s) => ({
+          streamName: s.streamName,
+          count: s.count,
+          avg: s.avg,
+          grade: s.grade.grade,
+        })),
+        classAvg,
+        classGrade: classAvgGrade.grade,
+        passRate,
+      });
+      toast.success('4-Sheet Broadsheet Excel downloaded!', { id: tid });
+    } catch (e: any) {
+      toast.error(e?.message || 'Export failed', { id: tid });
+    }
+  };
 
-    // --- Loading --------------------------------------------------------------
-    if (loading) return (
-        <div className="flex items-center justify-center h-[60vh]">
-            <div className="text-center">
-                <div className="w-10 h-10 border-4 border-gray-200 border-t-indigo-500 rounded-full animate-spin mx-auto mb-3" />
-                <p className="text-gray-500 text-sm font-medium">Loading Broadsheet Engine...</p>
-                <p className="text-gray-400 text-xs mt-1">Fetching students, subjects, grading system</p>
-            </div>
-        </div>
-    );
+  const handleExportCSV = () => {
+    const headers = [
+      'Rank',
+      'Adm No',
+      'Name',
+      'Stream',
+      'Gender',
+      ...visibleSubjects.map((s) => s.subject_code || s.subject_name),
+      'Total',
+      'Avg',
+      'Grade',
+      'Points',
+      'CBC',
+    ];
+    const csvRows = sortedRows.map((row) => [
+      row.rank,
+      row.student.admission_no || row.student.admission_number || '',
+      `"${row.student.first_name} ${row.student.last_name}"`,
+      row.streamName || '-',
+      row.student.gender || '',
+      ...visibleSubjects.map((sub) => {
+        const s = row.subjectScores[sub.id];
+        return s ? `${s.score}(${s.grade})` : '-';
+      }),
+      row.totalScore || '-',
+      row.avgScore > 0 ? row.avgScore.toFixed(1) : '-',
+      row.meanGrade.grade,
+      row.totalPoints,
+      row.cbcOverall || '-',
+    ]);
+    const csv = [headers.join(','), ...csvRows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `APSIMS_Broadsheet_${formName}_${termName}_${selExamType}.csv`;
+    a.click();
+    toast.success('Broadsheet CSV exported!');
+  };
 
-    // --- Render ---------------------------------------------------------------
+  const handlePrint = () => {
+    openPrintableBroadsheet({
+      school,
+      formName,
+      streamName,
+      termName,
+      examType: selExamType,
+      rows: sortedRows,
+      subjects: visibleSubjects,
+      subjectStats,
+      classAvg,
+      classGrade: classAvgGrade.grade,
+      passRate,
+    });
+  };
+
+  const insights = useMemo(() => {
+    const list: Array<{ type: 'good' | 'warn' | 'bad' | 'info'; text: string }> = [];
+    if (sortedRows.length === 0) return list;
+    if (passRate >= 80) list.push({ type: 'good', text: `Outstanding cohort pass rate at ${passRate.toFixed(0)}% (≥50% benchmark).` });
+    else if (passRate >= 60) list.push({ type: 'info', text: `${passRate.toFixed(0)}% pass rate — targeted subject clinics can push cohort above 80%.` });
+    else if (scoredRows.length > 0) list.push({ type: 'bad', text: `Urgent Intervention: Only ${passRate.toFixed(0)}% of candidates scored ≥50%.` });
+
+    if (genderStats.boys.count > 0 && genderStats.girls.count > 0) {
+      const diff = Math.abs(genderStats.boys.avg - genderStats.girls.avg);
+      if (diff >= 8) {
+        const leader = genderStats.boys.avg > genderStats.girls.avg ? 'Boys' : 'Girls';
+        list.push({ type: 'warn', text: `Gender gap of ${diff.toFixed(1)}% detected (${leader} leading).` });
+      }
+    }
+    const weakSubs = subjectStats.filter((s) => s.avg < 40 && s.total > 0);
+    if (weakSubs.length > 0) {
+      list.push({ type: 'bad', text: `Subject Watchlist (<40% mean): ${weakSubs.map((s) => s.subject.subject_name).join(', ')}.` });
+    }
+    if (absentCount > 0) {
+      list.push({ type: 'warn', text: `${absentCount} active student(s) missing exam marks — verify absenteeism or incomplete entry.` });
+    }
+    return list;
+  }, [sortedRows.length, passRate, scoredRows.length, genderStats, subjectStats, absentCount]);
+
+  if (loading) {
     return (
-        <div className="space-y-5 animate-fade-in">
-
-            {/* ══ ULTRA-PREMIUM HERO COMMAND CENTRE ══════════════════════════════════════ */}
-            <div className="relative overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'linear-gradient(135deg,#1e3a5f 0%,#1d4ed8 55%,#4f46e5 100%)' }}>
-                <div className="absolute inset-0" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px,rgba(255,255,255,0.1) 1px,transparent 0)', backgroundSize: '20px 20px' }} />
-                <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full opacity-10" style={{ background: 'radial-gradient(circle,#93c5fd,transparent 70%)' }} />
-                <div className="relative px-6 pt-5 pb-4">
-                    {/* Title + Actions */}
-                    <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
-                        <div className="flex items-center gap-3">
-                            <div className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-lg flex-shrink-0" style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.2)' }}>
-                                <FiGrid size={22} className="text-white" />
-                            </div>
-                            <div>
-                                <h1 className="text-2xl font-black text-white tracking-tight leading-none">Broadsheet &amp; Analytics</h1>
-                                <div className="flex items-center gap-1 mt-1 text-[11px]" style={{ color: 'rgba(199,210,254,0.75)' }}>
-                                    <span>Dashboard</span><span className="opacity-40">›</span><span>Exams</span><span className="opacity-40">›</span>
-                                    <span style={{ color: '#bfdbfe', fontWeight: 700 }}>Broadsheet</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <button onClick={fetchBase} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer hover:scale-105 transition-all"
-                                style={{ background: 'rgba(255,255,255,0.12)', color: '#e0e7ff', border: '1px solid rgba(255,255,255,0.15)' }}>
-                                <FiRefreshCw size={12} /> Refresh
-                            </button>
-                            {isReady && sorted.length > 0 && (
-                                <>
-                                    <button onClick={() => window.print()} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer hover:scale-105 transition-all"
-                                        style={{ background: 'rgba(255,255,255,0.12)', color: '#e0e7ff', border: '1px solid rgba(255,255,255,0.15)' }}>
-                                        <FiPrinter size={12} /> Print
-                                    </button>
-                                    <button onClick={exportBroadsheet} className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black cursor-pointer hover:scale-105 transition-all"
-                                        style={{ background: 'linear-gradient(135deg,#10b981,#059669)', color: '#fff', boxShadow: '0 4px 16px rgba(16,185,129,0.35)' }}>
-                                        <FiDownload size={12} /> Export CSV
-                                    </button>
-                                </>
-                            )}
-                        </div>
-                    </div>
-                    {/* Curriculum Toggle */}
-                    <div className="flex items-center gap-3 mb-4 flex-wrap">
-                        <span className="text-[10px] font-black uppercase tracking-widest" style={{ color: 'rgba(165,180,252,0.7)' }}>Curriculum:</span>
-                        <div className="flex gap-0.5 rounded-xl p-1" style={{ background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)' }}>
-                            <button onClick={() => setCurriculumMode('844')} className="flex items-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer"
-                                style={curriculumMode === '844' ? { background: '#fff', color: '#1d4ed8', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' } : { color: 'rgba(199,210,254,0.7)' }}>
-                                <FiLayers size={11} /> 8.4.4 / KCSE
-                            </button>
-                            <button onClick={() => setCurriculumMode('cbc')} className="flex items-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer"
-                                style={curriculumMode === 'cbc' ? { background: '#fff', color: '#7c3aed', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' } : { color: 'rgba(199,210,254,0.7)' }}>
-                                <FiZap size={11} /> CBC / KICD
-                            </button>
-                        </div>
-                        <span className="text-[10px] px-2.5 py-1 rounded-full font-black"
-                            style={{ background: curriculumMode === 'cbc' ? 'rgba(124,58,237,0.25)' : 'rgba(29,78,216,0.25)', color: curriculumMode === 'cbc' ? '#c4b5fd' : '#bfdbfe', border: '1px solid rgba(255,255,255,0.1)' }}>
-                            {curriculumMode === 'cbc' ? '🎓 JSS / Senior CBC — EE · ME · AE · BE rubric' : '📝 8.4.4 — A to E grades · 12-point KCSE scale'}
-                        </span>
-                    </div>
-                    {/* Live KPI Strip — 8.4.4 only */}
-                    {isReady && sorted.length > 0 && curriculumMode === '844' && (
-                        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 mb-3">
-                            {[
-                                { label: 'Students', value: sorted.length, icon: '👨‍🎓', color: '#93c5fd' },
-                                { label: 'Subjects', value: activeSubjects.length, icon: '📚', color: '#a5b4fc' },
-                                { label: 'Class Avg', value: classAvg > 0 ? classAvg.toFixed(1)+'%' : '—', icon: '📊', color: '#6ee7b7' },
-                                { label: 'Mean Grade', value: classAvg > 0 ? classAvgGrade.grade : '—', icon: '🏆', color: '#fcd34d' },
-                                { label: 'Pass Rate', value: passRate > 0 ? passRate.toFixed(0)+'%' : '—', icon: passRate >= 70 ? '✅' : '⚠️', color: passRate >= 70 ? '#6ee7b7' : '#fca5a5' },
-                                { label: 'Top Score', value: sorted[0]?.avgScore > 0 ? sorted[0].avgScore.toFixed(1)+'%' : '—', icon: '⭐', color: '#fcd34d' },
-                                { label: 'Boys', value: genderStats.boys.count, icon: '♂', color: '#93c5fd' },
-                                { label: 'Girls', value: genderStats.girls.count, icon: '♀', color: '#f9a8d4' },
-                            ].map(k => (
-                                <div key={k.label} className="rounded-xl px-3 py-2 hover:scale-105 transition-all" style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)' }}>
-                                    <div className="flex items-center gap-1 mb-1">
-                                        <span className="text-sm">{k.icon}</span>
-                                        <p className="text-[8px] font-black uppercase tracking-wider truncate" style={{ color: 'rgba(165,180,252,0.7)' }}>{k.label}</p>
-                                    </div>
-                                    <p className="text-lg font-black leading-none" style={{ color: k.color }}>{k.value}</p>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                    {/* Completion bar */}
-                    {isReady && sorted.length > 0 && curriculumMode === '844' && (
-                        <div>
-                            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.08)' }}>
-                                <div className="h-full rounded-full transition-all duration-700"
-                                    style={{ width: Math.min(100,passRate)+'%', background: passRate >= 70 ? 'linear-gradient(90deg,#10b981,#059669)' : 'linear-gradient(90deg,#f59e0b,#ef4444)' }} />
-                            </div>
-                            <p className="text-[10px] mt-1" style={{ color: 'rgba(165,180,252,0.6)' }}>Pass rate — {passRate.toFixed(0)}% of students scored ≥50%</p>
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {/* ══ CBC BROADSHEET PANEL — shown when CBC mode ═════════════════════════════════════ */}
-            {curriculumMode === 'cbc' && isReady && (
-                <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
-                    <div className="px-5 py-3 flex items-center gap-3 flex-wrap" style={{ background: 'linear-gradient(135deg,#1e3a5f,#1d4ed8,#4f46e5)' }}>
-                        <FiZap size={16} className="text-purple-200" />
-                        <span className="text-sm font-black text-white uppercase tracking-widest">CBC Competency Broadsheet</span>
-                        {loadingCBC && <span className="text-[10px] text-purple-200 animate-pulse ml-2">Loading…</span>}
-                        <div className="ml-auto flex gap-2 flex-wrap">
-                            {[
-                                { code: 'EE', label: 'Exceeds', bg: 'rgba(16,185,129,0.25)' },
-                                { code: 'ME', label: 'Meets', bg: 'rgba(37,99,235,0.25)' },
-                                { code: 'AE', label: 'Approaches', bg: 'rgba(217,119,6,0.25)' },
-                                { code: 'BE', label: 'Below', bg: 'rgba(220,38,38,0.25)' },
-                            ].map(r => (
-                                <span key={r.code} className="text-[10px] font-black px-2 py-0.5 rounded-full text-white" style={{ background: r.bg, border: '1px solid rgba(255,255,255,0.15)' }}>
-                                    {r.code} — {r.label}
-                                </span>
-                            ))}
-                        </div>
-                    </div>
-                    <div className="p-5">
-                        {cbcMarks.length === 0 && !loadingCBC ? (
-                            <div className="text-center py-16 rounded-2xl" style={{ background: 'linear-gradient(135deg,#f8faff,#eff6ff)' }}>
-                                <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg" style={{ background: 'linear-gradient(135deg,#7c3aed,#4f46e5)' }}>
-                                    <FiZap size={28} className="text-white" />
-                                </div>
-                                <p className="font-black text-lg mb-1" style={{ color: '#1e3a5f' }}>No CBC Marks Found</p>
-                                <p className="text-sm text-gray-400 max-w-xs mx-auto">Enter marks via CBC Mark Entry first, then return here to view the competency broadsheet.</p>
-                            </div>
-                        ) : (
-                            <div className="overflow-x-auto rounded-xl border border-gray-200">
-                                <table className="w-full border-collapse text-xs">
-                                    <thead>
-                                        <tr style={{ background: 'linear-gradient(135deg,#1e3a5f,#1d4ed8,#4f46e5)' }}>
-                                            <th className="px-3 py-3 text-left text-[10px] font-black uppercase sticky left-0 z-10 min-w-[160px]" style={{ background: 'linear-gradient(135deg,#1e3a5f,#1d4ed8)', color: 'rgba(199,210,254,0.85)' }}># Student</th>
-                                            {cbcLAs.slice(0,12).map((la: any) => (
-                                                <th key={la.code} className="px-2 py-3 text-center text-[10px] font-black min-w-[70px]" style={{ color: 'rgba(199,210,254,0.85)' }}>
-                                                    <div className="text-[9px] font-black px-1.5 py-0.5 rounded-md mx-auto w-fit" style={{ background: 'rgba(255,255,255,0.18)' }}>{la.code}</div>
-                                                    <div className="text-[8px] mt-0.5 opacity-70">{la.name?.substring(0,8)}</div>
-                                                </th>
-                                            ))}
-                                            <th className="px-3 py-3 text-center text-[10px] font-black" style={{ color: '#6ee7b7' }}>Overall</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {classStudents.slice(0,50).map((student, idx) => {
-                                            const sMarks = cbcMarks.filter((m: any) => m.student_id === student.id);
-                                            const levels = sMarks.map((m: any) => m.level || m.rubric_level).filter(Boolean);
-                                            const scoreMap: Record<string,number> = { EE:4, ME:3, AE:2, BE:1 };
-                                            const avgPts = levels.length > 0 ? levels.reduce((a:number, l:any) => a+(scoreMap[l]||0), 0) / levels.length : 0;
-                                            const overall = avgPts >= 3.5 ? 'EE' : avgPts >= 2.5 ? 'ME' : avgPts >= 1.5 ? 'AE' : levels.length > 0 ? 'BE' : null;
-                                            const rc: Record<string,{bg:string,color:string,border:string}> = {
-                                                EE:{bg:'#d1fae5',color:'#059669',border:'#6ee7b7'},
-                                                ME:{bg:'#dbeafe',color:'#2563eb',border:'#93c5fd'},
-                                                AE:{bg:'#fef3c7',color:'#d97706',border:'#fcd34d'},
-                                                BE:{bg:'#fee2e2',color:'#dc2626',border:'#fca5a5'},
-                                            };
-                                            return (
-                                                <tr key={student.id} className={`border-b border-gray-100 ${idx%2===0?'bg-white':'bg-gray-50/40'} hover:bg-blue-50/20 transition`}>
-                                                    <td className="px-3 py-2.5 sticky left-0 bg-inherit z-10">
-                                                        <div className="flex items-center gap-2">
-                                                            <div className="w-6 h-6 rounded-lg flex items-center justify-center text-white text-[10px] font-black flex-shrink-0"
-                                                                style={{ background: 'linear-gradient(135deg,#7c3aed,#4f46e5)' }}>{student.first_name?.[0]}</div>
-                                                            <div>
-                                                                <p className="font-bold text-gray-800 text-[11px] leading-tight">{student.last_name}, {student.first_name}</p>
-                                                                <p className="text-[9px] text-gray-400">{student.admission_no || student.admission_number || '—'}</p>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    {cbcLAs.slice(0,12).map((la: any) => {
-                                                        const m = sMarks.find((x:any) => x.learning_area_code === la.code || x.subject_code === la.code);
-                                                        const lvl = m?.level || m?.rubric_level;
-                                                        return (
-                                                            <td key={la.code} className="px-1 py-2.5 text-center">
-                                                                {lvl && rc[lvl] ? (
-                                                                    <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-[10px] font-black"
-                                                                        style={{ background: rc[lvl].bg, color: rc[lvl].color, border: `1px solid ${rc[lvl].border}` }}>{lvl}</span>
-                                                                ) : <span className="text-gray-200">—</span>}
-                                                            </td>
-                                                        );
-                                                    })}
-                                                    <td className="px-3 py-2.5 text-center">
-                                                        {overall && rc[overall] ? (
-                                                            <span className="inline-flex items-center justify-center px-2 py-1 rounded-lg text-[11px] font-black"
-                                                                style={{ background: rc[overall].bg, color: rc[overall].color }}>{overall}</span>
-                                                        ) : <span className="text-gray-300">—</span>}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            )}
-
-
-            {/* -- Filters ------------------------------------------------------ */}
-            <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm">
-                <div className="flex items-center gap-2 mb-3">
-                    <FiFilter size={14} className="text-gray-400" />
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Filters</span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                    <div>
-                        <label className="lbl">Form *</label>
-                        <select value={selForm} onChange={e => { setSelForm(e.target.value); setSelStream(''); }}
-                            className="select-modern w-full text-sm">
-                            <option value="">Select Form</option>
-                            {forms.map(f => <option key={f.id} value={f.id}>{f.form_name}</option>)}
-                        </select>
-                    </div>
-                    <div>
-                        <label className="lbl">Stream</label>
-                        <select value={selStream} onChange={e => setSelStream(e.target.value)} className="select-modern w-full text-sm">
-                            <option value="">All Streams</option>
-                            {streams.map(s => <option key={s.id} value={s.id}>{s.stream_name}</option>)}
-                        </select>
-                    </div>
-                    <div>
-                        <label className="lbl">Term *</label>
-                        <select value={selTerm} onChange={e => setSelTerm(e.target.value)} className="select-modern w-full text-sm">
-                            <option value="">Select Term</option>
-                            {terms.map(t => <option key={t.id} value={t.id}>{t.term_name}{t.is_current ? ' (Current)' : ''}</option>)}
-                        </select>
-                    </div>
-                    <div>
-                        <label className="lbl">Exam Type *</label>
-                        <select value={selExamType} onChange={e => setSelExamType(e.target.value)} className="select-modern w-full text-sm">
-                            {(dbExamTypes.length > 0 ? dbExamTypes.map((et: any) => et.exam_name) : fallbackExamTypes).map(e => <option key={e} value={e}>{e}</option>)}
-                        </select>
-                    </div>
-                    <div>
-                        <label className="lbl">Gender</label>
-                        <select value={genderFilter} onChange={e => setGenderFilter(e.target.value)} className="select-modern w-full text-sm">
-                            <option value="">All Genders</option>
-                            <option value="Male">Boys</option>
-                            <option value="Female">Girls</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label className="lbl">Sort By</label>
-                        <select value={sortBy} onChange={e => setSortBy(e.target.value as any)} className="select-modern w-full text-sm">
-                            <option value="rank">Rank (Points)</option>
-                            <option value="total">Total Score</option>
-                            <option value="name">Name</option>
-                        </select>
-                    </div>
-                </div>
-            </div>
-
-            {/* -- Not Ready ---------------------------------------------------- */}
-            {!isReady ? (
-                <div className="bg-white rounded-2xl border border-gray-200 text-center py-24 text-gray-400">
-                    <FiGrid size={40} className="mx-auto mb-4 text-gray-300" />
-                    <p className="font-semibold text-lg text-gray-500">Select Form, Term & Exam Type to load broadsheet</p>
-                    <p className="text-sm mt-1">Use the filters above to get started</p>
-                </div>
-            ) : loadingMarks ? (
-                <div className="bg-white rounded-2xl border border-gray-200 text-center py-20">
-                    <div className="w-8 h-8 border-4 border-gray-200 border-t-indigo-500 rounded-full animate-spin mx-auto mb-3" />
-                    <p className="text-gray-400 text-sm">Loading marks...</p>
-                </div>
-            ) : (
-                <>
-                    {/* -- Summary Stat Cards ------------------------------------ */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-                        <StatCard label="Students" value={sorted.length} icon={FiUsers} color="blue" />
-                        <StatCard label="Subjects" value={activeSubjects.length} icon={FiBookOpen} color="purple" />
-                        <StatCard label="Class Avg" value={classAvg > 0 ? pct(classAvg) : '--'} icon={FiBarChart2} color="indigo" />
-                        <StatCard label="Mean Grade" value={classAvg > 0 ? classAvgGrade.grade : '--'} icon={FiAward} color="cyan" />
-                        <StatCard label="Pass Rate" value={passRate > 0 ? pct(passRate) : '--'} icon={FiCheckCircle} color={passRate >= 70 ? 'green' : passRate >= 50 ? 'amber' : 'red'} trend={passRate >= 70 ? 'up' : passRate < 50 ? 'down' : 'flat'} />
-                        <StatCard label="Top Score" value={sorted.length > 0 && sorted[0]?.avgScore > 0 ? pct(sorted[0].avgScore) : '--'} icon={FiStar} color="amber" />
-                        <StatCard label="Boys" value={genderStats.boys.count} sub={genderStats.boys.avg > 0 ? `Avg ${pct(genderStats.boys.avg)}` : undefined} icon={FiUsers} color="blue" />
-                        <StatCard label="Girls" value={genderStats.girls.count} sub={genderStats.girls.avg > 0 ? `Avg ${pct(genderStats.girls.avg)}` : undefined} icon={FiUsers} color="pink" />
-                    </div>
-
-                    {/* -- Insights --------------------------------------------- */}
-                    {insights.length > 0 && (
-                        <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm">
-                            <div className="flex items-center gap-2 mb-3">
-                                <FiZap size={14} className="text-amber-500" />
-                                <span className="text-xs font-bold text-gray-600 uppercase tracking-wide">AI Insights</span>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                {insights.map((ins, i) => <Insight key={i} type={ins.type} text={ins.text} />)}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* -- Tabs ------------------------------------------------- */}
-                    <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
-                        {/* Tab Bar */}
-                        <div className="border-b border-gray-200 overflow-x-auto">
-                            <div className="flex min-w-max">
-                                {TABS.map(tab => {
-                                    const Icon = tab.icon;
-                                    const active = activeTab === tab.key;
-                                    return (
-                                        <button key={tab.key} onClick={() => setActiveTab(tab.key)}
-                                            className={`flex items-center gap-2 px-4 py-3.5 text-[13px] font-semibold border-b-2 transition-all whitespace-nowrap
-                                            ${active ? 'border-blue-600 text-blue-700 bg-blue-50/50' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'}`}>
-                                            <Icon size={14} />
-                                            {tab.label}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
-
-                        {/* -- Tab: BROADSHEET ------------------------------------ */}
-                        {activeTab === 'broadsheet' && (
-                            <div className="p-4">
-                                {/* Search + Top-N */}
-                                <div className="flex flex-wrap gap-3 mb-4">
-                                    <div className="relative flex-1 min-w-[180px]">
-                                        <FiSearch size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                                        <input type="text" placeholder="Search student..." value={searchQ}
-                                            onChange={e => setSearchQ(e.target.value)}
-                                            className="pl-8 pr-3 py-2 border border-gray-200 rounded-lg text-sm w-full outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300" />
-                                    </div>
-                                    <select value={showTopN} onChange={e => setShowTopN(Number(e.target.value))}
-                                        className="select-modern text-sm py-2">
-                                        <option value={0}>All Students</option>
-                                        <option value={5}>Top 5</option>
-                                        <option value={10}>Top 10</option>
-                                        <option value={20}>Top 20</option>
-                                    </select>
-                                </div>
-
-                                {sorted.length === 0 ? (
-                                    <div className="text-center py-16 text-gray-400">
-                                        <FiBarChart2 size={36} className="mx-auto mb-3 text-gray-300" />
-                                        <p className="font-semibold">No students or marks found</p>
-                                        <p className="text-sm mt-1">Enter marks via Mark Entry first</p>
-                                    </div>
-                                ) : (
-                                    <div className="overflow-x-auto rounded-xl border border-gray-200">
-                                        <table className="w-full border-collapse text-xs">
-                                            <thead>
-                                                <tr className="bg-gradient-to-r from-indigo-50 to-purple-50">
-                                                    <th className="px-2 py-3 text-center font-bold text-gray-500 uppercase border-b-2 border-gray-200 sticky left-0 bg-indigo-50 z-10 w-10">#</th>
-                                                    <th className="px-2 py-3 text-left font-bold text-gray-500 uppercase border-b-2 border-gray-200 sticky left-10 bg-indigo-50 z-10 w-20">Adm</th>
-                                                    <th className="px-2 py-3 text-left font-bold text-gray-500 uppercase border-b-2 border-gray-200 sticky left-[88px] bg-indigo-50 z-10 min-w-[150px]">Name</th>
-                                                    <th className="px-1.5 py-3 text-center font-bold text-gray-400 uppercase border-b-2 border-gray-200 w-12">Sex</th>
-                                                    {activeSubjects.map(sub => (
-                                                        <th key={sub.id} className="px-1.5 py-3 text-center font-bold text-gray-500 uppercase border-b-2 border-gray-200 min-w-[54px]"
-                                                            title={sub.subject_name}>
-                                                            {sub.subject_code || sub.subject_name.substring(0, 4)}
-                                                        </th>
-                                                    ))}
-                                                    <th className="px-2 py-3 text-center font-bold text-blue-600 uppercase border-b-2 border-blue-200 bg-blue-50 min-w-[52px]">Tot</th>
-                                                    <th className="px-2 py-3 text-center font-bold text-purple-600 uppercase border-b-2 border-purple-200 bg-purple-50 min-w-[52px]">Avg%</th>
-                                                    <th className="px-2 py-3 text-center font-bold text-green-600 uppercase border-b-2 border-green-200 bg-green-50 min-w-[44px]">Grd</th>
-                                                    <th className="px-2 py-3 text-center font-bold text-amber-600 uppercase border-b-2 border-amber-200 bg-amber-50 min-w-[40px]">Pts</th>
-                                                    <th className="px-2 py-3 text-center font-bold text-gray-500 uppercase border-b-2 border-gray-200 w-12">Rmks</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {sorted.map((row, i) => {
-                                                    const isExpanded = expandedStudent === row.student.id;
-                                                    return (
-                                                        <>
-                                                            <tr key={row.student.id}
-                                                                className={`border-b border-gray-100 transition-colors cursor-pointer
-                                                                    ${i % 2 === 0 ? 'hover:bg-indigo-50/30' : 'bg-gray-50/40 hover:bg-indigo-50/30'}
-                                                                    ${row.rank === 1 ? 'bg-amber-50/50' : ''}
-                                                                `}
-                                                                onClick={() => setExpandedStudent(isExpanded ? null : row.student.id)}>
-                                                                <td className="px-2 py-2 text-center sticky left-0 bg-inherit z-10">
-                                                                    <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-[11px] font-bold
-                                                                        ${row.rank === 1 ? 'bg-amber-400 text-white' : row.rank === 2 ? 'bg-gray-400 text-white' : row.rank === 3 ? 'bg-orange-400 text-white' : 'text-gray-600'}`}>
-                                                                        {row.rank}
-                                                                    </span>
-                                                                </td>
-                                                                <td className="px-2 py-2 font-mono text-blue-600 font-bold sticky left-10 bg-inherit z-10 text-[10px]">
-                                                                    {row.student.admission_no || row.student.admission_number}
-                                                                </td>
-                                                                <td className="px-2 py-2 font-semibold text-gray-800 sticky left-[88px] bg-inherit z-10 whitespace-nowrap">
-                                                                    <div className="flex items-center gap-1.5">
-                                                                        <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${(row.student.gender === 'Male' || row.student.gender === 'M') ? 'bg-blue-400' : 'bg-pink-400'}`}></span>
-                                                                        {row.student.first_name} {row.student.last_name}
-                                                                        {isExpanded ? <FiChevronUp size={10} className="text-gray-400 ml-1" /> : <FiChevronDown size={10} className="text-gray-300 ml-1" />}
-                                                                    </div>
-                                                                </td>
-                                                                <td className="px-1 py-2 text-center text-[10px] text-gray-400">
-                                                                    {(row.student.gender === 'Male' || row.student.gender === 'M') ? 'M' : (row.student.gender === 'Female' || row.student.gender === 'F') ? 'F' : '-'}
-                                                                </td>
-                                                                {activeSubjects.map(sub => {
-                                                                    const s = row.subjectScores[sub.id];
-                                                                    return (
-                                                                        <td key={sub.id} className="px-1 py-2 text-center">
-                                                                            {s ? (
-                                                                                <div className="flex flex-col items-center gap-0.5">
-                                                                                    <span className="font-bold text-gray-800 text-[12px]">{s.score}</span>
-                                                                                    <GradeBadge grade={s.grade} small />
-                                                                                </div>
-                                                                            ) : <span className="text-gray-300">-</span>}
-                                                                        </td>
-                                                                    );
-                                                                })}
-                                                                <td className="px-2 py-2 text-center font-extrabold text-blue-700 bg-blue-50/50">{row.totalScore || '-'}</td>
-                                                                <td className="px-2 py-2 text-center font-bold text-purple-700 bg-purple-50/50">{row.avgScore > 0 ? row.avgScore.toFixed(1) : '-'}</td>
-                                                                <td className="px-2 py-2 text-center bg-green-50/50">
-                                                                    {row.avgScore > 0 ? <GradeBadge grade={row.meanGrade.grade} /> : <span className="text-gray-300">-</span>}
-                                                                </td>
-                                                                <td className="px-2 py-2 text-center font-bold text-amber-700 bg-amber-50/50">{row.totalPoints || '-'}</td>
-                                                                <td className="px-2 py-2 text-center text-[10px] text-gray-500">
-                                                                    {row.avgScore > 0 ? row.meanGrade.remarks?.split(' ').slice(0, 1).join('') : '-'}
-                                                                </td>
-                                                            </tr>
-                                                            {/* Expanded student detail row */}
-                                                            {isExpanded && (
-                                                                <tr key={`${row.student.id}-detail`} className="bg-indigo-50/60 border-b border-indigo-100">
-                                                                    <td colSpan={4 + activeSubjects.length + 5} className="px-4 py-3">
-                                                                        <div className="flex flex-wrap gap-3">
-                                                                            <div className="text-xs text-gray-600 font-semibold">
-                                                                                Subject breakdown for <span className="text-indigo-700">{row.student.first_name} {row.student.last_name}</span>:
-                                                                            </div>
-                                                                            <div className="flex flex-wrap gap-2">
-                                                                                {activeSubjects.map(sub => {
-                                                                                    const s = row.subjectScores[sub.id];
-                                                                                    const subAvg = subjectStats.find(ss => ss.subject.id === sub.id)?.avg || 0;
-                                                                                    const diff = s ? s.score - subAvg : null;
-                                                                                    if (!s) return null;
-                                                                                    return (
-                                                                                        <div key={sub.id} className="bg-white rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs">
-                                                                                            <div className="font-semibold text-gray-700">{sub.subject_code || sub.subject_name.substring(0, 6)}</div>
-                                                                                            <div className="flex items-center gap-1.5 mt-0.5">
-                                                                                                <span className="font-bold text-gray-900">{s.score}</span>
-                                                                                                <GradeBadge grade={s.grade} small />
-                                                                                                {diff !== null && (
-                                                                                                    <span className={`text-[9px] font-semibold ${diff >= 0 ? 'text-green-600' : 'text-red-500'}`}>
-                                                                                                        {diff >= 0 ? '+' : ''}{diff.toFixed(0)} vs avg
-                                                                                                    </span>
-                                                                                                )}
-                                                                                            </div>
-                                                                                        </div>
-                                                                                    );
-                                                                                })}
-                                                                            </div>
-                                                                        </div>
-                                                                    </td>
-                                                                </tr>
-                                                            )}
-                                                        </>
-                                                    );
-                                                })}
-                                            </tbody>
-                                            <tfoot>
-                                                <tr className="bg-gradient-to-r from-gray-100 to-gray-50 border-t-2 border-gray-300">
-                                                    <td colSpan={4} className="px-3 py-3 text-xs font-bold text-gray-700 sticky left-0 bg-gray-100 z-10">CLASS AVERAGE</td>
-                                                    {activeSubjects.map(sub => {
-                                                        const ss = subjectStats.find(s => s.subject.id === sub.id);
-                                                        return (
-                                                            <td key={sub.id} className="px-1 py-3 text-center">
-                                                                <div className="flex flex-col items-center gap-0.5">
-                                                                    <span className="font-bold text-gray-700 text-[11px]">{ss && ss.avg > 0 ? ss.avg.toFixed(0) : '-'}</span>
-                                                                    {ss && ss.avg > 0 && <GradeBadge grade={ss.grade.grade} small />}
-                                                                </div>
-                                                            </td>
-                                                        );
-                                                    })}
-                                                    <td className="px-2 py-3 text-center font-bold text-blue-700 bg-blue-50/50 text-xs">-</td>
-                                                    <td className="px-2 py-3 text-center font-bold text-purple-700 bg-purple-50/50 text-xs">
-                                                        {classAvg > 0 ? classAvg.toFixed(1) : '-'}
-                                                    </td>
-                                                    <td className="px-2 py-3 text-center bg-green-50/50">
-                                                        {classAvg > 0 ? <GradeBadge grade={classAvgGrade.grade} /> : '-'}
-                                                    </td>
-                                                    <td className="px-2 py-3 text-center font-bold text-amber-700 bg-amber-50/50 text-xs">-</td>
-                                                    <td className="px-2 py-3"></td>
-                                                </tr>
-                                                {/* Grade distribution footer */}
-                                                <tr className="bg-white border-t border-gray-100">
-                                                    <td colSpan={4} className="px-3 py-3 text-xs font-bold text-gray-500 sticky left-0 bg-white z-10">GRADE DIST.</td>
-                                                    {activeSubjects.map(sub => {
-                                                        const ss = subjectStats.find(s => s.subject.id === sub.id);
-                                                        const topGrade = ss ? Object.entries(ss.dist).sort((a, b) => b[1] - a[1])[0] : null;
-                                                        return (
-                                                            <td key={sub.id} className="px-1 py-2 text-center text-[9px] text-gray-500">
-                                                                {topGrade ? <><GradeBadge grade={topGrade[0]} small /><div className="mt-0.5">{topGrade[1]}</div></> : '-'}
-                                                            </td>
-                                                        );
-                                                    })}
-                                                    <td colSpan={5} className="px-3 py-2 text-xs text-gray-500">
-                                                        {passCount > 0 && <span className="text-green-600 font-semibold">{passCount} pass</span>}
-                                                        {failCount > 0 && <span className="text-red-500 font-semibold ml-2">{failCount} fail</span>}
-                                                        {absentCount > 0 && <span className="text-gray-400 font-semibold ml-2">{absentCount} absent</span>}
-                                                    </td>
-                                                </tr>
-                                            </tfoot>
-                                        </table>
-                                    </div>
-                                )}
-
-                                {/* Grade Distribution Bar */}
-                                {sorted.length > 0 && (
-                                    <div className="mt-5 bg-gray-50 rounded-xl border border-gray-200 p-4">
-                                        <p className="text-xs font-bold text-gray-600 uppercase tracking-wide mb-3">Mean Grade Distribution - {sorted.filter(r => r.avgScore > 0).length} students</p>
-                                        <GradeDistBar data={classGradeDist} total={sorted.filter(r => r.avgScore > 0).length} />
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        {/* -- Tab: SUBJECT ANALYSIS ------------------------------- */}
-                        {activeTab === 'subject' && (
-                            <div className="p-4">
-                                <SectionHeader title="Subject-by-Subject Analysis" sub="Performance breakdown per subject - averages, grade distribution, pass rates" />
-                                {subjectStats.length === 0 ? (
-                                    <div className="text-center py-16 text-gray-400">
-                                        <FiBookOpen size={32} className="mx-auto mb-3 text-gray-300" />
-                                        <p>No subject data available</p>
-                                    </div>
-                                ) : (
-                                    <>
-                                        {/* Subject leaderboard table */}
-                                        <div className="overflow-x-auto rounded-xl border border-gray-200 mb-5">
-                                            <table className="w-full text-xs">
-                                                <thead>
-                                                    <tr className="bg-gradient-to-r from-blue-50 to-indigo-50 border-b-2 border-gray-200">
-                                                        <th className="px-3 py-3 text-left font-bold text-gray-500 uppercase">Subject</th>
-                                                        <th className="px-3 py-3 text-center font-bold text-gray-500 uppercase">Sat</th>
-                                                        <th className="px-3 py-3 text-center font-bold text-gray-500 uppercase">Avg Score</th>
-                                                        <th className="px-3 py-3 text-center font-bold text-gray-500 uppercase">Grade</th>
-                                                        <th className="px-3 py-3 text-center font-bold text-gray-500 uppercase">Highest</th>
-                                                        <th className="px-3 py-3 text-center font-bold text-gray-500 uppercase">Lowest</th>
-                                                        <th className="px-3 py-3 text-center font-bold text-gray-500 uppercase">Pass Rate</th>
-                                                        <th className="px-3 py-3 text-left font-bold text-gray-500 uppercase min-w-[200px]">Grade Dist.</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {subjectStats.sort((a, b) => b.avg - a.avg).map((ss, i) => {
-                                                        const subPassRate = ss.total > 0 ? (ss.passes / ss.total) * 100 : 0;
-                                                        return (
-                                                            <tr key={ss.subject.id} className={`border-b border-gray-100 hover:bg-blue-50/20 transition-colors ${i % 2 ? 'bg-gray-50/30' : ''}`}>
-                                                                <td className="px-3 py-3 font-semibold text-gray-800">
-                                                                    <div>{ss.subject.subject_name}</div>
-                                                                    {ss.subject.subject_code && <div className="text-[10px] text-gray-400 font-mono">{ss.subject.subject_code}</div>}
-                                                                </td>
-                                                                <td className="px-3 py-3 text-center font-semibold text-gray-700">{ss.total}</td>
-                                                                <td className="px-3 py-3 text-center">
-                                                                    <span className="font-bold text-gray-900 text-sm">{ss.avg > 0 ? ss.avg.toFixed(1) : '-'}</span>
-                                                                </td>
-                                                                <td className="px-3 py-3 text-center">
-                                                                    {ss.avg > 0 ? <GradeBadge grade={ss.grade.grade} /> : '-'}
-                                                                </td>
-                                                                <td className="px-3 py-3 text-center text-green-700 font-bold">{ss.highest || '-'}</td>
-                                                                <td className="px-3 py-3 text-center text-red-500 font-bold">{ss.lowest || '-'}</td>
-                                                                <td className="px-3 py-3 text-center">
-                                                                    <div className="flex flex-col items-center gap-1">
-                                                                        <span className={`font-bold text-[13px] ${subPassRate >= 70 ? 'text-green-600' : subPassRate >= 50 ? 'text-amber-600' : 'text-red-500'}`}>
-                                                                            {ss.total > 0 ? pct(subPassRate) : '-'}
-                                                                        </span>
-                                                                        <div className="w-16 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                                                                            <div className={`h-full rounded-full ${subPassRate >= 70 ? 'bg-green-500' : subPassRate >= 50 ? 'bg-amber-500' : 'bg-red-500'}`}
-                                                                                style={{ width: `${subPassRate}%` }} />
-                                                                        </div>
-                                                                    </div>
-                                                                </td>
-                                                                <td className="px-3 py-3">
-                                                                    <GradeDistBar data={ss.dist} total={ss.total} />
-                                                                </td>
-                                                            </tr>
-                                                        );
-                                                    })}
-                                                </tbody>
-                                            </table>
-                                        </div>
-
-                                        {/* Top & Bottom students per subject */}
-                                        <div>
-                                            <h3 className="text-sm font-bold text-gray-700 mb-3">Top & Bottom Performers Per Subject</h3>
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                                {subjectStats.map(ss => {
-                                                    const withScores = sorted.filter(r => r.subjectScores[ss.subject.id]);
-                                                    const topS = [...withScores].sort((a, b) => (b.subjectScores[ss.subject.id]?.score || 0) - (a.subjectScores[ss.subject.id]?.score || 0)).slice(0, 3);
-                                                    const bottomS = [...withScores].sort((a, b) => (a.subjectScores[ss.subject.id]?.score || 0) - (b.subjectScores[ss.subject.id]?.score || 0)).slice(0, 3);
-                                                    return (
-                                                        <div key={ss.subject.id} className="bg-white rounded-xl border border-gray-200 p-3">
-                                                            <div className="flex items-center justify-between mb-2">
-                                                                <p className="text-xs font-bold text-gray-800 truncate">{ss.subject.subject_name}</p>
-                                                                <div className="flex items-center gap-1.5">
-                                                                    <span className="text-[10px] text-gray-500">{ss.avg > 0 ? ss.avg.toFixed(1) : '-'}</span>
-                                                                    {ss.avg > 0 && <GradeBadge grade={ss.grade.grade} small />}
-                                                                </div>
-                                                            </div>
-                                                            <div className="grid grid-cols-2 gap-2">
-                                                                <div>
-                                                                    <p className="text-[9px] font-bold text-green-600 uppercase mb-1">Top 3</p>
-                                                                    {topS.map(r => (
-                                                                        <div key={r.student.id} className="flex items-center justify-between text-[10px] py-0.5">
-                                                                            <span className="text-gray-600 truncate pr-1">{r.student.first_name}</span>
-                                                                            <span className="font-bold text-green-700">{r.subjectScores[ss.subject.id]?.score}</span>
-                                                                        </div>
-                                                                    ))}
-                                                                </div>
-                                                                <div>
-                                                                    <p className="text-[9px] font-bold text-red-500 uppercase mb-1">Bottom 3</p>
-                                                                    {bottomS.map(r => (
-                                                                        <div key={r.student.id} className="flex items-center justify-between text-[10px] py-0.5">
-                                                                            <span className="text-gray-600 truncate pr-1">{r.student.first_name}</span>
-                                                                            <span className="font-bold text-red-500">{r.subjectScores[ss.subject.id]?.score}</span>
-                                                                        </div>
-                                                                    ))}
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        )}
-
-                        {/* -- Tab: CLASS ANALYSIS --------------------------------- */}
-                        {activeTab === 'class' && (
-                            <div className="p-4 space-y-5">
-                                <SectionHeader title="Class Performance Analysis" sub="Detailed breakdown of class results, gender split, and performance tiers" />
-
-                                {sorted.length === 0 ? (
-                                    <div className="text-center py-16 text-gray-400">
-                                        <FiUsers size={32} className="mx-auto mb-3 text-gray-300" />
-                                        <p>No data for this class</p>
-                                    </div>
-                                ) : (
-                                    <>
-                                        {/* Performance tier breakdown */}
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                                            {[
-                                                { label: 'Distinction (A/A-)', count: sorted.filter(r => ['A', 'A-'].includes(r.meanGrade.grade)).length, color: 'bg-green-500', textColor: 'text-green-700', bg: 'bg-green-50' },
-                                                { label: 'Credit (B+-B-)', count: sorted.filter(r => ['B+', 'B', 'B-'].includes(r.meanGrade.grade)).length, color: 'bg-blue-500', textColor: 'text-blue-700', bg: 'bg-blue-50' },
-                                                { label: 'Pass (C+-C-)', count: sorted.filter(r => ['C+', 'C', 'C-'].includes(r.meanGrade.grade)).length, color: 'bg-amber-500', textColor: 'text-amber-700', bg: 'bg-amber-50' },
-                                                { label: 'Below Pass (D+-E)', count: sorted.filter(r => ['D+', 'D', 'D-', 'E'].includes(r.meanGrade.grade)).length, color: 'bg-red-500', textColor: 'text-red-700', bg: 'bg-red-50' },
-                                            ].map(tier => (
-                                                <div key={tier.label} className={`${tier.bg} rounded-xl border border-gray-200 p-4`}>
-                                                    <p className="text-xs text-gray-500 font-semibold mb-1">{tier.label}</p>
-                                                    <p className={`text-3xl font-extrabold ${tier.textColor}`}>{tier.count}</p>
-                                                    <div className="mt-2 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                                                        <div className={`h-full rounded-full ${tier.color}`}
-                                                            style={{ width: `${sorted.length > 0 ? (tier.count / sorted.filter(r => r.avgScore > 0).length) * 100 : 0}%` }} />
-                                                    </div>
-                                                    <p className="text-[10px] text-gray-500 mt-1">{sorted.filter(r => r.avgScore > 0).length > 0 ? pct((tier.count / sorted.filter(r => r.avgScore > 0).length) * 100) : '-'}</p>
-                                                </div>
-                                            ))}
-                                        </div>
-
-                                        {/* Gender comparison */}
-                                        <div className="bg-white rounded-xl border border-gray-200 p-4">
-                                            <h3 className="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2"><FiUsers size={14} className="text-indigo-500" /> Gender Performance Comparison</h3>
-                                            <div className="grid grid-cols-2 gap-6">
-                                                {[
-                                                    { label: 'Boys', data: genderStats.boys, color: 'blue' },
-                                                    { label: 'Girls', data: genderStats.girls, color: 'pink' },
-                                                ].map(g => (
-                                                    <div key={g.label} className={`bg-${g.color}-50 rounded-xl p-4`}>
-                                                        <div className={`text-lg font-bold text-${g.color}-700 mb-1`}>{g.label}</div>
-                                                        <div className="text-3xl font-extrabold text-gray-800 mb-2">{g.data.count}</div>
-                                                        <div className="space-y-1 text-xs">
-                                                            <div className="flex justify-between text-gray-600">
-                                                                <span>Average Score</span>
-                                                                <span className="font-bold">{g.data.avg > 0 ? pct(g.data.avg) : '-'}</span>
-                                                            </div>
-                                                            <div className="flex justify-between text-gray-600">
-                                                                <span>Mean Grade</span>
-                                                                <span className="font-bold">{g.data.avg > 0 ? getGrade(g.data.avg).grade : '-'}</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        {/* Score distribution bands */}
-                                        <div className="bg-white rounded-xl border border-gray-200 p-4">
-                                            <h3 className="text-sm font-bold text-gray-700 mb-3">Score Band Distribution</h3>
-                                            {[
-                                                { label: '80-100 (Excellent)', min: 80, max: 100, color: 'bg-green-500' },
-                                                { label: '60-79 (Good)', min: 60, max: 79, color: 'bg-blue-500' },
-                                                { label: '50-59 (Average)', min: 50, max: 59, color: 'bg-amber-500' },
-                                                { label: '40-49 (Below Avg)', min: 40, max: 49, color: 'bg-orange-500' },
-                                                { label: '0-39 (Poor)', min: 0, max: 39, color: 'bg-red-500' },
-                                            ].map(band => {
-                                                const cnt = sorted.filter(r => r.avgScore >= band.min && r.avgScore <= band.max).length;
-                                                const scored = sorted.filter(r => r.avgScore > 0).length;
-                                                const w = scored > 0 ? (cnt / scored) * 100 : 0;
-                                                return (
-                                                    <div key={band.label} className="flex items-center gap-3 mb-2">
-                                                        <div className="text-xs text-gray-600 w-36 flex-shrink-0">{band.label}</div>
-                                                        <div className="flex-1 h-5 bg-gray-100 rounded-full overflow-hidden">
-                                                            <div className={`h-full rounded-full ${band.color} transition-all`} style={{ width: `${w}%` }} />
-                                                        </div>
-                                                        <div className="text-xs font-bold text-gray-700 w-12 text-right">{cnt} ({w.toFixed(0)}%)</div>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-
-                                        {/* Top 10 students */}
-                                        <div className="bg-white rounded-xl border border-gray-200 p-4">
-                                            <h3 className="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2"><FiStar size={14} className="text-amber-500" /> Top 10 Students</h3>
-                                            <div className="space-y-1.5">
-                                                {sorted.filter(r => r.avgScore > 0).slice(0, 10).map((row, i) => (
-                                                    <div key={row.student.id} className="flex items-center gap-3 py-1.5 px-2 rounded-lg hover:bg-gray-50 transition-colors">
-                                                        <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0
-                                                            ${i === 0 ? 'bg-amber-400 text-white' : i === 1 ? 'bg-gray-400 text-white' : i === 2 ? 'bg-orange-400 text-white' : 'bg-gray-100 text-gray-600'}`}>
-                                                            {i + 1}
-                                                        </span>
-                                                        <span className="text-xs font-semibold text-gray-800 flex-1">{row.student.first_name} {row.student.last_name}</span>
-                                                        <span className="text-[10px] text-gray-500 font-mono">{row.student.admission_no || row.student.admission_number}</span>
-                                                        <div className="w-24 h-2 bg-gray-100 rounded-full overflow-hidden">
-                                                            <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${row.avgScore}%` }} />
-                                                        </div>
-                                                        <span className="text-xs font-bold text-gray-700 w-12 text-right">{row.avgScore.toFixed(1)}%</span>
-                                                        <GradeBadge grade={row.meanGrade.grade} small />
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        {/* Students needing attention */}
-                                        <div className="bg-red-50 rounded-xl border border-red-200 p-4">
-                                            <h3 className="text-sm font-bold text-red-700 mb-3 flex items-center gap-2"><FiAlertCircle size={14} /> Students Needing Attention (below 50%)</h3>
-                                            {sorted.filter(r => r.avgScore > 0 && r.avgScore < 50).length === 0 ? (
-                                                <p className="text-xs text-green-700 font-semibold flex items-center gap-1.5"><FiCheckCircle size={12} /> All students passed!</p>
-                                            ) : (
-                                                <div className="space-y-1">
-                                                    {sorted.filter(r => r.avgScore > 0 && r.avgScore < 50).map(row => (
-                                                        <div key={row.student.id} className="flex items-center gap-3 py-1 text-xs">
-                                                            <span className="font-semibold text-gray-700 flex-1">{row.student.first_name} {row.student.last_name}</span>
-                                                            <span className="text-gray-500 font-mono">{row.student.admission_no || row.student.admission_number}</span>
-                                                            <span className="font-bold text-red-600">{row.avgScore.toFixed(1)}%</span>
-                                                            <GradeBadge grade={row.meanGrade.grade} small />
-                                                            <span className="text-gray-500">Rank: {row.rank}</span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        )}
-
-                        {/* -- Tab: STREAM ANALYSIS -------------------------------- */}
-                        {activeTab === 'stream' && (
-                            <div className="p-4 space-y-5">
-                                <SectionHeader title="Stream Comparison" sub={`Comparing streams in ${forms.find(f => String(f.id) === selForm)?.form_name || 'selected form'} - ${selExamType}`} />
-
-                                {streamStats.filter((ss: any) => ss?.count > 0).length === 0 ? (
-                                    <div className="text-center py-16 text-gray-400">
-                                        <FiLayers size={32} className="mx-auto mb-3 text-gray-300" />
-                                        <p>No stream data available for this form</p>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                            {(streamStats as any[]).filter(ss => ss?.count > 0).map((ss: any) => (
-                                                <div key={ss.stream.id} className="bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md transition-shadow">
-                                                    <div className="flex items-center justify-between mb-3">
-                                                        <div>
-                                                            <h3 className="font-bold text-gray-800 text-sm">{ss.stream.stream_name}</h3>
-                                                            <p className="text-[10px] text-gray-400">{ss.count} students</p>
-                                                        </div>
-                                                        {ss.avg > 0 && <GradeBadge grade={ss.grade.grade} />}
-                                                    </div>
-                                                    <div className="space-y-2 text-xs">
-                                                        <div className="flex justify-between text-gray-600">
-                                                            <span>Average Score</span>
-                                                            <span className="font-bold text-gray-900">{ss.avg > 0 ? pct(ss.avg) : '-'}</span>
-                                                        </div>
-                                                        <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                                                            <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${ss.avg}%` }} />
-                                                        </div>
-                                                        <div className="flex justify-between text-gray-500">
-                                                            <span>Mean Grade</span>
-                                                            <span className="font-semibold">{ss.avg > 0 ? ss.grade.grade : '-'}</span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-
-                                        {/* Stream ranking table */}
-                                        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-                                            <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
-                                                <h3 className="text-xs font-bold text-gray-600 uppercase tracking-wide">Stream Ranking</h3>
-                                            </div>
-                                            <table className="w-full text-xs">
-                                                <thead>
-                                                    <tr className="border-b border-gray-100">
-                                                        <th className="px-3 py-2.5 text-left font-bold text-gray-500 uppercase">Rank</th>
-                                                        <th className="px-3 py-2.5 text-left font-bold text-gray-500 uppercase">Stream</th>
-                                                        <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">Students</th>
-                                                        <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">Avg Score</th>
-                                                        <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">Grade</th>
-                                                        <th className="px-3 py-2.5 text-left font-bold text-gray-500 uppercase">Performance</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {(streamStats as any[]).filter(ss => ss?.avg > 0).sort((a: any, b: any) => b.avg - a.avg).map((ss: any, i) => (
-                                                        <tr key={ss.stream.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
-                                                            <td className="px-3 py-2.5">
-                                                                <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-bold
-                                                                    ${i === 0 ? 'bg-amber-400 text-white' : i === 1 ? 'bg-gray-400 text-white' : i === 2 ? 'bg-orange-400 text-white' : 'bg-gray-100 text-gray-600'}`}>
-                                                                    {i + 1}
-                                                                </span>
-                                                            </td>
-                                                            <td className="px-3 py-2.5 font-semibold text-gray-800">{ss.stream.stream_name}</td>
-                                                            <td className="px-3 py-2.5 text-center text-gray-700">{ss.count}</td>
-                                                            <td className="px-3 py-2.5 text-center font-bold text-gray-900">{pct(ss.avg)}</td>
-                                                            <td className="px-3 py-2.5 text-center"><GradeBadge grade={ss.grade.grade} /></td>
-                                                            <td className="px-3 py-2.5 w-40">
-                                                                <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                                                                    <div className={`h-full rounded-full ${ss.avg >= 70 ? 'bg-green-500' : ss.avg >= 50 ? 'bg-blue-500' : 'bg-red-500'}`}
-                                                                        style={{ width: `${ss.avg}%` }} />
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        )}
-
-                        {/* -- Tab: FORM ANALYSIS --------------------------------- */}
-                        {activeTab === 'form' && (
-                            <div className="p-4 space-y-5">
-                                <SectionHeader title="Form-Level Analysis" sub={`All forms - ${selExamType} performance this ${terms.find(t => String(t.id) === selTerm)?.term_name || 'term'}`} />
-
-                                {formStats.filter((fs: any) => fs?.avg > 0).length === 0 ? (
-                                    <div className="text-center py-16 text-gray-400">
-                                        <FiUsers size={32} className="mx-auto mb-3 text-gray-300" />
-                                        <p>No form data available</p>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                                            {(formStats as any[]).filter(fs => fs?.count > 0).map((fs: any) => (
-                                                <div key={fs.form.id} className={`rounded-xl border-2 p-4 transition-all cursor-pointer hover:shadow-md
-                                                    ${String(fs.form.id) === selForm ? 'border-indigo-400 bg-indigo-50' : 'border-gray-200 bg-white'}`}
-                                                    onClick={() => setSelForm(String(fs.form.id))}>
-                                                    <div className="flex items-center justify-between mb-2">
-                                                        <h3 className="font-bold text-gray-800">{fs.form.form_name}</h3>
-                                                        {fs.avg > 0 && <GradeBadge grade={fs.grade.grade} />}
-                                                    </div>
-                                                    <div className="text-2xl font-extrabold text-gray-900 mb-1">{fs.avg > 0 ? pct(fs.avg) : '-'}</div>
-                                                    <p className="text-[10px] text-gray-500">{fs.scored}/{fs.count} students scored</p>
-                                                    <div className="mt-2 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                                                        <div className={`h-full rounded-full ${fs.avg >= 70 ? 'bg-green-500' : fs.avg >= 50 ? 'bg-blue-500' : 'bg-red-500'}`}
-                                                            style={{ width: `${fs.avg}%` }} />
-                                                    </div>
-                                                    <p className="text-[10px] text-gray-500 mt-1">Pass rate: {fs.scored > 0 ? pct((fs.passes / fs.scored) * 100) : '-'}</p>
-                                                    {String(fs.form.id) === selForm && (
-                                                        <div className="mt-2 text-[10px] text-indigo-600 font-semibold">Currently viewing \u2713</div>
-                                                    )}
-                                                </div>
-                                            ))}
-                                        </div>
-
-                                        {/* Form ranking */}
-                                        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-                                            <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
-                                                <h3 className="text-xs font-bold text-gray-600 uppercase tracking-wide">Form Ranking by Average</h3>
-                                            </div>
-                                            <table className="w-full text-xs">
-                                                <thead>
-                                                    <tr className="border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white">
-                                                        <th className="px-3 py-2.5 text-left font-bold text-gray-500 uppercase">Rank</th>
-                                                        <th className="px-3 py-2.5 text-left font-bold text-gray-500 uppercase">Form</th>
-                                                        <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">Enrolled</th>
-                                                        <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">Sat Exam</th>
-                                                        <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">Avg Score</th>
-                                                        <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">Grade</th>
-                                                        <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">Pass Rate</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {(formStats as any[]).filter(fs => fs?.avg > 0).sort((a: any, b: any) => b.avg - a.avg).map((fs: any, i) => (
-                                                        <tr key={fs.form.id} className={`border-b border-gray-100 hover:bg-gray-50 transition-colors ${String(fs.form.id) === selForm ? 'bg-indigo-50/50' : ''}`}>
-                                                            <td className="px-3 py-2.5">
-                                                                <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-bold
-                                                                    ${i === 0 ? 'bg-amber-400 text-white' : i === 1 ? 'bg-gray-400 text-white' : i === 2 ? 'bg-orange-400 text-white' : 'bg-gray-100 text-gray-600'}`}>
-                                                                    {i + 1}
-                                                                </span>
-                                                            </td>
-                                                            <td className="px-3 py-2.5 font-semibold text-gray-800">{fs.form.form_name}</td>
-                                                            <td className="px-3 py-2.5 text-center text-gray-600">{fs.count}</td>
-                                                            <td className="px-3 py-2.5 text-center text-gray-600">{fs.scored}</td>
-                                                            <td className="px-3 py-2.5 text-center font-bold text-gray-900">{pct(fs.avg)}</td>
-                                                            <td className="px-3 py-2.5 text-center"><GradeBadge grade={fs.grade.grade} /></td>
-                                                            <td className="px-3 py-2.5 text-center">
-                                                                <span className={`font-bold ${(fs.passes / fs.scored) * 100 >= 70 ? 'text-green-600' : 'text-amber-600'}`}>
-                                                                    {fs.scored > 0 ? pct((fs.passes / fs.scored) * 100) : '-'}
-                                                                </span>
-                                                            </td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        )}
-
-                        {/* -- Tab: SCHOOL OVERVIEW ------------------------------- */}
-                        {activeTab === 'school' && (
-                            <div className="p-4 space-y-5">
-                                <SectionHeader title="School-Wide Performance Overview" sub={`Aggregate intelligence across all forms - ${selExamType}, ${terms.find(t => String(t.id) === selTerm)?.term_name || 'current term'}`} />
-
-                                {/* School summary stats */}
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                    <StatCard label="Total Students" value={students.length} icon={FiUsers} color="blue" />
-                                    <StatCard label="School Avg" value={schoolAvg > 0 ? pct(schoolAvg) : '--'} icon={FiBarChart2} color="indigo" />
-                                    <StatCard label="School Grade" value={schoolAvg > 0 ? getGrade(schoolAvg).grade : '--'} icon={FiAward} color="green" />
-                                    <StatCard label="Total Marks Entered" value={allMarks.length} icon={FiActivity} color="cyan" />
-                                </div>
-
-                                {/* Subject performance school-wide */}
-                                <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-                                    <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
-                                        <h3 className="text-xs font-bold text-gray-600 uppercase tracking-wide">Subject Performance - School Wide</h3>
-                                    </div>
-                                    {schoolSubjectStats.filter((ss: any) => ss?.total > 0).length === 0 ? (
-                                        <div className="text-center py-10 text-gray-400 text-xs">No data available</div>
-                                    ) : (
-                                        <table className="w-full text-xs">
-                                            <thead>
-                                                <tr className="border-b border-gray-100">
-                                                    <th className="px-3 py-2.5 text-left font-bold text-gray-500 uppercase">Subject</th>
-                                                    <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">Total Entries</th>
-                                                    <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">School Avg</th>
-                                                    <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">Grade</th>
-                                                    <th className="px-3 py-2.5 text-center font-bold text-gray-500 uppercase">Pass Rate</th>
-                                                    <th className="px-3 py-2.5 text-left font-bold text-gray-500 uppercase">Bar</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {(schoolSubjectStats as any[]).filter(ss => ss?.total > 0).map((ss: any, i) => (
-                                                    <tr key={ss.subject.id} className={`border-b border-gray-100 hover:bg-gray-50 transition-colors ${i % 2 ? 'bg-gray-50/30' : ''}`}>
-                                                        <td className="px-3 py-2.5 font-semibold text-gray-800">
-                                                            {ss.subject.subject_name}
-                                                            {ss.subject.subject_code && <span className="text-[10px] text-gray-400 font-mono ml-1">({ss.subject.subject_code})</span>}
-                                                        </td>
-                                                        <td className="px-3 py-2.5 text-center text-gray-600">{ss.total}</td>
-                                                        <td className="px-3 py-2.5 text-center font-bold text-gray-900">{ss.avg > 0 ? ss.avg.toFixed(1) : '-'}</td>
-                                                        <td className="px-3 py-2.5 text-center"><GradeBadge grade={ss.grade.grade} /></td>
-                                                        <td className="px-3 py-2.5 text-center">
-                                                            <span className={`font-bold ${ss.passRate >= 70 ? 'text-green-600' : ss.passRate >= 50 ? 'text-amber-600' : 'text-red-500'}`}>
-                                                                {pct(ss.passRate)}
-                                                            </span>
-                                                        </td>
-                                                        <td className="px-3 py-2.5 w-36">
-                                                            <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                                                                <div className={`h-full rounded-full transition-all ${ss.avg >= 70 ? 'bg-green-500' : ss.avg >= 50 ? 'bg-blue-500' : 'bg-red-500'}`}
-                                                                    style={{ width: `${ss.avg}%` }} />
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    )}
-                                </div>
-
-                                {/* CBC Note */}
-                                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl border border-indigo-200 p-4">
-                                    <div className="flex items-start gap-3">
-                                        <div className="w-10 h-10 rounded-xl bg-indigo-100 flex items-center justify-center flex-shrink-0">
-                                            <FiInfo size={18} className="text-indigo-600" />
-                                        </div>
-                                        <div>
-                                            <h3 className="text-sm font-bold text-indigo-800 mb-1">CBC Broadsheet Note</h3>
-                                            <p className="text-xs text-indigo-700 leading-relaxed">
-                                                Under Kenya's Competency-Based Curriculum (CBC), traditional numerical broadsheets apply to the 8-4-4 remnant cohorts (Forms 1-4).
-                                                CBC assessments use competency levels: <strong>Exceeds Expectation (EE)</strong>, <strong>Meets Expectation (ME)</strong>,
-                                                <strong> Approaches Expectation (AE)</strong>, and <strong>Below Expectation (BE)</strong> - rather than letter grades.
-                                                Use <strong>CBC Mark Entry</strong> and <strong>CBC Report Cards</strong> pages for Junior Secondary (Grade 7-9) students.
-                                                This broadsheet is designed for the 8-4-4 system with letter grade output compatible with KNEC grading.
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* School-wide form summary */}
-                                {(formStats as any[]).filter(fs => fs?.count > 0).length > 0 && (
-                                    <div className="bg-white rounded-xl border border-gray-200 p-4">
-                                        <h3 className="text-sm font-bold text-gray-700 mb-3">Form Performance Summary</h3>
-                                        <div className="space-y-2">
-                                            {(formStats as any[]).filter(fs => fs?.count > 0 && fs?.avg > 0).sort((a: any, b: any) => b.avg - a.avg).map((fs: any) => (
-                                                <div key={fs.form.id} className="flex items-center gap-3 py-1.5">
-                                                    <span className="text-xs font-bold text-gray-700 w-20">{fs.form.form_name}</span>
-                                                    <div className="flex-1 h-3 bg-gray-100 rounded-full overflow-hidden">
-                                                        <div className={`h-full rounded-full ${fs.avg >= 70 ? 'bg-green-500' : fs.avg >= 50 ? 'bg-blue-500' : 'bg-amber-500'}`}
-                                                            style={{ width: `${fs.avg}%` }} />
-                                                    </div>
-                                                    <span className="text-xs font-bold text-gray-800 w-14 text-right">{pct(fs.avg)}</span>
-                                                    <GradeBadge grade={fs.grade.grade} small />
-                                                    <span className="text-[10px] text-gray-400">{fs.count} students</span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-                </>
-            )}
+      <div className="flex flex-col items-center justify-center h-[65vh] gap-3">
+        <div
+          className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shadow-lg"
+          style={{ background: 'linear-gradient(135deg, #059669, #1d4ed8)' }}
+        >
+          <FiGrid size={22} className="animate-pulse" />
         </div>
+        <p className="text-xs font-extrabold text-slate-600">Loading Ultra Broadsheet Engine…</p>
+      </div>
     );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/20 to-emerald-50/20 p-3 sm:p-5 space-y-3.5">
+      {/* 1. Signature Canopy Header + Curriculum Toggle */}
+      <BroadsheetCanopyHeader
+        school={school}
+        curriculumMode={curriculumMode}
+        onChangeCurriculumMode={setCurriculumMode}
+        showDualCbcOverlay={showDualCbcOverlay}
+        onToggleDualCbcOverlay={() => setShowDualCbcOverlay((v) => !v)}
+        isReady={isReady}
+        hasRows={sortedRows.length > 0}
+        candidateCount={sortedRows.length}
+        classAvg={classAvg}
+        classGrade={classAvgGrade.grade}
+        showKpis={showKpis}
+        onToggleKpis={() => setShowKpis((v) => !v)}
+        showAnalytics={showAnalytics}
+        onToggleAnalytics={() => setShowAnalytics((v) => !v)}
+        onExportExcel={handleExportExcel}
+        onExportCSV={handleExportCSV}
+        onPrintBroadsheet={handlePrint}
+        onRefresh={fetchBase}
+        loading={loading || loadingMarks}
+      />
+
+      {/* 2. Interactive Filter Control Strip */}
+      <div className="rounded-2xl border border-slate-200/85 bg-white p-3.5 shadow-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div>
+            <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
+              Class / Form *
+            </label>
+            <select
+              value={selForm}
+              onChange={(e) => {
+                setSelForm(e.target.value);
+                setSelStream('');
+                setPage(1);
+              }}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-[12.5px] font-bold text-slate-800 outline-none focus:border-blue-500"
+            >
+              <option value="">Select Class / Form</option>
+              {forms.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.form_name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
+              Stream
+            </label>
+            <select
+              value={selStream}
+              onChange={(e) => {
+                setSelStream(e.target.value);
+                setPage(1);
+              }}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-[12.5px] font-bold text-slate-800 outline-none focus:border-blue-500"
+            >
+              <option value="">All Streams</option>
+              {streams.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.stream_name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
+              Academic Term *
+            </label>
+            <select
+              value={selTerm}
+              onChange={(e) => {
+                setSelTerm(e.target.value);
+                setPage(1);
+              }}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-[12.5px] font-bold text-slate-800 outline-none focus:border-blue-500"
+            >
+              <option value="">Select Term</option>
+              {terms.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.term_name} {t.is_current ? '(Current)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
+              Exam Series *
+            </label>
+            <select
+              value={selExamType}
+              onChange={(e) => {
+                setSelExamType(e.target.value);
+                setPage(1);
+              }}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-[12.5px] font-bold text-slate-800 outline-none focus:border-blue-500"
+            >
+              {(dbExamTypes.length > 0 ? dbExamTypes.map((et) => et.exam_name) : fallbackExamTypes).map((et) => (
+                <option key={et} value={et}>
+                  {et}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
+              Gender Filter
+            </label>
+            <select
+              value={genderFilter}
+              onChange={(e) => {
+                setGenderFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-[12.5px] font-bold text-slate-800 outline-none focus:border-blue-500"
+            >
+              <option value="">All Genders</option>
+              <option value="Male">Boys Only</option>
+              <option value="Female">Girls Only</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
+              Rank Scope
+            </label>
+            <select
+              value={showTopN}
+              onChange={(e) => {
+                setShowTopN(Number(e.target.value));
+                setPage(1);
+              }}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-[12.5px] font-bold text-slate-800 outline-none focus:border-blue-500"
+            >
+              <option value={0}>All Candidates</option>
+              <option value={5}>Top 5 Merit</option>
+              <option value={10}>Top 10 Merit</option>
+              <option value={20}>Top 20 Merit</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. CBC BROADSHEET MATRIX (when CBC Mode active) */}
+      {curriculumMode === 'cbc' && isReady && (
+        <div className="rounded-2xl border border-violet-200/85 bg-white shadow-sm overflow-hidden">
+          <div
+            className="px-4 py-3 text-white flex flex-wrap items-center justify-between gap-2"
+            style={{ background: 'linear-gradient(135deg, #4338ca 0%, #7c3aed 60%, #059669 100%)' }}
+          >
+            <div className="flex items-center gap-2">
+              <FiZap size={15} className="text-amber-300" />
+              <span className="text-xs font-black uppercase tracking-wider">
+                CBC Competency Broadsheet — {formName} ({termName})
+              </span>
+              {loadingCBC && <span className="text-[10px] text-purple-100 animate-pulse">Syncing…</span>}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(['EE', 'ME', 'AE', 'BE'] as const).map((code) => (
+                <span
+                  key={code}
+                  className="px-2 py-0.5 rounded-full text-[10px] font-black"
+                  style={{ backgroundColor: CBC_RUBRIC_META[code].bg, color: CBC_RUBRIC_META[code].color }}
+                >
+                  {code} · {CBC_RUBRIC_META[code].label.split(' ')[0]}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="p-4">
+            {cbcMarks.length === 0 && !loadingCBC ? (
+              <div className="py-12 text-center bg-gradient-to-b from-white to-violet-50/40 rounded-2xl border border-violet-100">
+                <p className="text-sm font-extrabold text-slate-800">
+                  No direct CBC rubric entries found for {formName} in {termName}
+                </p>
+                <p className="text-xs text-slate-500 mt-1 mb-4">
+                  Enter CBC rubrics in CBC Mark Entry, or toggle <strong>&ldquo;+ CBC Tags&rdquo;</strong> in 8-4-4 mode to see converted EE/ME/AE/BE tags.
+                </p>
+                <Link
+                  href="/dashboard/exams/cbc-marks"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black"
+                >
+                  Open CBC Mark Entry
+                </Link>
+              </div>
+            ) : (
+              <>
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-gradient-to-r from-violet-50 to-indigo-50 border-b border-slate-200 text-[10.5px] font-black uppercase text-slate-600">
+                      <th className="py-2.5 px-3 text-left sticky left-0 bg-violet-50 z-10 min-w-[180px]"># Student</th>
+                      {cbcLAs.slice(0, 12).map((la: any) => (
+                        <th key={la.id || la.code} className="py-2.5 px-2 text-center min-w-[72px]">
+                          <div>{la.code}</div>
+                          <div className="text-[9px] font-semibold text-slate-400 truncate max-w-[68px] mx-auto">{la.name}</div>
+                        </th>
+                      ))}
+                      <th className="py-2.5 px-3 text-center">Overall</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {classStudents.slice((safePage - 1) * (perPage || classStudents.length), (perPage || classStudents.length) * safePage).map((student, idx) => {
+                      const stCbc = cbcMarks.filter((m) => m.student_id === student.id);
+                      const lvls = stCbc.map((m) => m.level).filter((x): x is 'EE' | 'ME' | 'AE' | 'BE' => Boolean(x && CBC_RUBRIC_META[x as 'EE']));
+                      const ptsMap: Record<string, number> = { EE: 4, ME: 3, AE: 2, BE: 1 };
+                      const avgP = lvls.length ? lvls.reduce((a, b) => a + ptsMap[b], 0) / lvls.length : 0;
+                      const overall: 'EE' | 'ME' | 'AE' | 'BE' | null =
+                        avgP >= 3.5 ? 'EE' : avgP >= 2.5 ? 'ME' : avgP >= 1.5 ? 'AE' : lvls.length > 0 ? 'BE' : null;
+                      return (
+                        <tr key={student.id} className="hover:bg-violet-50/30">
+                          <td className="py-2 px-3 sticky left-0 bg-white z-10 font-bold text-slate-800">
+                            {(safePage - 1) * (perPage || classStudents.length) + idx + 1}. {student.first_name} {student.last_name}
+                          </td>
+                          {cbcLAs.slice(0, 12).map((la: any) => {
+                            const found = stCbc.find((x) => x.subject_id === la.id);
+                            const lvl = found?.level as 'EE' | 'ME' | 'AE' | 'BE' | undefined;
+                            return (
+                              <td key={la.id || la.code} className="py-2 px-1 text-center">
+                                {lvl && CBC_RUBRIC_META[lvl] ? (
+                                  <span
+                                    className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg text-[10px] font-black border"
+                                    style={{
+                                      backgroundColor: CBC_RUBRIC_META[lvl].bg,
+                                      color: CBC_RUBRIC_META[lvl].color,
+                                      borderColor: CBC_RUBRIC_META[lvl].border,
+                                    }}
+                                  >
+                                    {lvl}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                            );
+                          })}
+                          <td className="py-2 px-3 text-center">
+                            {overall ? (
+                              <span
+                                className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-lg text-[10.5px] font-black"
+                                style={{ backgroundColor: CBC_RUBRIC_META[overall].bg, color: CBC_RUBRIC_META[overall].color }}
+                              >
+                                {overall}
+                              </span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {classStudents.length > 0 && (
+                <div className="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+                  <span>
+                    Showing{' '}
+                    <strong>
+                      {(Math.min(page, Math.max(1, Math.ceil(classStudents.length / (perPage || classStudents.length)))) - 1) * (perPage || classStudents.length) + 1}–
+                      {Math.min(
+                        Math.min(page, Math.max(1, Math.ceil(classStudents.length / (perPage || classStudents.length)))) * (perPage || classStudents.length),
+                        classStudents.length
+                      )}
+                    </strong>{' '}
+                    of <strong>{classStudents.length}</strong> CBC learners
+                  </span>
+                  {perPage > 0 && classStudents.length > perPage && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        className="px-2.5 py-1 rounded-xl border border-slate-200 bg-white font-bold disabled:opacity-40 cursor-pointer"
+                      >
+                        Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={page >= Math.ceil(classStudents.length / perPage)}
+                        onClick={() => setPage((p) => Math.min(Math.ceil(classStudents.length / perPage), p + 1))}
+                        className="px-2.5 py-1 rounded-xl border border-slate-200 bg-white font-bold disabled:opacity-40 cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 4. UNIFIED KPI DECK & ANALYTICS */}
+      {isReady && curriculumMode === '844' && (
+        <>
+          {showKpis && (
+            <BroadsheetWaveOrbDeck
+              totalCandidates={sortedRows.length}
+              activeSubjectsCount={activeSubjects.length}
+              classAvg={classAvg}
+              classAvgGrade={classAvgGrade}
+              passRate={passRate}
+              passCount={passCount}
+              failCount={failCount}
+              topRow={broadsheetData[0]}
+              boysAvg={genderStats.boys.avg}
+              boysCount={genderStats.boys.count}
+              girlsAvg={genderStats.girls.avg}
+              girlsCount={genderStats.girls.count}
+              onSelectTab={setActiveTab}
+            />
+          )}
+
+          {showAnalytics && (
+            <BroadsheetAnalyticsDrawer
+              classGradeDist={classGradeDist}
+              subjectStats={subjectStats}
+              streamStats={streamStats}
+            />
+          )}
+
+          {/* Actionable Alerts */}
+          {insights.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2">
+              {insights.map((ins, i) => (
+                <div
+                  key={i}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[11.5px] font-bold ${
+                    ins.type === 'good'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : ins.type === 'bad'
+                      ? 'bg-rose-50 border-rose-200 text-rose-800'
+                      : ins.type === 'warn'
+                      ? 'bg-amber-50 border-amber-200 text-amber-800'
+                      : 'bg-blue-50 border-blue-200 text-blue-800'
+                  }`}
+                >
+                  {ins.type === 'good' ? <FiCheckCircle size={13} /> : ins.type === 'bad' || ins.type === 'warn' ? <FiAlertCircle size={13} /> : <FiInfo size={13} />}
+                  <span className="truncate">{ins.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 5. TABBED BROADSHEET WORKSPACE */}
+          <div className="rounded-2xl border border-slate-200/85 bg-white shadow-[0_4px_24px_rgba(15,23,42,0.05)] overflow-hidden">
+            {/* Sub-Tabs Strip */}
+            <div className="px-3 py-2 border-b border-slate-200/80 bg-gradient-to-r from-slate-50 via-blue-50/40 to-emerald-50/35 flex items-center gap-1.5 overflow-x-auto">
+              {TABS.map((t) => {
+                const Icon = t.icon;
+                const active = activeTab === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setActiveTab(t.key)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[12px] font-extrabold transition-all shrink-0 cursor-pointer border ${
+                      active
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:text-blue-700 hover:bg-blue-50/40'
+                    }`}
+                  >
+                    <Icon size={13} />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* TAB 1: BROADSHEET MATRIX (15-row Paginated Pro Grid) */}
+            {activeTab === 'broadsheet' && (
+              <div>
+                {/* DataGrid Toolbar */}
+                <div className="p-3.5 border-b border-slate-200/80 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="relative flex-1 min-w-[210px] max-w-md">
+                    <FiSearch size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={searchQ}
+                      onChange={(e) => {
+                        setSearchQ(e.target.value);
+                        setPage(1);
+                      }}
+                      placeholder="Search candidate name, admission number or stream..."
+                      className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-[12.5px] font-medium outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-[11.5px] font-bold text-slate-700">
+                      <span className="text-slate-400 text-[10px] uppercase">Rows:</span>
+                      <select
+                        value={perPage}
+                        onChange={(e) => {
+                          setPerPage(Number(e.target.value));
+                          setPage(1);
+                        }}
+                        className="bg-transparent font-extrabold text-slate-800 outline-none cursor-pointer"
+                      >
+                        <option value={10}>10</option>
+                        <option value={15}>15 (Default)</option>
+                        <option value={30}>30</option>
+                        <option value={50}>50</option>
+                        <option value={0}>All</option>
+                      </select>
+                    </div>
+
+                    {/* Show/Hide Columns & Subjects Menu */}
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setColMenuOpen((v) => !v)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[11.5px] font-bold text-slate-700 cursor-pointer"
+                      >
+                        <FiSliders size={12} className="text-indigo-600" />
+                        <span>Columns ({visibleSubjects.length}/{activeSubjects.length} Subjects)</span>
+                      </button>
+                      {colMenuOpen && (
+                        <>
+                          <div className="fixed inset-0 z-20" onClick={() => setColMenuOpen(false)} />
+                          <div className="absolute right-0 mt-1.5 w-64 max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl z-30 p-2.5 space-y-1">
+                            <div className="text-[10px] font-black uppercase text-slate-400 px-2 pb-1">
+                              Summary Columns
+                            </div>
+                            {[
+                              { key: 'stream', label: 'Stream' },
+                              { key: 'gender', label: 'Gender' },
+                              { key: 'total', label: 'Total Marks' },
+                              { key: 'avg', label: 'Mean %' },
+                              { key: 'grade', label: 'KNEC Grade' },
+                              { key: 'points', label: 'Points' },
+                              { key: 'remarks', label: 'Remarks' },
+                            ].map((mc) => {
+                              const vis = !hiddenMetaCols[mc.key];
+                              return (
+                                <button
+                                  key={mc.key}
+                                  type="button"
+                                  onClick={() => setHiddenMetaCols((p) => ({ ...p, [mc.key]: !p[mc.key] }))}
+                                  className="w-full flex items-center justify-between px-2 py-1 rounded-lg text-[11.5px] font-semibold hover:bg-slate-50 text-slate-700 cursor-pointer"
+                                >
+                                  <span>{mc.label}</span>
+                                  <span className={`w-4 h-4 rounded flex items-center justify-center border ${vis ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300'}`}>
+                                    {vis && <FiCheck size={11} />}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                            {activeSubjects.length > 0 && (
+                              <>
+                                <div className="text-[10px] font-black uppercase text-slate-400 px-2 pt-2 pb-1 border-t border-slate-100">
+                                  Subject Columns
+                                </div>
+                                {activeSubjects.map((sub) => {
+                                  const vis = !hiddenSubIds[sub.id];
+                                  return (
+                                    <button
+                                      key={sub.id}
+                                      type="button"
+                                      onClick={() => setHiddenSubIds((p) => ({ ...p, [sub.id]: !p[sub.id] }))}
+                                      className="w-full flex items-center justify-between px-2 py-1 rounded-lg text-[11.5px] font-semibold hover:bg-slate-50 text-slate-700 cursor-pointer"
+                                    >
+                                      <span className="truncate">{sub.subject_name}</span>
+                                      <span className={`w-4 h-4 rounded flex items-center justify-center border ${vis ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-300'}`}>
+                                        {vis && <FiCheck size={11} />}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    <span className="px-2.5 py-1 rounded-xl bg-blue-50 text-blue-800 border border-blue-200/80 text-[11px] font-extrabold">
+                      Click any student row for Dossier · Click any column to sort
+                    </span>
+                  </div>
+                </div>
+
+                {loadingMarks ? (
+                  <div className="py-16 text-center text-slate-500 text-xs font-bold">Loading exam scores…</div>
+                ) : sortedRows.length === 0 ? (
+                  <div className="py-16 text-center text-slate-400">
+                    <FiBarChart2 size={34} className="mx-auto mb-2 text-slate-300" />
+                    <p className="text-sm font-bold text-slate-600">No students or marks found for this filter</p>
+                    <p className="text-xs mt-1">Record marks in 8-4-4 Marks Entry or change Form / Exam Series.</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-gradient-to-r from-slate-50 via-blue-50/70 to-indigo-50/60 border-b-2 border-slate-200 text-[10.5px] font-black uppercase text-slate-600">
+                            <th
+                              onClick={() => handleSortCol('rank')}
+                              className="px-2.5 py-3 text-center sticky left-0 bg-slate-50 z-10 w-11 cursor-pointer hover:text-blue-700"
+                            >
+                              Pos
+                            </th>
+                            <th className="px-2.5 py-3 text-left sticky left-11 bg-slate-50 z-10 w-20">Adm</th>
+                            <th
+                              onClick={() => handleSortCol('name')}
+                              className="px-3 py-3 text-left sticky left-[124px] bg-slate-50 z-10 min-w-[165px] cursor-pointer hover:text-blue-700"
+                            >
+                              Candidate Name
+                            </th>
+                            {!hiddenMetaCols.stream && <th className="px-2 py-3 text-center">Stream</th>}
+                            {!hiddenMetaCols.gender && <th className="px-1.5 py-3 text-center">Sex</th>}
+                            {visibleSubjects.map((sub) => (
+                              <th
+                                key={sub.id}
+                                onClick={() => handleSortCol(`sub_${sub.id}`)}
+                                title={`Click to sort by ${sub.subject_name}`}
+                                className={`px-2 py-3 text-center min-w-[58px] cursor-pointer hover:bg-blue-100/60 transition-colors ${
+                                  sortBy === `sub_${sub.id}` ? 'bg-blue-100 text-blue-900' : ''
+                                }`}
+                              >
+                                {sub.subject_code || sub.subject_name.slice(0, 4)}
+                              </th>
+                            ))}
+                            {!hiddenMetaCols.total && (
+                              <th
+                                onClick={() => handleSortCol('total')}
+                                className="px-2.5 py-3 text-center bg-blue-50/70 text-blue-800 cursor-pointer"
+                              >
+                                Tot
+                              </th>
+                            )}
+                            {!hiddenMetaCols.avg && (
+                              <th
+                                onClick={() => handleSortCol('avg')}
+                                className="px-2.5 py-3 text-center bg-indigo-50/70 text-indigo-800 cursor-pointer"
+                              >
+                                Avg%
+                              </th>
+                            )}
+                            {!hiddenMetaCols.grade && (
+                              <th className="px-2.5 py-3 text-center bg-emerald-50/70 text-emerald-800">Grd</th>
+                            )}
+                            {!hiddenMetaCols.points && (
+                              <th className="px-2.5 py-3 text-center bg-amber-50/70 text-amber-800">Pts</th>
+                            )}
+                            {!hiddenMetaCols.remarks && <th className="px-2.5 py-3 text-center">Remark</th>}
+                          </tr>
+                        </thead>
+
+                        <tbody className="divide-y divide-slate-100">
+                          {pagedRows.map((row, idx) => (
+                            <tr
+                              key={row.student.id}
+                              onClick={() => setDossierRow(row)}
+                              className={`cursor-pointer transition-colors ${
+                                row.rank === 1
+                                  ? 'bg-amber-50/55 hover:bg-amber-100/50'
+                                  : idx % 2 === 0
+                                  ? 'bg-white hover:bg-blue-50/40'
+                                  : 'bg-slate-50/45 hover:bg-blue-50/40'
+                              }`}
+                            >
+                              <td className="px-2.5 py-2 text-center sticky left-0 bg-inherit z-10">
+                                <span
+                                  className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-[11px] font-black ${
+                                    row.rank === 1
+                                      ? 'bg-amber-400 text-slate-950'
+                                      : row.rank === 2
+                                      ? 'bg-slate-400 text-white'
+                                      : row.rank === 3
+                                      ? 'bg-orange-400 text-white'
+                                      : 'bg-slate-100 text-slate-700'
+                                  }`}
+                                >
+                                  {row.rank}
+                                </span>
+                              </td>
+                              <td className="px-2.5 py-2 font-mono text-[11px] font-bold text-blue-700 sticky left-11 bg-inherit z-10">
+                                {row.student.admission_no || row.student.admission_number || '—'}
+                              </td>
+                              <td className="px-3 py-2 font-bold text-slate-900 sticky left-[124px] bg-inherit z-10 whitespace-nowrap">
+                                {row.student.first_name} {row.student.last_name}
+                              </td>
+                              {!hiddenMetaCols.stream && (
+                                <td className="px-2 py-2 text-center text-[11px] font-semibold text-slate-600">
+                                  {row.streamName || '—'}
+                                </td>
+                              )}
+                              {!hiddenMetaCols.gender && (
+                                <td className="px-1.5 py-2 text-center text-[11px] font-bold text-slate-500">
+                                  {(row.student.gender || '')[0] || '—'}
+                                </td>
+                              )}
+                              {visibleSubjects.map((sub) => {
+                                const sc = row.subjectScores[sub.id];
+                                return (
+                                  <td key={sub.id} className="px-1.5 py-2 text-center">
+                                    {sc ? (
+                                      <div className="flex flex-col items-center gap-0.5">
+                                        <span className="font-extrabold text-slate-900 text-[12px]">{sc.score}</span>
+                                        <div className="flex items-center gap-0.5">
+                                          <GradeBadge grade={sc.grade} small />
+                                          {showDualCbcOverlay && (
+                                            <span
+                                              className="px-1 rounded text-[8.5px] font-black"
+                                              style={{ backgroundColor: CBC_RUBRIC_META[sc.cbc].bg, color: CBC_RUBRIC_META[sc.cbc].color }}
+                                            >
+                                              {sc.cbc}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <span className="text-slate-300">—</span>
+                                    )}
+                                  </td>
+                                );
+                              })}
+                              {!hiddenMetaCols.total && (
+                                <td className="px-2.5 py-2 text-center font-black text-blue-800 bg-blue-50/40">
+                                  {row.totalScore || '—'}
+                                </td>
+                              )}
+                              {!hiddenMetaCols.avg && (
+                                <td className="px-2.5 py-2 text-center font-black text-indigo-800 bg-indigo-50/40">
+                                  {row.avgScore > 0 ? row.avgScore.toFixed(1) : '—'}
+                                </td>
+                              )}
+                              {!hiddenMetaCols.grade && (
+                                <td className="px-2.5 py-2 text-center bg-emerald-50/40">
+                                  {row.avgScore > 0 ? <GradeBadge grade={row.meanGrade.grade} /> : '—'}
+                                </td>
+                              )}
+                              {!hiddenMetaCols.points && (
+                                <td className="px-2.5 py-2 text-center font-black text-amber-800 bg-amber-50/40">
+                                  {row.totalPoints || '—'}
+                                </td>
+                              )}
+                              {!hiddenMetaCols.remarks && (
+                                <td className="px-2.5 py-2 text-center text-[10.5px] font-semibold text-slate-600">
+                                  {row.avgScore > 0 ? row.meanGrade.remarks?.split(' ')[0] : '—'}
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+
+                        <tfoot>
+                          <tr className="bg-slate-100/90 border-t-2 border-slate-300 font-black">
+                            <td colSpan={3 + (!hiddenMetaCols.stream ? 1 : 0) + (!hiddenMetaCols.gender ? 1 : 0)} className="px-3 py-2.5 text-slate-800 sticky left-0 bg-slate-100 z-10">
+                              CLASS SUBJECT MEAN
+                            </td>
+                            {visibleSubjects.map((sub) => {
+                              const ss = subjectStats.find((x) => x.subject.id === sub.id);
+                              return (
+                                <td key={sub.id} className="px-1.5 py-2.5 text-center">
+                                  <div className="flex flex-col items-center gap-0.5">
+                                    <span className="text-[11px] font-black text-slate-800">{ss && ss.avg > 0 ? ss.avg.toFixed(1) : '—'}</span>
+                                    {ss && ss.avg > 0 && <GradeBadge grade={ss.grade.grade} small />}
+                                  </div>
+                                </td>
+                              );
+                            })}
+                            {!hiddenMetaCols.total && <td className="px-2.5 py-2.5 text-center">—</td>}
+                            {!hiddenMetaCols.avg && (
+                              <td className="px-2.5 py-2.5 text-center text-indigo-800">
+                                {classAvg > 0 ? classAvg.toFixed(1) : '—'}
+                              </td>
+                            )}
+                            {!hiddenMetaCols.grade && (
+                              <td className="px-2.5 py-2.5 text-center">
+                                {classAvg > 0 ? <GradeBadge grade={classAvgGrade.grade} /> : '—'}
+                              </td>
+                            )}
+                            {!hiddenMetaCols.points && <td className="px-2.5 py-2.5 text-center">—</td>}
+                            {!hiddenMetaCols.remarks && <td className="px-2.5 py-2.5 text-center" />}
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+
+                    {/* 15-Record Pagination Footer */}
+                    <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+                      <div className="text-slate-600 font-semibold">
+                        {perPage <= 0 ? (
+                          <>Showing all <strong>{sortedRows.length}</strong> candidates</>
+                        ) : (
+                          <>
+                            Showing{' '}
+                            <strong>
+                              {(safePage - 1) * perPage + 1}–{Math.min(safePage * perPage, sortedRows.length)}
+                            </strong>{' '}
+                            of <strong>{sortedRows.length}</strong> candidates
+                          </>
+                        )}
+                      </div>
+                      {perPage > 0 && totalPages > 1 && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={safePage <= 1}
+                            onClick={() => setPage((p) => Math.max(1, p - 1))}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 bg-white font-bold disabled:opacity-40 cursor-pointer"
+                          >
+                            <FiChevronLeft size={13} /> Prev
+                          </button>
+                          {Array.from({ length: totalPages }, (_, i) => i + 1)
+                            .filter((n) => n === 1 || n === totalPages || Math.abs(n - safePage) <= 1)
+                            .map((n, i, arr) => {
+                              const prev = arr[i - 1];
+                              return (
+                                <React.Fragment key={n}>
+                                  {prev && n - prev > 1 && <span className="px-1 text-slate-400">…</span>}
+                                  <button
+                                    type="button"
+                                    onClick={() => setPage(n)}
+                                    className={`w-7 h-7 rounded-xl font-extrabold border cursor-pointer ${
+                                      safePage === n ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-700'
+                                    }`}
+                                  >
+                                    {n}
+                                  </button>
+                                </React.Fragment>
+                              );
+                            })}
+                          <button
+                            type="button"
+                            disabled={safePage >= totalPages}
+                            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 bg-white font-bold disabled:opacity-40 cursor-pointer"
+                          >
+                            Next <FiChevronRight size={13} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Class Grade Distribution Summary Bar */}
+                    <div className="p-4 border-t border-slate-200 bg-gradient-to-r from-slate-50 to-blue-50/40">
+                      <p className="text-[10.5px] font-black uppercase tracking-wider text-slate-600 mb-2">
+                        Cohort Mean Grade Distribution ({scoredRows.length} scored candidates)
+                      </p>
+                      <GradeDistBar data={classGradeDist} total={scoredRows.length} />
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* TAB 2: SUBJECT ANALYSIS */}
+            {activeTab === 'subject' && (
+              <div className="p-4 space-y-5">
+                {subjectStats.length === 0 ? (
+                  <div className="py-14 text-center text-slate-400 text-sm">No subject scores recorded yet for {formName}.</div>
+                ) : (
+                  <>
+                    <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-slate-200 text-[10.5px] font-black uppercase text-slate-600">
+                            <th className="px-3 py-3 text-left">Subject</th>
+                            <th className="px-3 py-3 text-center">Sat</th>
+                            <th className="px-3 py-3 text-center">Mean %</th>
+                            <th className="px-3 py-3 text-center">Grade</th>
+                            <th className="px-3 py-3 text-center">Highest</th>
+                            <th className="px-3 py-3 text-center">Lowest</th>
+                            <th className="px-3 py-3 text-center">Pass Rate</th>
+                            <th className="px-3 py-3 text-left min-w-[200px]">Grade Spread</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {[...subjectStats]
+                            .sort((a, b) => b.avg - a.avg)
+                            .map((ss) => (
+                              <tr key={ss.subject.id} className="hover:bg-blue-50/30">
+                                <td className="px-3 py-2.5 font-bold text-slate-800">
+                                  {ss.subject.subject_name}{' '}
+                                  {ss.subject.subject_code && <span className="text-[10px] font-mono text-slate-400">({ss.subject.subject_code})</span>}
+                                </td>
+                                <td className="px-3 py-2.5 text-center font-semibold">{ss.total}</td>
+                                <td className="px-3 py-2.5 text-center font-black text-slate-900">{ss.avg.toFixed(1)}%</td>
+                                <td className="px-3 py-2.5 text-center"><GradeBadge grade={ss.grade.grade} /></td>
+                                <td className="px-3 py-2.5 text-center font-bold text-emerald-700">{ss.highest}</td>
+                                <td className="px-3 py-2.5 text-center font-bold text-rose-600">{ss.lowest}</td>
+                                <td className="px-3 py-2.5 text-center font-extrabold text-blue-700">{pctFmt(ss.passRate)}</td>
+                                <td className="px-3 py-2.5"><GradeDistBar data={ss.dist} total={ss.total} /></td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {subjectStats.map((ss) => {
+                        const valid = sortedRows.filter((r) => r.subjectScores[ss.subject.id]);
+                        const top3 = [...valid].sort((a, b) => (b.subjectScores[ss.subject.id]?.score || 0) - (a.subjectScores[ss.subject.id]?.score || 0)).slice(0, 3);
+                        const low3 = [...valid].sort((a, b) => (a.subjectScores[ss.subject.id]?.score || 0) - (b.subjectScores[ss.subject.id]?.score || 0)).slice(0, 3);
+                        return (
+                          <div key={ss.subject.id} className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50/70 p-3.5">
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="font-black text-xs text-slate-900 truncate">{ss.subject.subject_name}</span>
+                              <GradeBadge grade={ss.grade.grade} small />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2 text-[11px]">
+                              <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/70 p-2">
+                                <div className="text-[9.5px] font-black text-emerald-700 uppercase mb-1">Top 3</div>
+                                {top3.map((r) => (
+                                  <div key={r.student.id} className="flex justify-between">
+                                    <span className="truncate pr-1 font-semibold text-slate-700">{r.student.first_name}</span>
+                                    <span className="font-black text-emerald-700">{r.subjectScores[ss.subject.id]?.score}</span>
+                                  </div>
+                                ))}
+                              </div>
+                              <div className="rounded-xl bg-rose-50/70 border border-rose-200/70 p-2">
+                                <div className="text-[9.5px] font-black text-rose-700 uppercase mb-1">Need Support</div>
+                                {low3.map((r) => (
+                                  <div key={r.student.id} className="flex justify-between">
+                                    <span className="truncate pr-1 font-semibold text-slate-700">{r.student.first_name}</span>
+                                    <span className="font-black text-rose-700">{r.subjectScores[ss.subject.id]?.score}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* TAB 3: CLASS BREAKDOWN */}
+            {activeTab === 'class' && (
+              <div className="p-4 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {[
+                    { label: 'Distinction (A / A-)', count: scoredRows.filter((r) => ['A', 'A-'].includes(r.meanGrade.grade)).length, bg: 'from-white to-emerald-50 border-emerald-200', txt: 'text-emerald-700' },
+                    { label: 'Credit (B+ / B / B-)', count: scoredRows.filter((r) => ['B+', 'B', 'B-'].includes(r.meanGrade.grade)).length, bg: 'from-white to-blue-50 border-blue-200', txt: 'text-blue-700' },
+                    { label: 'Pass (C+ / C / C-)', count: scoredRows.filter((r) => ['C+', 'C', 'C-'].includes(r.meanGrade.grade)).length, bg: 'from-white to-amber-50 border-amber-200', txt: 'text-amber-700' },
+                    { label: 'Intervention (D+ – E)', count: scoredRows.filter((r) => ['D+', 'D', 'D-', 'E'].includes(r.meanGrade.grade)).length, bg: 'from-white to-rose-50 border-rose-200', txt: 'text-rose-700' },
+                  ].map((t) => (
+                    <div key={t.label} className={`rounded-2xl border bg-gradient-to-br p-4 ${t.bg}`}>
+                      <p className="text-[11px] font-bold text-slate-500">{t.label}</p>
+                      <p className={`text-2xl font-black mt-1 ${t.txt}`}>{t.count}</p>
+                      <p className="text-[10.5px] font-semibold text-slate-500 mt-1">
+                        {scoredRows.length > 0 ? pctFmt((t.count / scoredRows.length) * 100) : '0%'} of cohort
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-4">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-rose-800 mb-2">
+                    Remedial Focus List (&lt;50% Mean Score)
+                  </h3>
+                  {scoredRows.filter((r) => r.avgScore < 50).length === 0 ? (
+                    <p className="text-xs font-bold text-emerald-700">All scored candidates achieved ≥50%!</p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {scoredRows
+                        .filter((r) => r.avgScore < 50)
+                        .map((r) => (
+                          <button
+                            key={r.student.id}
+                            type="button"
+                            onClick={() => setDossierRow(r)}
+                            className="flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-rose-200/70 hover:border-rose-400 text-xs cursor-pointer"
+                          >
+                            <span className="font-bold text-slate-800 truncate">{r.student.first_name} {r.student.last_name}</span>
+                            <span className="flex items-center gap-1.5 shrink-0">
+                              <span className="font-black text-rose-600">{r.avgScore.toFixed(1)}%</span>
+                              <GradeBadge grade={r.meanGrade.grade} small />
+                            </span>
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: STREAM BATTLE */}
+            {activeTab === 'stream' && (
+              <div className="p-4 space-y-4">
+                {streamStats.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-slate-400">No stream-level comparison data available.</div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    {[...streamStats]
+                      .sort((a, b) => b.avg - a.avg)
+                      .map((ss, idx) => (
+                        <div key={ss.stream.id} className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-blue-50/40 p-4 shadow-2xs">
+                          <div className="flex items-center justify-between mb-2">
+                            <div>
+                              <span className="text-[10px] font-black text-blue-700 uppercase">#{idx + 1} Stream</span>
+                              <h3 className="text-sm font-black text-slate-900">{ss.streamName}</h3>
+                              <p className="text-[11px] text-slate-500">{ss.count} active candidates</p>
+                            </div>
+                            <GradeBadge grade={ss.grade.grade} />
+                          </div>
+                          <div className="text-xl font-black text-slate-900">{pctFmt(ss.avg)}</div>
+                          <div className="mt-2 h-2 rounded-full bg-slate-200/80 overflow-hidden">
+                            <div className="h-full bg-blue-600 rounded-full" style={{ width: `${Math.min(100, ss.avg)}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 5: FORM COMPARISON */}
+            {activeTab === 'form' && (
+              <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {formStats.map((fs) => (
+                  <button
+                    key={fs.form.id}
+                    type="button"
+                    onClick={() => {
+                      setSelForm(String(fs.form.id));
+                      setPage(1);
+                      setActiveTab('broadsheet');
+                    }}
+                    className={`text-left rounded-2xl border p-4 transition-all cursor-pointer ${
+                      String(fs.form.id) === selForm
+                        ? 'border-blue-500 bg-blue-50/60 shadow-sm'
+                        : 'border-slate-200 bg-white hover:border-blue-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="font-black text-sm text-slate-900">{fs.form.form_name}</span>
+                      {fs.avg > 0 && <GradeBadge grade={fs.grade.grade} />}
+                    </div>
+                    <div className="text-2xl font-black text-blue-700">{fs.avg > 0 ? pctFmt(fs.avg) : '—'}</div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      {fs.scored}/{fs.count} sat · {fs.scored > 0 ? pctFmt((fs.passes / fs.scored) * 100) : '0%'} pass
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* TAB 6: SCHOOL OVERVIEW */}
+            {activeTab === 'school' && (
+              <div className="p-4 space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-2xl border border-blue-200 bg-gradient-to-br from-white to-blue-50 p-3.5">
+                    <div className="text-[10px] font-black uppercase text-blue-600">School-Wide Mean</div>
+                    <div className="text-xl font-black text-slate-900 mt-1">{schoolAvg > 0 ? pctFmt(schoolAvg) : '—'}</div>
+                  </div>
+                  <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-white to-emerald-50 p-3.5">
+                    <div className="text-[10px] font-black uppercase text-emerald-700">Mean Grade</div>
+                    <div className="text-xl font-black text-slate-900 mt-1">{schoolAvg > 0 ? getGrade(schoolAvg).grade : '—'}</div>
+                  </div>
+                  <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-white to-indigo-50 p-3.5">
+                    <div className="text-[10px] font-black uppercase text-indigo-700">Total Marks Logged</div>
+                    <div className="text-xl font-black text-slate-900 mt-1">{allMarks.length}</div>
+                  </div>
+                  <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-white to-amber-50 p-3.5">
+                    <div className="text-[10px] font-black uppercase text-amber-700">Active Students</div>
+                    <div className="text-xl font-black text-slate-900 mt-1">{students.length}</div>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[10.5px] font-black uppercase text-slate-500">
+                        <th className="px-3 py-2.5 text-left">School-Wide Subject Ranking</th>
+                        <th className="px-3 py-2.5 text-center">Entries</th>
+                        <th className="px-3 py-2.5 text-center">Mean %</th>
+                        <th className="px-3 py-2.5 text-center">Grade</th>
+                        <th className="px-3 py-2.5 text-center">Pass Rate</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(schoolSubjectStats as any[]).map((ss: any) => (
+                        <tr key={ss.subject.id} className="hover:bg-slate-50">
+                          <td className="px-3 py-2 font-bold text-slate-800">{ss.subject.subject_name}</td>
+                          <td className="px-3 py-2 text-center">{ss.total}</td>
+                          <td className="px-3 py-2 text-center font-black">{ss.avg.toFixed(1)}%</td>
+                          <td className="px-3 py-2 text-center"><GradeBadge grade={ss.grade.grade} small /></td>
+                          <td className="px-3 py-2 text-center font-bold text-blue-700">{pctFmt(ss.passRate)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {!isReady && (
+        <div className="rounded-2xl border border-slate-200 bg-white py-20 text-center text-slate-400">
+          <FiFilter size={32} className="mx-auto mb-2 text-slate-300" />
+          <p className="text-sm font-bold text-slate-600">Select Class / Form, Term &amp; Exam Series above to render the Broadsheet</p>
+        </div>
+      )}
+
+      {/* Click-to-Inspect Student Broadsheet Academic Dossier Modal */}
+      <StudentBroadsheetDossierModal
+        row={dossierRow}
+        subjects={activeSubjects}
+        subjectStats={subjectStats}
+        onClose={() => setDossierRow(null)}
+      />
+    </div>
+  );
 }
