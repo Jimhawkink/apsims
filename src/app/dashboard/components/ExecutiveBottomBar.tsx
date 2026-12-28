@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import toast from 'react-hot-toast';
 import {
     FiChevronLeft,
     FiChevronRight,
@@ -22,16 +23,18 @@ interface ExecutiveBottomBarProps {
     onPageSizeChange?: (size: number) => void;
     statusFilter?: string;
     onStatusFilterChange?: (status: string) => void;
+    onExportExcel?: () => void;
 }
 
 export default function ExecutiveBottomBar({
     currentPage = 1,
     totalPages = 3,
     onPageChange,
-    pageSize = 10,
+    pageSize = 15,
     onPageSizeChange,
     statusFilter = 'All Statuses',
     onStatusFilterChange,
+    onExportExcel,
 }: ExecutiveBottomBarProps) {
     const [page, setPage] = useState(currentPage);
     const [themeDark, setThemeDark] = useState(false);
@@ -60,7 +63,7 @@ export default function ExecutiveBottomBar({
     const handleShare = () => {
         if (typeof navigator !== 'undefined' && navigator.clipboard) {
             navigator.clipboard.writeText(window.location.href);
-            alert('Dashboard URL copied to clipboard!');
+            toast.success('Executive Dashboard link copied to clipboard!');
         }
     };
 
@@ -186,9 +189,12 @@ export default function ExecutiveBottomBar({
                         <FiPrinter size={13} />
                     </button>
                     <button
-                        onClick={() => alert('Exporting dashboard PDF / Excel snapshot...')}
-                        className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-600 border border-slate-200/80 flex items-center justify-center transition-all shadow-2xs hover:scale-105"
-                        title="Download Report"
+                        onClick={() => {
+                            if (onExportExcel) onExportExcel();
+                            else window.print();
+                        }}
+                        className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-600 border border-slate-200/80 flex items-center justify-center transition-all shadow-2xs hover:scale-105 cursor-pointer"
+                        title="Download 5-Sheet Executive Board Pack Excel"
                     >
                         <FiDownload size={13} />
                     </button>

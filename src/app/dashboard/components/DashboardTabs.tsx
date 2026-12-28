@@ -1,11 +1,12 @@
 'use client';
 
-export type TabKey = 'overview' | 'finance' | 'academics' | 'staff' | 'stores' | 'portals';
+export type TabKey = 'overview' | 'trends' | 'finance' | 'academics' | 'staff' | 'stores' | 'portals';
 
 const tabs: { key: TabKey; label: string; emoji: string }[] = [
-  { key: 'overview', label: 'Overview', emoji: '🏠' },
+  { key: 'overview', label: 'Broadcast Command', emoji: '🏠' },
+  { key: 'trends', label: 'Al Jazeera Trends Lab', emoji: '📡' },
   { key: 'finance', label: 'Fees & Finance', emoji: '💰' },
-  { key: 'academics', label: 'Academics', emoji: '📚' },
+  { key: 'academics', label: 'Academics & CBC', emoji: '📚' },
   { key: 'staff', label: 'Staff & HR', emoji: '👨‍🏫' },
   { key: 'stores', label: 'Stores & Library', emoji: '📦' },
   { key: 'portals', label: 'Portal Users', emoji: '🔑' },
