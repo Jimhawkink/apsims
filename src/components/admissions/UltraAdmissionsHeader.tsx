@@ -67,8 +67,8 @@ export function UltraAdmissionsHeader({
 
   const handleShareWhatsApp = () => {
     const text = encodeURIComponent(
-      `🎓 *APSIMS ONLINE ADMISSIONS — 2026 INTAKE OPEN*\n\n` +
-      `We are pleased to announce that online admissions for Form 1 to Form 4 (8-4-4) and CBC Senior School (Grade 10–12) are now officially OPEN.\n\n` +
+      `🎓 *APSIMS ONLINE ADMISSIONS — 2027 INTAKE OPEN*\n\n` +
+      `We are pleased to announce that online admissions for CBC Senior School (Grade 10–12) and Form 4 (Final 8-4-4) are now officially OPEN.\n\n` +
       `👉 *Apply Online Directly:* ${ONLINE_APPLY_URL}\n` +
       `🔎 *Track Application Status:* ${ONLINE_STATUS_URL}\n\n` +
       `Ensure you have student KCPE results, birth certificate, and guardian details ready. Admission is on a merit and first-come basis.`
@@ -97,7 +97,7 @@ export function UltraAdmissionsHeader({
                   Live Portal Active
                 </span>
                 <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md">
-                  2026 Intake
+                  2027 Intake
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-1 flex items-center gap-2 flex-wrap">

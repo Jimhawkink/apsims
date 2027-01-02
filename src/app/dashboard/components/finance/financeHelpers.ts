@@ -58,7 +58,7 @@ export interface FinanceData {
 export const DEMO_ALERTS = [
   { type: 'critical', text: '187 students — fee balance > Ksh 5,000', sub: 'Send demand letters now · urgent', color: '#ef4444' },
   { type: 'warning', text: 'KRA eTIMS — 12 receipts pending upload', sub: 'Upload before 14 May or face penalty', color: '#f59e0b' },
-  { type: 'info', text: 'Payroll due in 4 days — June 2026', sub: '48 staff · Ksh 2.1M net · prepare EFT', color: '#3b82f6' },
+  { type: 'info', text: 'Payroll due in 4 days — June 2027', sub: '30 teaching + support staff · prepare EFT', color: '#3b82f6' },
   { type: 'warning', text: 'Bank reconciliation — April not done', sub: 'KCB · Equity · outstanding 23 entries', color: '#f59e0b' },
   { type: 'info', text: 'NHIF / SHA returns due 30 May', sub: 'Ksh 184,200 total remittance', color: '#6366f1' },
   { type: 'success', text: 'Term 3 capitation — apply by 30 Jun', sub: 'MoE portal · NEMIS linked · Ksh 748K expected', color: '#10b981' },

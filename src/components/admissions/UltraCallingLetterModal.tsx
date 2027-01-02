@@ -62,7 +62,7 @@ export function UltraCallingLetterModal({
         month: 'long',
         year: 'numeric',
       })
-    : 'Monday, 12th January 2026 at 8:00 AM';
+    : 'Monday, 4th January 2027 at 8:00 AM';
 
   const handlePrint = () => {
     window.print();
@@ -123,7 +123,7 @@ export function UltraCallingLetterModal({
               {schoolPoBox} · Tel: {schoolPhone} · Email: {schoolEmail}
             </p>
             <p className="text-[10px] text-slate-400 font-mono mt-0.5">
-              School Registration No: MOE/SEC/2026/089 · KNEC Center Code: 12345678
+              School Registration No: MOE/SEC/2027/089 · KNEC Center Code: 12345678
             </p>
           </div>
 
@@ -131,7 +131,7 @@ export function UltraCallingLetterModal({
           <div className="flex items-center justify-between text-xs font-mono mb-6">
             <div>
               <span className="font-bold text-slate-500">REF NO: </span>
-              <span className="font-black text-slate-900">{app.reference_number || `ADM-2026-${app.id}`}</span>
+              <span className="font-black text-slate-900">{app.reference_number || `ADM-2027-${app.id}`}</span>
             </div>
             <div>
               <span className="font-bold text-slate-500">DATE: </span>
@@ -151,7 +151,7 @@ export function UltraCallingLetterModal({
           {/* Letter Subject */}
           <div className="border-y border-slate-900/40 py-2.5 my-4 bg-slate-50/50">
             <p className="text-center font-black text-xs sm:text-sm tracking-wide text-slate-900 uppercase">
-              RE: PROVISIONAL OFFER OF ADMISSION TO {classLabel} — ACADEMIC YEAR 2026
+              RE: PROVISIONAL OFFER OF ADMISSION TO {classLabel} — ACADEMIC YEAR 2027
             </p>
           </div>
 

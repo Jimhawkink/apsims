@@ -220,7 +220,7 @@ export function UltraAdmitStudentModal({
               value={admissionNumber}
               onChange={(e) => setAdmissionNumber(e.target.value)}
               className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-mono font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition"
-              placeholder="e.g. ADM/2026/0014"
+              placeholder="e.g. G10/2027/001"
             />
             <p className="text-[10px] text-slate-400 mt-1">
               Auto-generated sequentially from student register. You may edit if using a custom sequence.

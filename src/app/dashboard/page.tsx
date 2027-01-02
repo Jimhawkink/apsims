@@ -130,7 +130,7 @@ export default function DashboardPage() {
   const [openInterventions, setOpenInterventions] = useState(0);
   const [kpseaMeanScore, setKpseaMeanScore] = useState(0);
 
-  const currentYear = new Date().getFullYear();
+  const currentYear = Math.max(2027, new Date().getFullYear());
   const today = new Date().toISOString().split('T')[0];
 
   useEffect(() => {

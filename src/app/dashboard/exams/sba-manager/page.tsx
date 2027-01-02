@@ -411,7 +411,7 @@ export default function SBAManagerPage() {
                                     {LEARNING_AREAS.map(a=><option key={a} value={a}>{a}</option>)}
                                 </select>
                                 <select className="px-3 py-2 rounded-lg border border-gray-200 text-xs text-gray-600 bg-white focus:outline-none focus:ring-2 focus:ring-blue-200" value={fYear} onChange={e=>setFYear(e.target.value)}>
-                                    {[2023,2024,2025,2026].map(y=><option key={y} value={y}>{y}</option>)}
+                                    {[2023,2024,2025,2026,2027].map(y=><option key={y} value={y}>{y}</option>)}
                                 </select>
                             </div>
                         </div>
@@ -735,7 +735,7 @@ export default function SBAManagerPage() {
                                 <div>
                                     <label className="block text-xs font-bold text-gray-600 mb-1.5">Academic Year</label>
                                     <select className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200" value={taskForm.year} onChange={e=>setTaskForm({...taskForm,year:Number(e.target.value)})}>
-                                        {[2023,2024,2025,2026].map(y=><option key={y} value={y}>{y}</option>)}
+                                        {[2023,2024,2025,2026,2027].map(y=><option key={y} value={y}>{y}</option>)}
                                     </select>
                                 </div>
                             </div>

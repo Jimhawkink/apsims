@@ -57,7 +57,7 @@ export function VerifyTab() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-black text-gray-800">✅ Timetable Verification</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Kenya 2026 — CBC Grade 10/11/12 + 8-4-4 Form 3/4 dual curriculum engine</p>
+          <p className="text-sm text-gray-500 mt-0.5">Kenya 2027 — CBC Grade 10/11/12 + Final 8-4-4 Form 4 dual curriculum engine</p>
         </div>
         <button onClick={doVerify} disabled={verifying} className="px-6 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-emerald-500/20 flex items-center gap-2 disabled:opacity-50 hover:shadow-xl transition-all">
           {verifying ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Checking...</> : <><FiCheckCircle size={16} /> Run Verification</>}
@@ -135,7 +135,7 @@ export function VerifyTab() {
         <div className="bg-white rounded-2xl border border-gray-100 p-16 text-center shadow-sm">
           <FiCheckCircle size={56} className="mx-auto mb-4 text-gray-200" />
           <p className="font-bold text-gray-400 text-lg">Ready to Verify</p>
-          <p className="text-sm text-gray-300 mt-1">Checks: teacher clashes, room conflicts, missing lessons, overloads, CBC CSL/PE requirements, curriculum mismatches, KICD minimums, KCSE 2026 Form 4 coverage</p>
+          <p className="text-sm text-gray-300 mt-1">Checks: teacher clashes, room conflicts, missing lessons, overloads, CBC CSL/PE requirements, curriculum mismatches, KICD minimums, KCSE 2027 Form 4 coverage</p>
         </div>
       )}
     </div>

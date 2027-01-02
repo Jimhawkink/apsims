@@ -1096,7 +1096,7 @@ function BulkPayrollRunner({ staff, advances, onComplete, onClose }: {
                         {type === 'select-month'
                             ? <select value={v as number} onChange={e => (set as any)(Number(e.target.value))} style={inputStyle}>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select>
                             : type === 'select-year'
-                                ? <select value={v as number} onChange={e => (set as any)(Number(e.target.value))} style={inputStyle}>{[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}</select>
+                                ? <select value={v as number} onChange={e => (set as any)(Number(e.target.value))} style={inputStyle}>{[2024, 2025, 2026, 2027].map(y => <option key={y} value={y}>{y}</option>)}</select>
                                 : <input type="number" min="0" value={v as number} onChange={e => (set as any)(Number(e.target.value))} style={inputStyle} />}
                     </div>
                 ))}
@@ -1454,7 +1454,7 @@ export default function PayrollPage() {
                             {[
                                 { label: 'Status', value: statusFilter, onChange: (v: string) => setStatusFilter(v as StatusFilter), opts: ['All', 'Draft', 'Pending', 'Approved', 'Paid', 'Rejected'] },
                                 { label: 'Month', value: String(monthFilter), onChange: (v: string) => setMonthFilter(Number(v)), opts: ['0', ...MONTHS.map((_, i) => String(i + 1))], optLabels: ['All Months', ...MONTHS] },
-                                { label: 'Year', value: String(yearFilter), onChange: (v: string) => setYearFilter(Number(v)), opts: ['2024', '2025', '2026'] },
+                                { label: 'Year', value: String(yearFilter), onChange: (v: string) => setYearFilter(Number(v)), opts: ['2024', '2025', '2026', '2027'] },
                             ].map(({ label, value, onChange, opts, optLabels }) => (
                                 <select key={label} value={value} onChange={e => onChange(e.target.value)}
                                     style={{ ...inputStyle, width: 'auto', minWidth: 110 }}>

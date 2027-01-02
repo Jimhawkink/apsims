@@ -751,7 +751,7 @@ export default function AdmissionsPage() {
                 </h1>
                 <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  2026 Intake Open
+                  2027 Intake Open
                 </span>
               </div>
               <p className="text-[10px] text-slate-400 font-medium">
@@ -778,15 +778,15 @@ export default function AdmissionsPage() {
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-900 text-white shadow-xs">
             <span>🇰🇪 Republic of Kenya</span>
             <span className="opacity-50">•</span>
-            <span>MOE Reg: MOE/SEC/2026/089</span>
+            <span>MOE Reg: MOE/SEC/2027/089</span>
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight" style={{ fontFamily: 'Outfit,sans-serif' }}>
-            Online Student Admission Portal
+            2027 Online Student Admission Portal
           </h2>
 
           <p className="text-xs sm:text-sm text-slate-500 max-w-lg mx-auto">
-            Dual-Track intake for <strong className="text-slate-800">CBC Senior School (Grades 10–12)</strong> and <strong className="text-slate-800">8-4-4 Secondary (Forms 1–4)</strong>. All information must match original certificates presented on reporting day.
+            Dual-Track intake for <strong className="text-slate-800">CBC Senior School (Grades 10–12)</strong> and <strong className="text-slate-800">Final 8-4-4 Secondary (Form 4)</strong>. All information must match original certificates presented on reporting day.
           </p>
 
           <div className="flex items-center justify-center gap-4 flex-wrap text-[11px] text-slate-500 pt-1">

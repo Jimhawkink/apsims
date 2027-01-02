@@ -165,7 +165,7 @@ export async function POST(req: NextRequest) {
 
     <!-- Footer -->
     <div style="background:#f8fafc;padding:16px 32px;text-align:center;border-top:1px solid #e2e8f0;">
-      <p style="margin:0;font-size:11px;color:#9ca3af;">© ${new Date().getFullYear()} ${sName} · Powered by APSIMS</p>
+      <p style="margin:0;font-size:11px;color:#9ca3af;">© ${Math.max(2027, new Date().getFullYear())} ${sName} · Powered by APSIMS</p>
     </div>
   </div>
 </body>

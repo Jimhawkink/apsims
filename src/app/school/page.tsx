@@ -297,7 +297,7 @@ export default async function SchoolWebsitePage() {
         <div className="container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <p style={{ color: '#fff', fontWeight: 700, fontSize: 15 }}>{school.school_name}</p>
-            <p style={{ color: '#475569', fontSize: 12, marginTop: 4 }}>© {new Date().getFullYear()} All rights reserved</p>
+            <p style={{ color: '#475569', fontSize: 12, marginTop: 4 }}>© {Math.max(2027, new Date().getFullYear())} All rights reserved</p>
           </div>
           <div style={{ display: 'flex', gap: 24 }}>
             {['Home','About','Academics','News','Contact'].map(l => (

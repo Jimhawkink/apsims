@@ -490,13 +490,15 @@ export default function UltraMarksEntryPage() {
                 supabase.from('school_details').select('*').limit(5),
             ]);
 
-            // STRICT FILTER: Only 8-4-4 secondary forms (Form 1, Form 2, Form 3, Form 4)
+            // STRICT FILTER: Only active 8-4-4 secondary forms (Form 4 in 2027; fallback to any 8-4-4 if none active)
             // Exclude Grade 10, Grade 11, Grade 12, Grade 1-9, PP 1-2
-            const eightFourFourForms = (f.data || []).filter((item: any) => {
+            const allEightFourFourForms = (f.data || []).filter((item: any) => {
                 const name = (item.form_name || '').trim();
                 const sys = (item.education_system || '').trim();
                 return sys === '8-4-4' || name === 'Form 1' || name === 'Form 2' || name === 'Form 3' || name === 'Form 4';
             });
+            const activeEightFourFourForms = allEightFourFourForms.filter((item: any) => item.is_active !== false);
+            const eightFourFourForms = activeEightFourFourForms.length > 0 ? activeEightFourFourForms : allEightFourFourForms;
             const eightFourFourFormIds = eightFourFourForms.map((item: any) => item.id);
 
             // Filter students strictly to those enrolled in 8-4-4 forms
@@ -1441,7 +1443,7 @@ export default function UltraMarksEntryPage() {
                             8-4-4 Class & Examination Context
                         </h3>
                         <span className="text-[10px] font-bold bg-blue-100/70 text-blue-800 border border-blue-200 px-2 py-0.2 rounded-full">
-                            Secondary Forms 1–4 Only
+                            Form 4 (2027 Final 8-4-4 Cohort)
                         </span>
                     </div>
                     <div className="flex items-center gap-2 text-[10.5px] font-semibold text-slate-500">

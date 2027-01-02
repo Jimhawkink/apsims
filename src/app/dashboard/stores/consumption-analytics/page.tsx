@@ -6,7 +6,7 @@ import { FiDownload, FiRefreshCw, FiTrendingUp, FiBarChart2, FiFilter, FiAlertCi
 
 const KES = (n: number) => `KES ${Number(n || 0).toLocaleString('en-KE', { minimumFractionDigits: 0 })}`;
 const TERMS = ['Term 1', 'Term 2', 'Term 3'];
-const YEARS = ['2023', '2024', '2025', '2026'];
+const YEARS = ['2023', '2024', '2025', '2026', '2027'];
 const CATEGORIES = ['Kitchen Provisions', 'Stationery', 'Cleaning Supplies', 'Sports Equipment', 'Lab Supplies', 'Maintenance', 'Other'];
 
 const BAR_COLORS = ['#0d9488', '#0891b2', '#6366f1', '#f59e0b', '#dc2626', '#16a34a', '#7c3aed'];
@@ -16,7 +16,7 @@ export default function StoresConsumptionPage() {
   const [issuances, setIssuances] = useState<any[]>([]);
   const [grns, setGrns] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filterYear, setFilterYear] = useState('2026');
+  const [filterYear, setFilterYear] = useState('2027');
   const [filterCat, setFilterCat] = useState('All');
   const [activeTab, setActiveTab] = useState<'overview' | 'byterm' | 'byitem' | 'trends' | 'alerts'>('overview');
 

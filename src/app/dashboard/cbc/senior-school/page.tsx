@@ -200,7 +200,7 @@ export default function CBCSeniorSchoolPage() {
             </div>
             <div>
               <h1 className="text-lg font-black text-gray-900">CBC Senior School Hub</h1>
-              <p className="text-xs text-gray-500 font-medium">Grade 10 · 11 · 12 — Competency-Based Curriculum (2026 Ready)</p>
+              <p className="text-xs text-gray-500 font-medium">Grade 10 · 11 · 12 — Competency-Based Curriculum (2027 Live)</p>
             </div>
             <span className="ml-1 px-2 py-0.5 rounded-full text-xs font-black bg-violet-100 text-violet-700 border border-violet-200">NEW</span>
           </div>
@@ -248,9 +248,9 @@ export default function CBCSeniorSchoolPage() {
                     <FiZap size={28} />
                   </div>
                   <div>
-                    <h2 className="text-2xl font-black mb-2">🇰🇪 Ready for Kenya's CBC Senior School (2026)</h2>
+                    <h2 className="text-2xl font-black mb-2">🇰🇪 Ready for Kenya's CBC Senior School (2027)</h2>
                     <p className="text-violet-100 text-sm leading-relaxed max-w-2xl">
-                      The first JSS cohort (Grade 9, 2025) transitions to Senior School in 2026. APSIMS is Kenya's first school management system fully built for CBC Senior School (Grade 10–12) with Pathway-based learning, Senior School assessments, and university readiness tracking.
+                      Senior School cohorts across Grades 10, 11 &amp; 12 are active for 2027 while 8-4-4 transitions with Form 4 candidates. APSIMS powers Pathway-based learning, Senior School assessments, and university readiness tracking.
                     </p>
                     <div className="mt-4 flex flex-wrap gap-3">
                       {SENIOR_PATHWAYS.map(p => (

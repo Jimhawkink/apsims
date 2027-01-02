@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 
-// ─── Kenyan KCSE 2025/2026 Subject Data ───────────────────────────────────────
+// ─── Kenyan KCSE 2027 & CBC Subject Data ───────────────────────────────────────
 const KENYAN_SUBJECTS = [
     { name: 'Mathematics', code: '121', category: 'Compulsory', max_score: 100, group: 1, initials: 'MAT', icon: '∑' },
     { name: 'English', code: '101', category: 'Compulsory', max_score: 100, group: 1, initials: 'ENG', icon: 'Aa' },
@@ -499,7 +499,7 @@ export default function SubjectsPage() {
                             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-lg font-black shadow-lg">📚</div>
                             <div>
                                 <h1 className="text-2xl font-black text-gray-900 leading-none">Subjects & Assignments</h1>
-                                <p className="text-xs text-gray-400 mt-0.5 font-medium">Kenyan KCSE 2025/2026 Curriculum</p>
+                                <p className="text-xs text-gray-400 mt-0.5 font-medium">Kenyan KCSE 2027 &amp; CBC Curriculum</p>
                             </div>
                         </div>
                     </div>
@@ -841,7 +841,7 @@ export default function SubjectsPage() {
                 {activeTab === 'grades' && (
                     <>
                         <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200">
-                            <p className="font-bold text-amber-800">📊 Kenya KCSE Grading Scale 2025/2026</p>
+                            <p className="font-bold text-amber-800">📊 Kenya KCSE Grading Scale 2027</p>
                             <p className="text-xs text-amber-700 mt-1">12-point grading system used across all KCSE subjects. Mean grade is calculated from best 7 subjects (including 3 compulsory).</p>
                         </div>
                         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-12 gap-3">
@@ -896,7 +896,7 @@ export default function SubjectsPage() {
                                 </div>
                                 <div>
                                     <h3 className="font-black text-gray-800">{editSubject ? 'Edit Subject' : 'Add New Subject'}</h3>
-                                    <p className="text-xs text-gray-400">Kenya KCSE 2025/2026</p>
+                                    <p className="text-xs text-gray-400">Kenya KCSE 2027</p>
                                 </div>
                             </div>
                             <button onClick={() => setShowSubjectModal(false)}

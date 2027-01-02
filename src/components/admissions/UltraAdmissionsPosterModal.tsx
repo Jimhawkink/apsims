@@ -106,7 +106,7 @@ export function UltraAdmissionsPosterModal({
               Center of Academic Distinction, Leadership &amp; Character Development
             </p>
             <div className="inline-flex items-center gap-2 mt-2 px-3 py-1 rounded-xl bg-white/10 backdrop-blur-md border border-white/20 print:border-black print:text-black">
-              <span className="text-xs font-mono font-bold">2026 ACADEMIC YEAR INTAKE</span>
+              <span className="text-xs font-mono font-bold">2027 ACADEMIC YEAR INTAKE</span>
             </div>
           </div>
 
@@ -138,7 +138,7 @@ export function UltraAdmissionsPosterModal({
             </div>
             <div className="p-3 rounded-xl bg-white/10 backdrop-blur-sm border border-white/10 print:border print:border-black print:text-black">
               <p className="text-xs font-black text-amber-300 print:text-black">📘 8-4-4 Secondary</p>
-              <p className="text-[11px] text-slate-200 print:text-slate-700 mt-0.5">Forms 1, 2, 3 &amp; 4. Full boarding and day-scholar vacancies available.</p>
+              <p className="text-[11px] text-slate-200 print:text-slate-700 mt-0.5">Final Form 4 Candidate Cohort (8-4-4). Full boarding and day-scholar vacancies available.</p>
             </div>
           </div>
 

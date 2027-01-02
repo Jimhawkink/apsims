@@ -180,7 +180,7 @@ export default function PortalLoginPage() {
           <div className="px-8 py-4 mt-4 border-t" style={{ borderColor: 'rgba(255,255,255,0.06)', background: 'rgba(0,0,0,0.1)' }}>
             <div className="flex items-center justify-between text-[10px]" style={{ color: 'rgba(255,255,255,0.3)' }}>
               <span>🔒 Secured by APSIMS</span>
-              <span>© {new Date().getFullYear()} AlphaSchool</span>
+              <span>© {Math.max(2027, new Date().getFullYear())} AlphaSchool</span>
             </div>
           </div>
         </div>

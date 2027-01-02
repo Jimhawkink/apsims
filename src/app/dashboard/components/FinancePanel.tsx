@@ -311,7 +311,7 @@ export default function FinancePanel() {
 
   if (!data) return <div className="text-center py-20 text-gray-400 text-sm">No finance data available</div>;
 
-  const currentYear = new Date().getFullYear();
+  const currentYear = Math.max(2027, new Date().getFullYear());
 
   return (
     <div className="space-y-4 ultra-animate">

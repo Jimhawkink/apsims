@@ -192,7 +192,7 @@ export function MarksCanopyHeader({
                 8-4-4 Marks Entry &amp; KNEC Grading System
               </h1>
               <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[9px] font-black uppercase">
-                Forms 1–4 Exclusive
+                8-4-4 Form 4 (2027)
               </span>
             </div>
             <p className="text-[11px] text-slate-500 font-medium truncate">

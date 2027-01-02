@@ -441,7 +441,7 @@ export default function FormativeDailyTrackerPage() {
                                 </div>
                                 <div><label className="block text-xs font-bold text-gray-700 mb-1">Year</label>
                                     <select value={form.year} onChange={e=>setForm(p=>({...p,year:Number(e.target.value)}))} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-400 outline-none bg-white">
-                                        {[2023,2024,2025,2026].map(y=><option key={y}>{y}</option>)}
+                                        {[2023,2024,2025,2026,2027].map(y=><option key={y}>{y}</option>)}
                                     </select>
                                 </div>
                             </div>
